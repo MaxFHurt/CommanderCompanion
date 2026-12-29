@@ -952,7 +952,7 @@ function runActivate(game, op, ask) {
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
   // b178C: "Remove X <kind> counters from this …" (Skullmane Baku, Talon of Pain, Cruel Sadist …): X can be no more than the counters on it, and exactly X are removed as a cost (they were never removed before).
   const rmXm = String(ability.cost || '').match(/Remove X ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
-  const rmXHave = rmXm ? Math.max(0, Number(card.counters?.[rmXm[1]] || 0)) : 99;
+  const rmXHave = rmXm ? Math.max(0, Number(card.counters?.[rmXm[1]] || 0)) : ability.loyaltyX < 0 ? Math.max(0, Number(card.counters?.loyalty || 0)) : 99;   // batch 70 review: "−X" removes at most the loyalty it has
   if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
 
   const costMoveIds = [];
@@ -1201,7 +1201,7 @@ function runActivate(game, op, ask) {
   const live = findInPlayer(player, card.instanceId);
   if (ability.loyaltyDelta !== null && live?.zone === 'battlefield') {
     live.card.counters = live.card.counters || {};
-    live.card.counters.loyalty = Math.max(0, Number(live.card.counters.loyalty || 0) + ability.loyaltyDelta);
+    live.card.counters.loyalty = Math.max(0, Number(live.card.counters.loyalty || 0) + (ability.loyaltyX ? ability.loyaltyX * Math.max(0, Number(bindings.X || 0)) : ability.loyaltyDelta));   // batch 70 review: "−X" costs X loyalty
     live.card.loyaltyUsedTurn = game.turnNumber;
     queueTriggers(game, { type: 'loyalty-activated', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, stackId });   // b115C: "Whenever you activate a loyalty ability"
   }

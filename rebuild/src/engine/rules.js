@@ -790,8 +790,9 @@ export function parseActivatedAbilities(definition) {
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
     const chooseMatch = effect.match(/Choose\s+(one|two|three|one or more)\s*[—-]/i);
-    const loyaltyMatch = cost.match(/^([+−-])\s*(\d+)$/);
-    const loyaltyDelta = loyaltyMatch ? (loyaltyMatch[1] === '+' ? 1 : -1) * Number(loyaltyMatch[2]) : null;
+    const loyaltyMatch = cost.match(/^([+−-])\s*(\d+|X)$/);   // batch 70 review: "−X" loyalty costs (Ugin, Chandra) were not loyalty abilities at all
+    const loyaltyX = loyaltyMatch?.[2] === 'X' ? (loyaltyMatch[1] === '+' ? 1 : -1) : 0;
+    const loyaltyDelta = loyaltyMatch ? (loyaltyX ? 0 : (loyaltyMatch[1] === '+' ? 1 : -1) * Number(loyaltyMatch[2])) : null;
     return {
       id: `ability-${index}`,
       text: full,
@@ -809,6 +810,7 @@ export function parseActivatedAbilities(definition) {
       lifeCost: /^Pay \d+ life or (?:\{[^}]+\})+$/i.test(cost) ? 0 : Number((cost.match(/Pay\s+(\d+)\s+life/i) || [])[1] || 0),
       energyCost: (cost.match(/\{E\}/gi) || []).length,
       loyaltyDelta,
+      loyaltyX,   // batch 70 review: +1 / -1 for a "+X" / "−X" cost (X is chosen as it is activated)
       hasX: /\{X\}|\bX\b/.test(cost) || (/\bX\b/.test(effect) && !/\bwhere X is\b/i.test(effect)),   // "where X is …" is worked out, not chosen
       needsTarget: /\btarget\b/i.test(effect),
       modes,

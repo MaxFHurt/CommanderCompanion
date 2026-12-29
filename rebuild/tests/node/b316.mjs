@@ -1,0 +1,93 @@
+// Phase 14 batch 70 review: activation costs the game used to skip (counters, exile itself, tap other creatures, loyalty −X).   node tests/node/b316.mjs
+import { newGame, check, section, done, seedRandom } from './harness.mjs';
+seedRandom(316);
+import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
+import { settle as flowSettle } from '../../src/game/flow.js';
+import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { compileEffectText } from '../../src/engine/effects.js';
+import { defOf } from '../../src/game/helpers.js';
+import { abilityRows } from '../../src/game/legal.js';
+import { scryfallToDefinition } from '../../src/data/card-api.js';
+
+let uid = 0;
+const card = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.pt?.[0] ?? null, toughness: x.pt?.[1] ?? null, loyalty: x.loyalty, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
+const BEAR = card('Test Bear', 'Creature — Bear', '', { mv: 2, pt: ['2', '2'], colors: ['G'] });
+const BIG = card('Test Giant', 'Creature — Giant', '', { mv: 6, pt: ['6', '6'], colors: ['R'] });
+const ROCK = card('Test Rock', 'Artifact', '', { mv: 2 });
+const CHARM = card('Test Charm', 'Enchantment', '', { mv: 2, colors: ['W'] });
+const BOLT = card('Test Bolt', 'Instant', '', { mv: 1, colors: ['R'] });
+const LAND = card('Test Waste', 'Land', '');
+function put(t, i, s, zone = 'battlefield') {
+  const d = scryfallToDefinition(s), id = `b316-${++uid}`;
+  t.game.cardDefinitions[id] = { ...d, definitionId: id };
+  const p = t.P(i), c = p.deck.remainingLibrary.pop();
+  Object.assign(c, { definitionId: id, zone, controllerId: p.playerId, ownerId: p.playerId, enteredTurn: 0, controlSinceTurn: 0, counters: d.loyalty ? { loyalty: Number(d.loyalty) } : {}, temporaryEffects: [] });
+  const z = zone === 'library' ? p.deck.remainingLibrary : p.deck[zone];
+  if (zone === 'library') z.unshift(c); else z.push(c);
+  return c;
+}
+function setup(n = 3) {
+  const t = newGame(Array(n).fill('simic')); t.keepAll(); t.autoPass = false;
+  for (const p of t.game.players) { p.deck.hand.splice(0).forEach(c => { c.zone = 'graveyard'; }); p.deck.graveyard.splice(0).forEach(c => { c.zone = 'library'; p.deck.remainingLibrary.push(c); }); }
+  return t;
+}
+/** Answers every question; `a` maps a part of the key to an answer (or a function of the decision). Returns the questions asked. */
+function settle(t, a = {}) {
+  const asked = [];
+  for (let n = 0; n < 80; n++) {
+    flowSettle(t.game); t.passAll();
+    const d = t.decision();
+    if (!d) break;
+    asked.push(d);
+    let v;
+    for (const [k, x] of Object.entries(a)) if (d.key.includes(k)) v = typeof x === 'function' ? x(d) : x;
+    if (v === undefined) v = d.kind === 'confirm' ? true : d.kind === 'choose-many' ? (d.options || []).slice(0, d.min || 0).map(o => o.id) : d.kind === 'number' ? d.min || 0 : d.allowNone ? null : d.options?.find(o => !o.disabled)?.id;
+    const r = t.ctl.dispatch({ type: 'answer', key: d.key, value: v }, { playerId: d.playerId, isHost: false });
+    if (!r.ok) throw new Error(`answer ${d.key}: ${r.error} ${JSON.stringify(v)}`);
+  }
+  return asked;
+}
+const mana = (t, i) => { for (const c of ['W', 'U', 'B', 'R', 'G', 'C']) t.edit({ kind: 'mana', playerId: t.P(i).playerId, color: c, delta: 20, amount: 20 }); };
+const enter = (t, i, s, a) => { const c = put(t, i, s, 'hand'); t.edit({ kind: 'move', instanceId: c.instanceId, to: 'battlefield' }); c.asked = settle(t, a); return c; };
+const cast = (t, i, s, a) => { const c = put(t, i, s, 'hand'); mana(t, i); const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(i)); if (!r.ok) throw new Error(`${s.name}: ${r.error}`); c.asked = settle(t, a); return c; };
+const activate = (t, i, c, re, a) => { mana(t, i); const row = abilityRows(t.game, t.P(i), c).find(x => re.test(x.ability.text || x.ability.label || '')); if (!row) throw new Error(`no ability ${re}`); const r = t.ctl.dispatch({ type: 'activate', instanceId: c.instanceId, abilityId: row.ability.id }, t.as(i)); if (!r.ok) throw new Error(`activate: ${r.error}`); return settle(t, a); };
+const zoneOf = (t, c) => t.game.players.flatMap(p => Object.entries(p.deck).filter(([, z]) => Array.isArray(z) && z.some(x => x.instanceId === c.instanceId)).map(([z]) => z))[0];
+const D = (t, c) => defOf(t.game, c), pt = (t, c) => `${effectivePower(c, D(t, c), t.game)}/${effectiveToughness(c, D(t, c), t.game)}`;
+const tokens = (t, i) => t.P(i).deck.battlefield.filter(c => c.token);
+const life = (t, i) => t.P(i).life, hand = (t, i) => t.P(i).deck.hand.length, pid = (t, i) => t.P(i).playerId;
+const run = (label, fn) => { try { fn(); } catch (e) { check(`${label}: ran`, false, e.stack.split('\n').slice(0, 4).join(' | ')); } };
+// (a spell's own lines are not "static" lines: the rules audit drops those)
+const auto = (name, s) => { const a = analyzeDefinitionSupport(scryfallToDefinition(s)); const gaps = a.unsupported.filter(u => !(/Instant|Sorcery/.test(s.type_line) && u.startsWith('Static: '))).filter(u => u !== 'Static: Demons you control have menace, lifelink, and haste.' /* the audit reads this anthem */); check(`${name}: automatic`, !gaps.length, JSON.stringify(gaps)); };
+
+const at = (t, c) => t.P(0).deck.battlefield.find(x => x.instanceId === c.instanceId);
+
+section('"Remove N counters from this …" costs are paid (was free: Umezawa\'s Jitte and many more)');
+for (const [nm, type, txt, ctr] of [['Charge Rock', 'Artifact', '{1}, Remove a charge counter from this artifact: You gain 3 life.', 'charge'], ['Plus Bear', 'Creature — Bear', '{1}, Remove a +1/+1 counter from this creature: You gain 3 life.', '+1/+1']]) run(nm, () => {
+  const t = setup(), f = put(t, 0, card(nm, type, txt, { pt: /Creature/.test(type) ? ['1', '1'] : undefined })); f.counters = { [ctr]: 2 };
+  const l = life(t, 0); activate(t, 0, f, /gain/, {});
+  check(`${nm}: the effect happens`, life(t, 0) === l + 3, `${life(t, 0) - l}`);
+  check(`${nm}: one ${ctr} counter is removed`, at(t, f).counters[ctr] === 1, JSON.stringify(at(t, f).counters));
+});
+
+section('"Exile this artifact" and "Tap two untapped creatures you control" costs are paid');
+run('exile itself', () => {
+  const t = setup(), f = put(t, 0, card('Exile Rock', 'Artifact', '{1}, Exile this artifact: You gain 3 life.')); const l = life(t, 0);
+  activate(t, 0, f, /gain/, {});
+  check('Exile Rock: life gained and the rock is exiled', life(t, 0) === l + 3 && zoneOf(t, f) === 'exile', `${zoneOf(t, f)}`);
+});
+run('tap two creatures', () => {
+  const t = setup(), f = put(t, 0, card('Tapper Rock', 'Artifact', 'Tap two untapped creatures you control: You gain 3 life.')), b1 = put(t, 0, BEAR), b2 = put(t, 0, BEAR);
+  activate(t, 0, f, /gain/, {});
+  check('Tapper Rock: both creatures are tapped', at(t, b1).tapped && at(t, b2).tapped);
+});
+
+section('Loyalty "−X" is a loyalty ability: X counters removed, once a turn');
+run('minus X', () => {
+  const t = setup(), w = put(t, 0, card('X Walker', 'Legendary Planeswalker — Test', '+1: You gain 1 life.\n−X: You gain X life.', { loyalty: '5' })); w.counters = { loyalty: 5 };
+  const l = life(t, 0); activate(t, 0, w, /gain X life/, { x: 2 });
+  check('X Walker −2: two loyalty counters removed', at(t, w).counters.loyalty === 3, JSON.stringify(at(t, w).counters));
+  check('X Walker −2: gains 2 life', life(t, 0) === l + 2, `${life(t, 0) - l}`);
+  const row = abilityRows(t.game, t.P(0), at(t, w)).find(x => /You gain 1 life/.test(x.ability.text || ''));
+  check('X Walker: a second loyalty ability this turn is refused', row && row.legal === false, JSON.stringify(row?.reasons));
+});
+done();
