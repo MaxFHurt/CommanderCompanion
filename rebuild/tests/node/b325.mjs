@@ -5,6 +5,8 @@ seedRandom(325);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { applyEffects, compileEffectText, definitionFor } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
+import { effectivePower, cardHasKeyword } from '../../src/engine/combat.js';
+import { abilityRows } from '../../src/game/legal.js';
 import { castModes } from '../../src/game/casting.js';
 import { gatherRequirements } from '../../src/game/requirements.js';
 
@@ -37,6 +39,16 @@ function play(t, text, name, { bindings = {}, pick } = {}) {
   if (r.requirements.length) gatherRequirements(t.game, { player: me, sourceName: name, cancellable: false }, r.requirements.filter(q => !(q.bind in b)), b, ask, 'x');
   applyEffects(t.game, me.playerId, r.effects, b);
   return { r, b, asked };
+}
+/** Resolve everything on the stack (and waiting triggers), answering each question with `pick(decision)`. */
+function settle(t, pick = () => undefined) {
+  for (let n = 0; n < 60; n++) {
+    const d = t.decision();
+    if (d) { const v = pick(d); t.answer(v !== undefined ? v : d.kind === 'confirm' ? true : d.kind === 'choose-many' ? d.options.slice(0, d.max).map(o => o.id) : d.options[0].id); continue; }
+    if (!(t.game.stack || []).length && !(t.game.pendingTriggers || []).length) break;
+    if (!t.game.flow.priority?.holderId) t.game.flow.priority = { holderId: t.P(0).playerId, passed: [] };
+    t.do(t.game.players.findIndex(p => p.playerId === t.game.flow.priority.holderId), { type: 'pass' });
+  }
 }
 const by = id => d => d.options.find(o => o.id === id)?.id;
 
@@ -218,6 +230,96 @@ section('Nahiri −2');
   const t = base(); const eq = mk(t, 0, 'graveyard', SC('Sword', 'Artifact — Equipment', 'Equip {2}')); mk(t, 0, 'graveyard', SC('Rock', 'Artifact'));
   const r = play(t, 'You may put an Equipment card from your hand or graveyard onto the battlefield.', 'Nahiri, the Lithomancer');
   check('only the Equipment is offered and it enters', r.asked[0].options.length === 1 && has(t, 0, eq));
+}
+
+section('Kiora -8, Garruk -8 emblems');
+{
+  const t = base(); const big = creature(t, 1, 'Foe', 2, 2);
+  play(t, 'You get an emblem with "Whenever a creature you control enters, you may have it fight target creature." Then create three 8/8 blue Octopus creature tokens.', 'Kiora, Master of the Depths', { bindings: { onEvent: e => queueTriggers(t.game, e) } });
+  check('emblem and three octopuses', (t.P(0).emblems || []).length === 1 && bf(t, 0).filter(c => c.token).length === 3);
+  settle(t, d => d.options?.find(o => o.id === big.instanceId)?.id);
+  check('the entering Octopus fights the chosen creature', !has(t, 1, big), JSON.stringify((t.game.stack || []).length));
+  const g = base(); play(g, 'Target opponent gets an emblem with "Whenever a creature attacks you, it gets +5/+5 and gains trample until end of turn."', 'Garruk, Apex Predator', { bindings: { player0: g.P(1).playerId } });
+  check('the emblem is the opponent\u2019s', (g.P(1).emblems || []).length === 1 && !(g.P(0).emblems || []).length);
+  const a = creature(g, 0, 'Attacker');
+  g.do(0, { type: 'next-phase' }); settle(g);
+  g.ctl.dispatch({ type: 'attack', attacks: [{ instanceId: a.instanceId, defenderId: g.P(1).playerId }] }, g.as(0));
+  settle(g);
+  check('the attacker gets +5/+5 and trample', (a.temporaryEffects || []).some(x => x.kind === 'pt' && x.power === 5) && (a.temporaryEffects || []).some(x => /trample/i.test(x.keyword || '')), JSON.stringify(a.temporaryEffects));
+}
+
+section('The Sentry');
+{
+  const t = base(); play(t, 'Target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and "The Void attacks each combat if able."', 'The Sentry, Golden Guardian', { bindings: { player0: t.P(1).playerId } });
+  const v = bf(t, 1).find(c => c.token), d = v && definitionFor(t.game, v);
+  check('the opponent gets The Void', d?.name === 'The Void' && /Legendary/.test(d.typeLine) && Number(d.power) === 5, JSON.stringify(d?.typeLine));
+}
+
+section('Jared +1 and Nahiri -10');
+{
+  const t = base(); play(t, 'Create a 3/3 Kavu creature token with trample that\u2019s all colors.', 'Jared Carthalion');
+  check('five colors', definitionFor(t.game, bf(t, 0)[0]).colors.length === 5);
+  const n = base(); const c = creature(n, 0, 'Bear', 2, 2);
+  play(n, 'Create a colorless Equipment artifact token named Stoneforged Blade. It has indestructible, "Equipped creature gets +5/+5 and has double strike," and equip {0}.', 'Nahiri, the Lithomancer');
+  const blade = bf(n, 0).find(x => x.token);
+  n.game.flow.priority = { holderId: n.P(0).playerId, passed: [] };
+  const row = abilityRows(n.game, n.P(0), blade).find(x => /Equip/i.test(x.ability.text || x.ability.label || ''));
+  const r = row && n.ctl.dispatch({ type: 'activate', instanceId: blade.instanceId, abilityId: row.ability.id }, n.as(0));
+  settle(n, d => d.options?.find(o => o.id === c.instanceId)?.id);
+  check('equipped creature is 7/7 with double strike', effectivePower(c, definitionFor(n.game, c), n.game) === 7 && cardHasKeyword(c, definitionFor(n.game, c), 'Double strike', n.game), `${r?.error} ${effectivePower(c, definitionFor(n.game, c), n.game)}`);
+}
+
+section('Sakashima and Masterful Replication');
+{
+  const t = base(); const a = creature(t, 1, 'A'), b = creature(t, 1, 'B');
+  play(t, 'Target opponent chooses a creature they control. You gain control of it.', 'Sakashima’s Will', { bindings: { player0: t.P(1).playerId }, pick: by(b.instanceId) });
+  check('the opponent’s choice changes control', has(t, 0, b) && has(t, 1, a));
+  const m = base(); const big = creature(m, 0, 'Big', 6, 6), small = creature(m, 0, 'Small', 1, 1), foe = creature(m, 1, 'Foe', 1, 1);
+  play(m, 'Choose a creature you control. Each other creature you control becomes a copy of that creature until end of turn.', 'Sakashima’s Will', { pick: by(big.instanceId) });
+  check('other creatures you control copy it; theirs do not', definitionFor(m.game, small).name === 'Big' && definitionFor(m.game, foe).name === 'Foe');
+  const r = base(); const x = mk(r, 0, 'battlefield', SC('Idol', 'Artifact')), y = mk(r, 0, 'battlefield', SC('Rock', 'Artifact')), z = creature(r, 0, 'Bear');
+  play(r, 'Choose target artifact you control. Each other artifact you control becomes a copy of that artifact until end of turn.', 'Masterful Replication', { bindings: { target0: x.instanceId } });
+  check('other artifacts copy it, not creatures', definitionFor(r.game, y).name === 'Idol' && definitionFor(r.game, z).name === 'Bear');
+}
+
+section('Starnheim Unleashed');
+{
+  const TXT = 'Create a 4/4 white Angel Warrior creature token with flying and vigilance. If this spell was foretold, create X of those tokens instead.';
+  for (const foretold of [false, true]) {
+    const t = base(); const s = mk(t, 0, 'graveyard', SC('Starnheim Unleashed', 'Sorcery', TXT));
+    if (foretold) s.foretold = true;
+    play(t, TXT, 'Starnheim Unleashed', { bindings: { sourceId: s.instanceId, X: 3 } });
+    check(foretold ? 'foretold with X=3: three Angels' : 'hard cast: one Angel', bf(t, 0).filter(c => c.token).length === (foretold ? 3 : 1), `${bf(t, 0).length}`);
+  }
+}
+
+{ // the real path: foretell it, cast it from exile on a later turn, X is asked and doubled in the cost
+  const t = base(); t.autoPass = false;
+  const c = mk(t, 0, 'exile', SC('Starnheim Unleashed', 'Sorcery', 'Create a 4/4 white Angel Warrior creature token with flying and vigilance. If this spell was foretold, create X of those tokens instead.\nForetell {X}{X}{W} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)', { cost: '{2}{G}{G}' }));
+  c.foretold = true; c.foretoldTurn = 0;
+  t.edit({ kind: 'mana', playerId: t.P(0).playerId, color: 'W', delta: 9, amount: 9 });
+  t.game.flow.priority = { holderId: t.P(0).playerId, passed: [] };
+  const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+  settle(t, d => d.kind === 'number' ? 3 : undefined);
+  const made = bf(t, 0).filter(x => x.token).length, left = t.P(0).manaPool?.W;
+  check('cast from exile with X=3: three Angels', r.ok && made === 3, `${r.error} ${made} ${left} ${t.game.log.slice(0, 4).map(e => e.text).join(' / ')}`);
+}
+
+section('Malicious Affliction');
+{
+  const TXT = 'Morbid — When you cast this spell, if a creature died this turn, you may copy Malicious Affliction and may choose a new target for the copy.\nDestroy target nonblack creature.';
+  for (const morbid of [true, false]) {
+    const t = base(); t.autoPass = false;
+    const a = creature(t, 1, 'A'), b = creature(t, 1, 'B'), dead = creature(t, 1, 'Dead');
+    if (morbid) t.game.creatureDiedTurn = t.game.turnNumber;
+    const c = mk(t, 0, 'hand', SC('Malicious Affliction', 'Instant', TXT, { cost: '{B}{B}' }));
+    t.edit({ kind: 'mana', playerId: t.P(0).playerId, color: 'B', delta: 5, amount: 5 });
+    t.game.flow.priority = { holderId: t.P(0).playerId, passed: [] };
+    const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+    let asks = 0;
+    settle(t, d => { if (/Storm|Copy/i.test(d.title || '') && d.options?.some(o => o.id === 'new')) return 'new'; const o = d.options?.find(o => o.id === (asks ? b.instanceId : a.instanceId)); if (o) { asks++; return o.id; } });
+    check(morbid ? 'a creature died: copied, both destroyed' : 'no death: only the target dies', r.ok && !has(t, 1, a) && has(t, 1, b) === !morbid, `${r.error} ${has(t, 1, a)} ${has(t, 1, b)}`);
+  }
 }
 
 done();

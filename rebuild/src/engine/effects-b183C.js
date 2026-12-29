@@ -16,8 +16,13 @@
 //  - Chaos Mutation: exile creatures; each controller reveals until a creature and puts it onto the battlefield.
 //  - Urborg: target creature loses first strike or swampwalk.
 //  - Wreck and Rebuild: mill five, then you may put a land card from your graveyard onto the battlefield tapped.
-//  - Nahiri, the Lithomancer −2: an Equipment card from your hand or graveyard onto the battlefield.
-import { definitionFor, locateCardInGame, moveCard, setTapped } from './effects.js';
+//  - Nahiri, the Lithomancer −2 / −10: an Equipment card onto the battlefield; the Stoneforged Blade token.
+//  - Jared Carthalion +1: a Kavu token of all colors.
+//  - Kiora −8 / Garruk −8: emblems ("have it fight"; the opponent's "+5/+5" emblem).
+//  - The Sentry: the opponent creates The Void.
+//  - Sakashima's Will, Masterful Replication: an opponent's creature; "each other ... becomes a copy".
+//  - Starnheim Unleashed: X Angels if it was foretold.
+import { definitionFor, locateCardInGame, moveCard, setTapped, changeControl, copyableDef, conditionHolds, parseCondition } from './effects.js';
 import { canTarget } from '../game/requirements.js';
 import { shuffleLibrary } from './deck.js';
 
@@ -125,6 +130,45 @@ export function wholeB183C(text, compileFn, sourceName = 'This card') {
   if (/^(?:you may )?put an equipment card from your hand or graveyard onto the battlefield$/i.test(s))
     return done([{ kind: 'b183C-equip-put', bind: 'eq183C' }], [{ kind: 'b183C-equip-put', bind: 'eq183C', label: 'an Equipment card' }]);
 
+  if (/^create a 3\/3 kavu creature token with trample that's all colors$/i.test(s)) {
+    const a = c('Create a 3/3 Kavu creature token with trample.');
+    return ok(a) && a.effects[0].kind === 'create-token' ? done([{ ...a.effects[0], colors: ['W', 'U', 'B', 'R', 'G'] }]) : null;
+  }
+
+  if (/^create a colorless equipment artifact token named stoneforged blade\. it has indestructible, "equipped creature gets \+5\/\+5 and has double strike," and equip \{0\}$/i.test(s))
+    return done([{ kind: 'create-token', amount: 1, name: 'Stoneforged Blade', typeLine: 'Token Artifact \u2014 Equipment', colors: [], keywords: ['indestructible'], oracleText: 'Indestructible\nEquipped creature gets +5/+5 and has double strike.\nEquip {0}' }]);
+
+  if (/^(?:you may )?have it fight target creature$/i.test(s)) {
+    const a = c('It fights target creature.');
+    return ok(a) && a.effects.length === 1 && a.effects[0].kind === 'fight' ? done([{ ...a.effects[0], sourceBind: 'eventCard' }], a.requirements) : null;
+  }
+
+  if ((m = s.match(/^(?:(you get)|target opponent gets) an emblem with "(whenever a creature (?:you control enters, you may have it fight target creature|attacks you, it gets \+5\/\+5 and gains trample until end of turn))\."(?: then create three 8\/8 blue octopus creature tokens)?$/i))) {
+    const mine = !!m[1], fight = /fight/i.test(m[2]);
+    if (mine !== fight) return null;
+    const emblem = { kind: 'b183C-emblem', text: `${m[2][0].toUpperCase()}${m[2].slice(1)}.`, playerBind: mine ? null : 'player0' };
+    const more = /octopus/i.test(s) ? c('Create three 8/8 blue Octopus creature tokens.') : { supported: true, effects: [{ kind: 'note', text: '' }], requirements: [] };
+    if (!ok(more)) return null;
+    return done([emblem, ...more.effects.filter(e => e.kind !== 'note')], mine ? [] : [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }]);
+  }
+
+  if (/^target opponent creates the void, a legendary 5\/5 black horror villain creature token with flying, indestructible, and "the void attacks each combat if able\."$/i.test(s))
+    return done([{ kind: 'b183C-void', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }]);
+
+  if (/^target opponent chooses a creature they control\. you gain control of it$/i.test(s))
+    return done([{ kind: 'b183C-give', bind: 'give183C', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }, { kind: 'b183C-give', bind: 'give183C', playerBind: 'player0', label: 'a creature' }]);
+
+  if ((m = s.match(/^choose (?:(target) |a |an )(creature|artifact) you control\. each other \2 you control becomes a copy of that \2 until end of turn$/i))) {
+    const type = m[2].toLowerCase();
+    if (m[1]) return done([{ kind: 'b183C-all-copy', bind: 'target0', type }], [{ kind: 'target', bind: 'target0', scope: `target ${type} you control`, label: `target ${type} you control` }]);
+    return done([{ kind: 'b183C-all-copy', bind: 'copy183C', type }], [{ kind: 'choose-permanent', bind: 'copy183C', scope: `${type} you control`, label: `a ${type} you control` }]);
+  }
+
+  if (/^create a 4\/4 white angel warrior creature token with flying and vigilance\. if this spell was foretold, create x of those tokens instead$/i.test(s)) {
+    const a = c('Create a 4/4 white Angel Warrior creature token with flying and vigilance.');
+    return ok(a) && a.effects[0].kind === 'create-token' ? done([{ kind: 'b183C-angels', token: a.effects[0] }]) : null;
+  }
+
   return null;
 }
 
@@ -205,6 +249,11 @@ export function gatherB183C(game, ctx, req, bindings, ask, key, title, base, uti
     const rows = pool.filter(([c]) => EQUIPMENT(definitionFor(game, c))).map(([c, sub]) => row(c, me, sub));
     return set(rows.length ? one('eq', me, rows, 'You may put an Equipment card onto the battlefield.', { allowNone: true, noneLabel: 'None', private: true }) : null);
   }
+  if (k === 'b183C-give') {
+    const q = playerOf(game, bindings[req.playerBind]);
+    const rows = q ? bf(q, d => isType(d, 'Creature')) : [];
+    return set(!rows.length ? null : rows.length === 1 ? rows[0].id : one('give', q, rows, `${q.displayName}: choose a creature you control. ${me.displayName} gains control of it.`));
+  }
   return false;
 }
 
@@ -231,6 +280,50 @@ export function applyB183C(game, controllerId, effect, bindings, notes, run, emi
       notes.push(`${q.displayName} can't sacrifice ${type === 'Enchantment' ? 'an' : 'a'} ${type.toLowerCase()}.`);
       run([{ kind: 'life', scope: 'you', amount: 2, deltaSign: -1, bind: effect.playerBind }, { kind: 'draw', scope: 'you', amount: 1 }]);
     }
+    return;
+  }
+
+  if (k === 'b183C-emblem') {
+    const who = effect.playerBind ? playerOf(game, bindings[effect.playerBind]) : me;
+    if (!who || who.eliminated) return;
+    const h = bindings.sourceId ? locateCardInGame(game, bindings.sourceId) : null;
+    who.emblems = [...(who.emblems || []), { id: `emblem-${game.turnNumber}-${(who.emblems || []).length}-${who.playerId}`, text: effect.text, source: h ? nameOf(game, h.card) : '' }];
+    notes.push(`${who.displayName} gets an emblem: \u201c${effect.text}\u201d`);
+    return;
+  }
+
+  if (k === 'b183C-void') {
+    const q = playerOf(game, bindings[effect.playerBind]);
+    if (q && !q.eliminated) run([{ kind: 'create-token', amount: 1, power: 5, toughness: 5, name: 'The Void', typeLine: 'Token Legendary Creature \u2014 Horror Villain', keywords: ['flying', 'indestructible'], colors: ['B'], oracleText: 'Flying, indestructible\nThe Void attacks each combat if able.' }], null, q.playerId);
+    return;
+  }
+
+  if (k === 'b183C-give') {
+    const h = onField(game, chosen);
+    if (h && (h.card.controllerId || h.player.playerId) === bindings[effect.playerBind]) changeControl(game, chosen, controllerId, { bindings });
+    return;
+  }
+
+  if (k === 'b183C-all-copy') {
+    const h = onField(game, chosen);
+    if (!h || (h.card.controllerId || h.player.playerId) !== controllerId || !isType(definitionFor(game, h.card), effect.type)) { notes.push('The chosen permanent is gone, so nothing changes.'); return; }
+    const d = copyableDef(game, h.card);
+    let n = 0;
+    for (const p of game.players || []) for (const card of p.deck.battlefield || []) {
+      if (card === h.card || card.phasedOut || (card.controllerId || p.playerId) !== controllerId || !isType(definitionFor(game, card), effect.type)) continue;
+      if (card.copyDef && card.copyUntilTurn === undefined) card.b181BPriorCopy = card.copyDef;   // a permanent copy comes back at cleanup
+      card.copyDef = { ...d, definitionId: card.definitionId };
+      card.copyUntilTurn = game.turnNumber;
+      n++;
+    }
+    notes.push(`${n} other ${effect.type}${n === 1 ? '' : 's'} become${n === 1 ? 's' : ''} a copy of ${d.name} until end of turn.`);
+    return;
+  }
+
+  if (k === 'b183C-angels') {
+    const foretold = conditionHolds(game, controllerId, { kind: 'condition', ...parseCondition('this spell was foretold') }, bindings);
+    const n = foretold ? Math.max(0, Math.floor(Number(bindings.X) || 0)) : 1;
+    if (n) run([{ ...effect.token, amount: n }]);
     return;
   }
 
