@@ -918,6 +918,7 @@ function tallyTurn(game, event) {
   // Rith: "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (damage beyond what was lethal, worked out as it was dealt).
   if (['combat-damage-creature', 'damage-permanent'].includes(type) && Number(event.amount) > 0 && event.targetId) {
     const holder = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === event.targetId)), tc = holder?.deck.battlefield.find(c => c.instanceId === event.targetId), td = tc && game.cardDefinitions?.[tc.definitionId];
+    if (tc) event.targetCtrlB188C = tc.controllerId || holder.playerId;   // b188C: who controlled the damaged permanent
     if (tc && td && /\bPlaneswalker\b/.test(td.typeLine || '') && !/\bCreature\b/.test(td.typeLine || '') && Number(event.amount) > Number(tc.lastCounterBefore ?? Infinity)) { t.excess = t.excess || []; t.excess.push({ controllerId: tc.controllerId || holder.playerId }); }
     if (tc && td && /\bCreature\b/.test(td.typeLine || '')) {
       const toughness = Number(td.toughness || 0) + Number(tc.counters?.['+1/+1'] || 0) - Number(tc.counters?.['-1/-1'] || 0), before = Math.max(0, Number(tc.damageMarked || 0) - Number(event.amount));

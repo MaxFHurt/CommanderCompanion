@@ -11,6 +11,7 @@ import { applyEffects as applyGenericEffects, locateCardInGame, definitionFor, m
 import { queueTriggers } from './triggers.js';
 import { takeDrawReplaceB149A } from './effects-b149A.js';   // b149A
 import { grantFitsB159B } from './effects-b159B.js';   // b159B
+import { castStateB188C } from './effects-b188C.js';   // b188C
 import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 import { castPreparedCopy } from '../game/prepare.js';
 import { graveyardDestination, playersCantDraw } from './replacements.js';   // b155C: playersCantDraw
@@ -431,6 +432,7 @@ function putSpellOnStack(game, player, action, deck) {
   useNextLessB135C(perms, castDef);   // b135C
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-cost-less') perms.splice(k, 1);   // b119A: "The next spell you cast this turn costs {N} less" is used up by this spell
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'flash' && perms[k].next && new RegExp(`\\b${perms[k].words}\\b`, 'i').test(castDef?.typeLine || '')) perms.splice(k, 1);   // b124A: "The next sorcery spell you cast this turn can be cast as though it had flash" is used up by that spell
+  stackObject.castStateB188C = castStateB188C(game, player);   // b188C: Steer Clear, Lethal Exploit ("as you cast this spell")
   game.stack.push(stackObject);
   // the colours of mana spent on it (Sunburst)
   stackObject.colorsSpent = [...new Set([...Object.entries(action.payment || {}).filter(([k, v]) => /^[WUBRG]$/.test(k) && Number(v) > 0).map(([k]) => k), ...(action.payment?.__sourceAssignments || []).map(a => a.color).filter(c => /^[WUBRG]$/.test(c))])];

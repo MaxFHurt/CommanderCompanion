@@ -2,6 +2,7 @@ import { noteCorrection } from './corrections.js';
 // The game's "what happens next" loop. After every player input the controller calls settle(),
 // which keeps moving the game forward until a person has to decide something.
 
+import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
@@ -251,7 +252,7 @@ function autoAdvance(game) {
     case 'cleanup': {
       // b167A: a permanent's "Players have no maximum hand size." (Anvil of Bogardan) / "You have no maximum hand size." (its controller)
       const noMaxStatic = game.players.some(q => (q.deck.battlefield || []).some(c => { const t = String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, ''); return /^Players have no maximum hand size\.?\s*$/mi.test(t) || (q.playerId === p.playerId && /^You have no maximum hand size\.?\s*$/mi.test(t)); }));
-      const extra = (p.noMaxHandSize || p.noMaxHandUntilNext || noMaxStatic) ? 0 : p.deck.hand.length - Math.max(0, 7 - Math.max(0, Number(p.maxHandReduceB177A || 0)));   // b177A: Inspired Idea reduces the maximum for the rest of the game
+      const extra = (p.noMaxHandSize || p.noMaxHandUntilNext || noMaxStatic) ? 0 : p.deck.hand.length - Math.min(cursedRackB188C(game, p), Math.max(0, 7 - Math.max(0, Number(p.maxHandReduceB177A || 0))));   // b188C: Cursed Rack   // b177A: Inspired Idea reduces the maximum for the rest of the game
       if (extra > 0 && game.mode !== 'freeplay') {
         if (!f.discard) f.discard = { playerId: p.playerId, need: extra };
         else f.discard.need = extra;
