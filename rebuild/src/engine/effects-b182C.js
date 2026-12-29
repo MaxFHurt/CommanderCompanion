@@ -280,7 +280,7 @@ export function applyB182C(game, controllerId, effect, bindings, notes, run, emi
     if (!source()) { bindings.__notDone = true; return true; }
     move(bindings.sourceId, 'graveyard', { moveReason: 'sacrifice' });
     for (const id of bindings[effect.bind] || []) {
-      if (locateCardInGame(game, id)?.zone !== 'library') continue;
+      if (locateCardInGame(game, id)?.zone !== 'remainingLibrary') continue;
       move(id, 'battlefield', { controllerId, tapped: true });
       const c = locateCardInGame(game, id).card;
       emit({ type: 'enters-battlefield', sourceId: id, definitionId: c.definitionId, controllerId, ownerId: c.ownerId, typeLine: definitionFor(game, c)?.typeLine || '' });
