@@ -10,6 +10,7 @@ import { shieldFitsB111 } from './effects-b111.js';
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 import { bladeAnthemB184C, selfPtB184C } from './effects-b184C.js';   // b184C
 import { leadAnthemB177A } from './effects-b177A.js';   // b177A: Obscura Ascendancy
+import { hostCreatureBonusB189B } from './effects-b189B.js';   // b189B
 import { allAnthemB152B } from './effects-b152B.js';   // b152B: "All Nightmares get +1/+1"
 import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
@@ -69,6 +70,7 @@ function continuousPtBonus(game, card) {
       }
     }
   { const n = chosenTypeAnthemB186B(game, card); power += n; toughness += n; }   // b186B: Brass Herald
+  { const b = hostCreatureBonusB189B(game, card); power += b.power; toughness += b.toughness; }   // b189B: Historian's Wisdom
   // b116C: "Threshold — All Squirrels get +2/+2 as long as …", "Delirium — Crabs you control get +1/+1 as long as …", "White creatures get an additional +1/+1 as long as …"
   const extra = conditionalAnthem(game, card), plain = plainColorAnthemB117C(game, card);   // b117C: "White creatures get +1/+1." (Divine Sacrament)
   const allA = allAnthemB152B(game, card);   // b152B
