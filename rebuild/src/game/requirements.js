@@ -442,10 +442,18 @@ export function gatherRequirements(game, ctx, reqs, bindings, ask, prefix = 'req
       const xNow = req.xExpr != null ? Number(resolveAmount(game, player.playerId, req.xExpr, { ...bindings, sourceId: bindings.sourceId || ctx.source?.instanceId || null })) || 0 : Number(bindings.X || 0);
       const xv = v => (v === 'X' ? Math.max(0, xNow) : v);
       const max = Math.max(0, Number(xv(req.max) ?? 1)), min = Math.max(0, Number(xv(req.min) || 0));
-      const rows = candidatesFor(game, { kind: 'target', scope: req.scope }, player, ctx.source || null).filter(r => !req.excludeBind || r.id !== bindings[req.excludeBind]);   // "other target creatures"
-      bindings[req.bind] = rows.length
-        ? ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: req.label || `Choose up to ${max}`, options: rows, min: Math.min(min, rows.length), max: Math.min(max, rows.length) }))
+      // r51 read: "… target tapped creatures with different controllers" / "… controlled by different players" (Cloud's Limit Break, Chaos Mutation, Lagrella): the scope matched nothing; match the rest and keep one per controller.
+      const diffCtl = /\s+(?:with different controllers?|controlled by different players?)$/i;
+      const scope = String(req.scope || '').replace(diffCtl, ''), oneEach = scope !== String(req.scope || '');
+      const rows = candidatesFor(game, { kind: 'target', scope }, player, ctx.source || null).filter(r => !req.excludeBind || r.id !== bindings[req.excludeBind]);   // "other target creatures"
+      let picked = rows.length
+        ? ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: oneEach ? `${req.label || `Choose up to ${max}`} (at most one for each player)` : req.label || `Choose up to ${max}`, options: rows, min: Math.min(min, rows.length), max: Math.min(max, rows.length) }))
         : [];
+      if (oneEach) {
+        const seen = new Set();
+        picked = [].concat(picked || []).filter(id => { const c = locateCardInGame(game, id)?.card, k = c?.controllerId || c?.ownerId || id; if (seen.has(k)) return false; seen.add(k); return true; });
+      }
+      bindings[req.bind] = picked;
       return;
     }
     if (req.kind === 'card-selection') {

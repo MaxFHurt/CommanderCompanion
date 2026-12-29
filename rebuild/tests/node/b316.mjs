@@ -229,4 +229,21 @@ section('batch 79 review: "hexproof from blue and from black" keeps "hexproof" o
     check('the creature has hexproof from black', cardHasKeyword(at(t, b), D(t, at(t, b)), 'hexproof from black', t.game), JSON.stringify(at(t, b).temporaryEffects));
   });
 }
+section('r51 read: "any number of target … with different controllers / controlled by different players" offered nothing');
+import { gatherRequirements } from '../../src/game/requirements.js';
+for (const [text, mk, want] of [
+  ['Destroy any number of target tapped creatures with different controllers.', t => { const a = put(t, 1, BEAR), b = put(t, 1, BIG), c = put(t, 2, BEAR), u = put(t, 2, BIG); [a, b, c].forEach(x => { x.tapped = true; }); return { offer: [a, b, c], not: [u], pick: [a, b, c], keep: [a, c] }; }],
+  ['Exile any number of target creatures controlled by different players.', t => { const a = put(t, 1, BEAR), b = put(t, 1, BIG), c = put(t, 2, BEAR); return { offer: [a, b, c], not: [], pick: [a, b, c], keep: [a, c] }; }],
+  ['Exile up to two target artifacts and/or enchantments controlled by different players.', t => { const a = put(t, 1, ROCK), b = put(t, 2, CHARM), u = put(t, 2, BEAR); return { offer: [a, b], not: [u], pick: [a, b], keep: [a, b] }; }],
+]) {
+  run(text, () => {
+    const r = compileEffectText(text, { sourceName: 'C' }), t = setup(), w = mk(t), req = r.requirements[0];
+    const ids = candidatesFor(t.game, { kind: 'target', scope: req.scope.replace(/\s+(?:with different controllers?|controlled by different players?)$/i, '') }, t.P(0)).map(o => o.id);
+    check(`${text.slice(0, 40)}: offers the right permanents`, w.offer.every(x => ids.includes(x.instanceId)) && w.not.every(x => !ids.includes(x.instanceId)), JSON.stringify(ids));
+    const b = {};
+    let asked = null;
+    gatherRequirements(t.game, { player: t.P(0), sourceName: 'C' }, r.requirements, b, (k, mkq) => { asked = mkq(); return w.pick.map(x => x.instanceId); });
+    check(`${text.slice(0, 40)}: one kept for each player`, JSON.stringify(b[req.bind]) === JSON.stringify(w.keep.map(x => x.instanceId)) && asked?.options?.length === w.offer.length, JSON.stringify([b[req.bind], asked?.options?.length]));
+  });
+}
 done();
