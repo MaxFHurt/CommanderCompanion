@@ -16,6 +16,7 @@
 //  - Auditore Ambush: the target player searches for Ezio.
 //  - Follow the Lumarets: one creature or land card, or two if you gained life.
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { graveyardLimitB187B } from './effects-b187B.js';   // b187B
 import { lifeGainedB116A } from './effects-b116A.js';
 import { effectivePower } from './combat.js';
 import { shuffleLibrary } from './deck.js';
@@ -118,6 +119,7 @@ const gainedLife = (game, me) => lifeGainedB116A(game, me) > 0;
 
 /** Lochmere Serpent is activated from the graveyard (ops.js and legal.js skip the usual target check there): why it can't be, or null. */
 export function noTargetsB186B(game, player, ability) {
+  const limit = graveyardLimitB187B(game, player, ability); if (limit) return limit;   // b187B: Nemesis Phoenix ("Activate only …" on a graveyard ability was never checked)
   if (!/\bexile five target cards from an opponent's graveyard\b/i.test(String(ability?.effect || ''))) return null;
   return living(game).some(q => q.playerId !== player?.playerId && (q.deck.graveyard || []).length >= 5) ? null : 'No opponent has five cards in their graveyard to target.';
 }

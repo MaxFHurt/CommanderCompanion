@@ -36,6 +36,8 @@ function partCheck(p, name) {
   if (/^during the end of combat step$/i.test(s)) return g => g.phase === 'end-combat' ? null : 'Only during the end of combat step.';   // b181B: Desert
   if (/^during any upkeep step$/i.test(s)) return g => g.phase === 'upkeep' ? null : 'Only during an upkeep step.';
   if (/^during your upkeep$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId && g.phase === 'upkeep' ? null : 'Only during your upkeep.';
+  if (/^during the declare attackers step$/i.test(s)) return g => g.phase === 'declare-attackers' ? null : 'Only during the declare attackers step.';   // b187B: Nemesis Phoenix
+  if (/^if you['’]re attacking two or more opponents$/i.test(s)) return (g, pl) => new Set((g.combatState?.attackers || []).filter(a => a.playerId === pl.playerId && !a.targetId).map(a => a.defenderId)).size >= 2 ? null : 'Only while you are attacking two or more opponents.';   // b187B: Nemesis Phoenix
   if (/^during the declare blockers step$/i.test(s)) return g => g.phase === 'declare-blockers' ? null : 'Only during the declare blockers step.';
   // "if you control a Swamp or a Mountain" (the Verges): a land with either subtype.
   if ((m = s.match(new RegExp(`^if you control an? (${LAND_WORD}) or an? (${LAND_WORD})$`)))) {
