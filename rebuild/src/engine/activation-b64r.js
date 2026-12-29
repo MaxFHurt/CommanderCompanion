@@ -80,6 +80,11 @@ function partCheck(p, name) {
     for (const c of mine(pl)) { const d = defOf(g, c); if (/\bLand\b/.test(d?.typeLine || '')) n[d.name] = (n[d.name] || 0) + 1; }
     return Object.values(n).some(v => v >= 3) ? null : 'Only if you control three or more lands with the same name.';
   };
+  // b189C: Ashen Ghoul "if three or more creature cards are above this card" (the graveyard keeps the newest card last).
+  if (/^if three or more creature cards are above (?:this card|ashen ghoul|it)$/i.test(s)) return (g, pl, c) => {
+    const gy = pl.deck?.graveyard || [], i = gy.findIndex(x => x.instanceId === c?.instanceId);
+    return i >= 0 && gy.slice(i + 1).filter(x => /\bCreature\b/.test(String(defOf(g, x)?.typeLine || '').split('—')[0])).length >= 3 ? null : 'Only with three or more creature cards above it in your graveyard.';
+  };
   { const c186 = activationPartB186C(s); if (c186) return c186; }   // b186C
   { const c187 = activationPartB187C(s, name); if (c187) return c187; }   // b187C
   if ((m = s.match(/^if (.+)$/i))) {

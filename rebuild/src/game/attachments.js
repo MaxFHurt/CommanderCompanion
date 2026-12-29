@@ -157,7 +157,7 @@ export function syncAttachments(game) {
     host.card.attachments.push(card.instanceId);
     // 'Equipped creature has "{T}: This creature deals 1 damage to any target."' — the creature gets that ability.
     for (const line of String(def?.oracleText || '').split('\n')) {
-      const g = line.match(/^(?:Equipped|Enchanted|Fortified) (?:creature|permanent|land|artifact|planeswalker) (?:has|gains|gets [+-]\d+\/[+-]\d+ and has) ((?:"[^"]+"(?:,? and |, )?)+)/i);
+      const g = line.match(/^(?:Equipped|Enchanted|Fortified) (?:creature|permanent|land|artifact|planeswalker) (?:has|gains|gets [+-]\d+\/[+-]\d+(?: for each blood counter on this Equipment)? and has) ((?:"[^"]+"(?:,? and |, )?)+)/i);
       if (g) host.card.grantedText = [...(host.card.grantedText || []), ...[...g[1].matchAll(/"([^"]+)"/g)].map(x => x[1])];
     }
     // "Enchanted land is every basic land type in addition to its other types." (Nylea's Presence), "Enchanted land is a Swamp." (Evil Presence)

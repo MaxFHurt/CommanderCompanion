@@ -60,6 +60,7 @@ import { controlsB159B } from '../engine/effects-b159B.js';   // b159B
 import { lifeGainedB116A } from '../engine/effects-b116A.js';   // b175C: Lumaret's Favor
 import { hostCostB187C } from '../engine/effects-b187C.js';   // b187C
 import { castBindingsB188C } from '../engine/effects-b188C.js';   // b188C
+import { mayPayCostB189C } from '../engine/effects-b189C.js';   // b189C
 import { activationOnlyReasonB64R } from '../engine/activation-b64r.js';   // b187C
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
@@ -977,6 +978,7 @@ function runActivate(game, op, ask) {
   }
   const bindings = { sourceId: card.instanceId };
   if (ability.loyaltyX && card.linkedExile?.length) bindings.eventLinked = [...card.linkedExile];   // b184C: Ashiok −X can put her in the graveyard before it resolves
+  if (/for each blood counter on this Equipment/i.test(String(effectText || ''))) bindings.bloodB189C = Math.max(0, Number(card.counters?.blood || 0));   // b189C: Rakdos Riteknife is sacrificed as a cost
   if (/discards a card for each charge counter on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b164A: Shrine of Limitless Power (the artifact is sacrificed as a cost)
   if (/mana value equal to the number of charge counters on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b152C: Aether Vial (the hand-card requirement reads X)
   const xInCost = /\{X\}/i.test(ability.cost);
@@ -1687,6 +1689,7 @@ function runResolve(game, op, ask) {
   } else if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
     if (unless.b187ChostMv) cost = hostCostB187C(game, bindings.sourceId);   // b187C: Soul Tithe
+    if (unless.b189Cscent) cost = `{${(bindings.revealedB189C || []).length}}`;   // b189C: Scent of Brine, Brine Seer
     if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
     else if (unless.xFromPower) {
       const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId);
@@ -1704,7 +1707,7 @@ function runResolve(game, op, ask) {
 
   // "You may pay {4}. If you do, …": the controller chooses, and pays now.
   const mayPay0 = (top.effects || []).find(e => e.kind === 'may-pay');
-  const mayPay = mayPay0?.b148ChandCost ? ((player.deck.hand || []).length ? { ...mayPay0, cost: `{${(player.deck.hand || []).length}}` } : null) : mayPay0;
+  const mayPay = mayPay0?.b148ChandCost ? ((player.deck.hand || []).length ? { ...mayPay0, cost: `{${(player.deck.hand || []).length}}` } : null) : mayPayCostB189C(game, mayPay0, bindings.sourceId);   // b189C: Primordial Ooze
   if (mayPay0?.b148ChandCost && !(player.deck.hand || []).length) bindings.mayPaid = true;   // b148C: an empty hand costs {0}: nothing to ask
   // Springheart Nantuko: "you may pay {1}{G} if this permanent is attached to a creature you control" — not asked otherwise.
   const attachedOk = !mayPay?.onlyIfAttached || (() => { const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId); const host = src?.attachedTo && player.deck.battlefield.find(c => c.instanceId === src.attachedTo); return !!host && /\bCreature\b/.test(defOf(game, host)?.typeLine || ''); })();
