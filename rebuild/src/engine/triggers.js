@@ -56,6 +56,7 @@ import { keywordTriggers, designationTriggers } from './keyword-triggers.js';
 import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
 import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
+import { triggerMatchB189B } from './effects-b189B.js';   // b189B
 function defFor(game, card) { return withOverlay(card, plainDefFor(game, card)); }
 function plainDefFor(game, card) { if (!card)
   return null; const base = game.cardDefinitions?.[card.definitionId] || null, i = Number.isInteger(card?.activeFaceIndex) ? card.activeFaceIndex : null, face = i === null ? null : base?.cardFaces?.[i]; return face ? { ...base, ...face, definitionId: base.definitionId, colorIdentity: base.colorIdentity, cardFaces: base.cardFaces, set: base.set, collectorNumber: base.collectorNumber, printing: base.printing, legalities: base.legalities, hydrationStatus: base.hydrationStatus } : base; }
@@ -181,6 +182,7 @@ function abilityZones(definition, ability) {
   { const first = String(definition?.name || '').split(/[ ,]/)[0]; if (first.length > 2) t = t.replace(new RegExp(`\\bif ${escRe(first)} is (?=in the command zone|on the battlefield)`, 'g'), 'if this card is '); }   // b116C: "if Edgar is in the command zone or on the battlefield" (Edgar Markov)
   const m = t.match(ZONE_RX);
   if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
+  if (/attached to a creature that shares a creature type with that creature/i.test(String(ability?.effect || ''))) return null;   // b189B: Reins of the Vinesteed triggers from the battlefield (the Aura has not left yet)
   if (/^(?:when|whenever) (?:this|it)\b/i.test(selfText(definition, ability?.trigger || ''))) return null;   // its own dies / leaves trigger: last-known rows already cover it
   if (/^(?:when|whenever|at)\b/i.test(String(ability?.trigger || '')) && /(?:^|[,.] |\bmay )return this card from your graveyard to (?:your hand|the battlefield)/i.test(t)) return new Set(['graveyard']);
   return null;
@@ -274,6 +276,7 @@ const STEP_EVENTS = { upkeep: 'upkeep', 'draw step': 'draw-step', 'precombat mai
 function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
+  { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
   { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
   { const c = b166cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b166C: Soaring Lightbringer "Whenever you attack a player"
   { const c = b177bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b177B: No Quarter (lesser power), "Whenever you collect evidence"

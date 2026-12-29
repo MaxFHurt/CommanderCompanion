@@ -191,6 +191,7 @@ import { wholeB187C, applyB187C } from './effects-b187C.js';   // b187C
 import { wholeB188B, applyB188B } from './effects-b188B.js';   // b188B
 import { wholeB188C, applyB188C } from './effects-b188C.js';   // b188C
 import { wholeB189A, applyB189A } from './effects-b189A.js';   // b189A
+import { wholeB189B, applyB189B, parseConditionB189B, conditionHoldsB189B } from './effects-b189B.js';   // b189B
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -1451,6 +1452,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b188B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB188B(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b188B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b188C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB188C(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b188C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b189A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB189A(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b189A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b189B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB189B(game, controllerId, effect, bindings, notes, (fx, extra, who) => applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings), e => emit(bindings, e)); continue; }   // b189B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -2601,19 +2603,21 @@ export function parseCondition(text) {
   if ((m = t.match(/^you have exactly (\w+) cards in (?:your )?hand$/i))) return { test: 'hand-exact', n: counts[m[1].toLowerCase()] ?? numberFromText(m[1]) ?? Number(m[1]) };
   if ((m = t.match(/^you gained (?:life|(\w+) or more life) this turn$/i))) return { test: 'gained-life', min: m[1] ? (counts[m[1].toLowerCase()] ?? Number(m[1])) : 1 };
   if ((m = t.match(/^(an opponent|that player) controls more (creatures|lands|artifacts|enchantments) than you$/i))) return { test: 'more-than-you', who: /that/i.test(m[1]) ? 'event' : 'any', filter: m[2].replace(/s$/, '').toLowerCase() };
-  return parseConditionB176B(t) || parseConditionB142A(t) || parseConditionB138B(t) || parseConditionB137B(t) || parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t) || parseConditionB184A(t) || parseConditionB185C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
+  return parseConditionB189B(t) || parseConditionB176B(t) || parseConditionB142A(t) || parseConditionB138B(t) || parseConditionB137B(t) || parseConditionB136C(t) || parseConditionB49(t) || parseConditionB110(t) || parseConditionB112(t) || parseConditionB113(t) || parseConditionB114(t) || parseConditionB116C(t) || parseConditionB119B(t) || parseConditionB126C(t) || parseConditionB129A(t) || parseConditionB129B(t) || parseConditionB129C(t) || parseConditionB130A(t) || parseConditionB130B(t) || parseConditionB131A(t) || parseConditionB131C(t) || parseConditionB132B(t) || parseConditionB135C(t) || parseConditionB184A(t) || parseConditionB185C(t);   // b135C; b132B; b131A; b131C; b116C; b126C; b129A; b129B; b129C; b130A; b130B
 }
 /** An intervening "if" (CR 603.4): a trigger whose whole effect is one condition on the game state checks it when it would go on the stack; true when it must be dropped. */
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C|180C|184A|185C)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C|180C|184A|185C|189B)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
 export function checkCondition(game, controllerId, text, bindings = {}) { const c = parseCondition(text); return c ? conditionHolds(game, controllerId, c, bindings) : null; }
 export function conditionHolds(game, controllerId, effect, bindings) {
   const me = game.players.find(p => p.playerId === controllerId);
+  const b189B = conditionHoldsB189B(game, controllerId, effect, bindings);   // b189B
+  if (b189B !== undefined) return b189B;
   const b185C = conditionHoldsB185C(game, controllerId, effect);   // b185C
   if (b185C !== undefined) return b185C;
   const b184A = conditionHoldsB184A(game, controllerId, effect, bindings);   // b184A
@@ -4478,6 +4482,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w86A = typeof text === 'string' ? wholeB186A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w86A) return w86A; }   // b186A
   { const w87C = typeof text === 'string' ? wholeB187C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w87C) return w87C; }   // b187C
   { const w88B = typeof text === 'string' ? wholeB188B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w88B) return w88B; }   // b188B
+  { const w89B = typeof text === 'string' ? wholeB189B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w89B) return w89B; }   // b189B
   { const w88C = typeof text === 'string' ? wholeB188C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w88C) return w88C; }   // b188C
   { const w89A = typeof text === 'string' ? wholeB189A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w89A) return w89A; }   // b189A
   { const w65C = typeof text === 'string' ? wholeB165C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w65C) return w65C; }   // b165C

@@ -1,4 +1,4 @@
-import { cardHasKeyword } from './combat.js';   // b188B
+import { cardHasKeyword, effectivePower } from './combat.js';   // b188B, b189B
 // Phase 14 batch 67 (agent C), third pass over by-hand cards. All code here; other files have only hook lines.
 //  - Silent Assassin: "Destroy target blocking creature at end of combat." (the target is chosen now, destroyed in the end-of-combat step)
 //  - Molten Firebird / Ivory Gargoyle: "... return it ... at the beginning of the next end step and you skip your next draw step."
@@ -45,6 +45,7 @@ const FLASH_LINES = {
   spirit: /this spell has flash as long as you control a spirit\.?/i,
   flashperm: /this spell has flash as long as you control a permanent with flash\.?/i,
   fivemv: /this spell has flash as long as there are five or more mana values among cards in your graveyard\.?/i,
+  ferocious: /ferocious — if you control a creature with power 4 or greater, you may cast this spell as though it had flash\.?/i,   // b189B: Dragon Grip
   lesson: /if there are three or more lesson cards in your graveyard, you may cast this spell as though it had flash\.?/i,   // b186B: Serpent of the Pass
 };
 
@@ -178,6 +179,7 @@ export function selfFlashB177C(game, player, definition) {
   const mine = (player?.deck?.battlefield || []);
   if (['faerie', 'human', 'merfolk', 'spirit'].includes(key)) return mine.some(card => new RegExp(`\\b${key}\\b`, 'i').test(typeOf(card).split('—').slice(1).join(' ')) || /(?:^|\n)Changeling\b/.test(String(definitionFor(game, card)?.oracleText || '')));
   if (key === 'flashperm') return all.some(x => (x.card.controllerId || x.p.playerId) === player?.playerId && !x.card.phasedOut && cardHasKeyword(x.card, definitionFor(game, x.card), 'flash', game));   // b188B's check (granted flash counts)
+  if (key === 'ferocious') return mine.some(card => !card.phasedOut && isCreature(card) && Number(effectivePower(card, definitionFor(game, card), game)) >= 4);   // b189B
   if (key === 'fivemv') return new Set((player?.deck?.graveyard || []).map(card => { const d = definitionFor(game, card); return Number(d?.manaValue ?? d?.cmc ?? 0); })).size >= 5;
   if (key === 'lesson') return (player?.deck?.graveyard || []).filter(card => /\bLesson\b/.test(typeOf(card))).length >= 3;   // b186B
   if (key === 'mastery') return (player?.deck?.graveyard || []).filter(card => /\b(?:Instant|Sorcery)\b/.test(typeOf(card).split('—')[0])).length >= 2;

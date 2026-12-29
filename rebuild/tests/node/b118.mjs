@@ -519,7 +519,9 @@ section('batch 34 review: "N damage to target A and M damage to B" reads both da
 
 section('batches 32-36 review');
 {
-  check('Moonring Mirror: the hand swap stays by hand', !compileEffectText('you may exile all cards from your hand face down. If you do, put all other cards you own exiled with this artifact into your hand.', { sourceName: 'Moonring Mirror' }).supported);
+  // b189B (batch 79): read again; the cards exiled earlier are listed before the hand is exiled, so only "the others" come back (b342).
+  { const r = compileEffectText('you may exile all cards from your hand face down. If you do, put all other cards you own exiled with this artifact into your hand.', { sourceName: 'Moonring Mirror' });
+    check('Moonring Mirror: the hand swap is its own effect, never a plain linked return', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b189B-moonring', JSON.stringify(r.effects)); }
   check('Once Upon a Time: the free first-spell cast is not a resolution effect', !compileEffectText("If this spell is the first spell you've cast this game, you may cast it without paying its mana cost.", { sourceName: 'Once Upon a Time' }).supported);
 }
 

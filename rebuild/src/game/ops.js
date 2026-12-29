@@ -38,6 +38,7 @@ import {
   , FUSE_FACE, hasFuse
 } from './helpers.js';
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
+import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
@@ -982,6 +983,7 @@ function runActivate(game, op, ask) {
   const xInCost = /\{X\}/i.test(ability.cost);
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
+  if (/mana value equal to the number of fuse counters on this artifact/i.test(String(effectText || ''))) bindings.kegB189B = Number(card.counters?.fuse || 0);   // b189B: Powder Keg (read before the Keg is sacrificed)
   // b178C: "Remove X <kind> counters from this …" (Skullmane Baku, Talon of Pain, Cruel Sadist …): X can be no more than the counters on it, and exactly X are removed as a cost (they were never removed before).
   const rmXm = String(ability.cost || '').match(/Remove X ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
   const rmXHave = rmXm ? Math.max(0, Number(card.counters?.[rmXm[1]] || 0)) : ability.loyaltyX < 0 ? Math.max(0, Number(card.counters?.loyalty || 0)) : 99;   // batch 70 review: "−X" removes at most the loyalty it has
@@ -1704,7 +1706,7 @@ function runResolve(game, op, ask) {
 
   // "You may pay {4}. If you do, …": the controller chooses, and pays now.
   const mayPay0 = (top.effects || []).find(e => e.kind === 'may-pay');
-  const mayPay = mayPay0?.b148ChandCost ? ((player.deck.hand || []).length ? { ...mayPay0, cost: `{${(player.deck.hand || []).length}}` } : null) : mayPay0;
+  const mayPay = mayPay0?.b189Bcard && !(player.deck.hand || []).length ? null /* b189B: Wolf of Devil's Breach, no card to discard */ : mayPay0?.b148ChandCost ? ((player.deck.hand || []).length ? { ...mayPay0, cost: `{${(player.deck.hand || []).length}}` } : null) : mayPay0;
   if (mayPay0?.b148ChandCost && !(player.deck.hand || []).length) bindings.mayPaid = true;   // b148C: an empty hand costs {0}: nothing to ask
   // Springheart Nantuko: "you may pay {1}{G} if this permanent is attached to a creature you control" — not asked otherwise.
   const attachedOk = !mayPay?.onlyIfAttached || (() => { const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId); const host = src?.attachedTo && player.deck.battlefield.find(c => c.instanceId === src.attachedTo); return !!host && /\bCreature\b/.test(defOf(game, host)?.typeLine || ''); })();
@@ -1751,6 +1753,7 @@ function runResolve(game, op, ask) {
     }
   }
 
+  gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it
