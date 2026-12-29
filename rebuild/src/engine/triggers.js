@@ -1,4 +1,5 @@
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
+import { dueB190A } from './effects-b190A.js';   // b190A
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { batchPutB149C } from './effects-b149C.js';   // b149C
@@ -870,6 +871,7 @@ function dueDelayedTriggers(game, event) {
   const due = [], keep = [];
   for (const d of game.delayedTriggers || []) {
     const w = d.when || {};
+    { const r = dueB190A(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b190A: Stangg
     { const r = dueB153C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b153C: Vraska the Unseen (until your next turn)
     { const r = dueB158A(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b158A: Delif's Cone
     { const r = dueB154C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b154C: Azra Oddsmaker

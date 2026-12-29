@@ -39,6 +39,7 @@ import {
 } from './helpers.js';
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
+import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
@@ -1138,6 +1139,7 @@ function runActivate(game, op, ask) {
   }
   if (rmXm) { const n = Math.max(0, Math.min(rmXHave, Number(bindings.X || 0))); costRemoveCounters.push({ counter: rmXm[1], amount: n }); bindings.costCount = n; }   // b178C
   if (/^It deals damage equal to the number of charge counters on it to target player/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b183CCounters = { ...(card.counters || {}) };   // b183C: Dragonspark Reactor is sacrificed as a cost
+  if (ability.sacrificesSelf && card.attachedTo && /\benchanted creature\b/i.test(ability.effect || '')) bindings.attachedB190A = card.attachedTo;   // b190A: Coils of the Medusa (what it enchanted when sacrificed)
   if (ability.sacrificesSelf && /(?:\bits|['\u2019]s) power\b/i.test(ability.effect || '')) { bindings.sacrificedId = card.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(card, def, game)); if (/\bits power\b/i.test(ability.effect)) bindings.__lastPower = bindings.sacrificedPower; }   // b184A: "Sacrifice Syr Ginger: … its power": the power it had when sacrificed
   if (/\bnumber of [a-z+\/0-9-]+ counters on (?:this|SELFNAME)\b/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b179ACounters = { ...(card.counters || {}) };   // b179A: Discordant Dirge, "X is the number of verse counters on this enchantment": the source is sacrificed as a cost, so keep its counters as it was activated
   // "Remove all charge counters from this artifact: It deals that much damage" (Relic Amulet): "that much" is what the cost counted.
@@ -1757,6 +1759,7 @@ function runResolve(game, op, ask) {
   }
 
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
+  gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it

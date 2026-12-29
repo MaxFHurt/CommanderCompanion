@@ -1,6 +1,7 @@
 // Keyword triggers added in build 49 (they were marked "by hand" in the terms key): Bushido, Rampage, Afflict, Flanking,
 // Battle cry, Annihilator, Dethrone, Melee, Mentor, Training, Evolve, Fabricate, Renown, Soulshift, Living weapon, Extort,
 // Echo and Cumulative upkeep. Called from keyword-triggers.js with its `add(id, text, effectText, extra)`.
+import { grantedKeywordTextB190A } from './effects-b190A.js';   // b190A
 import { effectivePower, effectiveToughness } from './combat.js';
 import { compileEffectText } from './effects.js';
 import { cuWrapB127C } from './effects-b127C.js';   // b127C
@@ -52,7 +53,7 @@ const compiled = effects => ({ compiled: { supported: true, requirements: [], un
 
 export function keywordTriggersB49(game, row, event, add, { defOf }) {
   const d = row.definition, card = row.card, me = row.player.playerId;
-  const text = String(d?.oracleText || '');
+  const text = String(d?.oracleText || '') + (row.zone === 'battlefield' ? grantedKeywordTextB190A(card) : '');   // b190A: granted rampage / cumulative upkeep
   const onField = row.zone === 'battlefield' && !row.lastKnown;
   const self = event.sourceId === card.instanceId;
   const pw = c => effectivePower(c, defOf(game, c), game), th = c => effectiveToughness(c, defOf(game, c), game);

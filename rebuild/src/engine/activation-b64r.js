@@ -8,6 +8,7 @@ import { effectivePower } from './combat.js';
 import { activationRules } from '../game/legal.js';
 import { activationPartB186C } from './effects-b186C.js';   // b186C
 import { activationPartB187C } from './effects-b187C.js';   // b187C
+import { activationPartB190A } from './effects-b190A.js';   // b190A
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT = ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'];
@@ -26,6 +27,7 @@ function partCheck(p, name) {
   const s = p.trim().replace(/,$/, '');
   let m;
   if (/^as an instant$/i.test(s)) return () => null;
+  { const c = activationPartB190A(s); if (c) return c; }   // b190A: Trap Runner
   if (/^once$/i.test(s)) return (g, pl, c, a) => c?.exhaustedB128?.[a?.id] ? 'Only once.' : null;   // b184B: In the Trenches (ops.js marks it)
   if (/^if an opponent controls at least two more lands than you$/i.test(s)) return (g, pl) => (g.players || []).some(o => o.playerId !== pl.playerId && !o.eliminated && mine(o).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length >= mine(pl).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length + 2) ? null : 'Only if an opponent controls at least two more lands than you.';   // b184B: Isolated Watchtower
   if (/^as a sorcery$/i.test(s)) return (g, pl) => (g.activePlayerId === pl.playerId && MAIN.includes(g.phase) && !(g.stack || []).length) ? null : 'Only as a sorcery.';
