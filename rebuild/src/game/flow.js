@@ -4,6 +4,7 @@ import { noteCorrection } from './corrections.js';
 
 import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { cleanupB189C } from '../engine/effects-b189C.js';   // b189C
+import { turnStartB190B, leashB190B } from '../engine/effects-b190B.js';   // b190B
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
@@ -135,6 +136,7 @@ function setPhase(game, phase, extra = {}) {
 export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   { const a = (game.players || []).find(q => q.playerId === game.activePlayerId); if (a) a.lastTurnB189A = game.turnNumber; }   // b115X: b189A: Rocket Launcher's "since your most recent turn began"
   const p = activePlayer(game);
+  turnStartB190B(game, game.activePlayerId);   // b190B: Conjurer's Ban ends
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   noteTurnStartB185A(game);   // b185A: Myojin of Grim Betrayal
   // b154C: Savor the Moment: this turn's untap step is skipped (nothing untaps, nothing phases).
@@ -554,7 +556,7 @@ export function settle(game) {
     if (!f.op && f.stage === 'play' && (game.pendingTextSwaps || []).length && game.status !== 'complete') { const s = game.pendingTextSwaps.shift(); startOp(game, 'text-swap', s.playerId, { cardId: s.cardId, event: s.event }, { system: true }); continue; }
     if (!f.op && f.stage === 'play' && (game.pendingEntries || []).length && game.status !== 'complete') { const s = game.pendingEntries.shift(); startOp(game, 'as-enters', s.playerId, { cardId: s.cardId, line: s.line, event: s.event }, { system: true }); continue; }   // "As this enters, …" (as-enters.js)
     syncAttachments(game);
-    if (!f.op && game.status !== 'complete') { stateBasedActions(game); stateTriggersB121C(game, commit, log); stateTriggersB125C(game, commit, log); }   // b121C: "When you control no artifacts, sacrifice this creature."; b125C: "When this creature has flying, sacrifice it." (Floodgate, Student of Elements, Rune-Tail, Immortal Coil)
+    if (!f.op && game.status !== 'complete') { stateBasedActions(game); stateTriggersB121C(game, commit, log); stateTriggersB125C(game, commit, log); leashB190B(game); }   // b121C: "When you control no artifacts, sacrifice this creature."; b125C: "When this creature has flying, sacrifice it." (Floodgate, Student of Elements, Rune-Tail, Immortal Coil)
     if (game.status !== 'complete') evaluateLosses(game);
     if (game.__lostB127C?.length) for (const ev of game.__lostB127C.splice(0)) queueTriggers(game, ev);   // b127C: "Whenever a player loses the game"
     if (game.status === 'complete') { finishGame(game); return; }

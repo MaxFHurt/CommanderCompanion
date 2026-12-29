@@ -25,6 +25,7 @@ import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB189A } from '../engine/effects-b189A.js';   // b115X: b189A
+import { beamCostB190B } from '../engine/effects-b190B.js';   // b190B
 import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
 import { costLessB171B } from '../engine/effects-b171B.js';   // b171B
 import { costLessB182A } from '../engine/effects-b182A.js';   // b182A
@@ -225,7 +226,7 @@ export function delveCards(player, card) {
 
 const MODE_LABEL = {
   normal: 'Cast', flashback: 'Flashback', escape: 'Escape', evoke: 'Evoke', dash: 'Dash', blitz: 'Blitz', overload: 'Overload', cleave: 'Cleave',
-  'jump-start': 'Jump-start', mayhem: 'Mayhem', harmonize: 'Harmonize', retrace: 'Retrace', 'b185C-two': 'Cast from the graveyard (discard two cards)', 'commander-free': 'Cast free (you control a commander)', 'free-hand': 'Cast without paying its mana cost (this turn)', 'free-condition': 'Cast without paying its mana cost (condition met)', 'free-exile': 'Cast without paying its mana cost', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
+  'jump-start': 'Jump-start', mayhem: 'Mayhem', harmonize: 'Harmonize', retrace: 'Retrace', 'b190B-beam': 'Beam me up (return a creature you control)', 'b185C-two': 'Cast from the graveyard (discard two cards)', 'commander-free': 'Cast free (you control a commander)', 'free-hand': 'Cast without paying its mana cost (this turn)', 'free-condition': 'Cast without paying its mana cost (condition met)', 'free-exile': 'Cast without paying its mana cost', 'force-exile': 'Exile a blue card instead of paying', morph: 'Cast face down (morph)', megamorph: 'Cast face down (megamorph)', disguise: 'Cast face down (disguise)', foretell: 'Cast foretold', adventure: 'Cast from adventure', plot: 'Cast plotted (free)', emerge: 'Emerge (sacrifice a creature)', spectacle: 'Spectacle', disturb: 'Disturb (back face)', prototype: 'Prototype', surge: 'Surge', awaken: 'Awaken', bestow: 'Bestow (as an Aura)', mutate: 'Mutate', converted: 'More Than Meets the Eye (converted)'
 };
 
 /** Does this player control a commander on the battlefield? (Fierce Guardianship, Deadly Rollick …) */
@@ -375,6 +376,7 @@ export function castModes(game, player, card, def, base = null) {
     const js = keywordCost(text, 'Jump-start') !== null || /(?:^|\n)\s*Jump-start\b/i.test(strip(text));
     if (js && def?.manaCost) modes.push({ id: 'jump-start', cost: def.manaCost, exileAfter: true, discard: 1 });
     if (def?.manaCost && /(?:^|\n)\s*You may cast this card from your graveyard by discarding two cards in addition to paying its other costs\./i.test(strip(text))) modes.push({ id: 'b185C-two', cost: def.manaCost, discardTwo: true });   // b185C: Rona
+    { const bm = beamCostB190B(text); if (bm) modes.push({ id: 'b190B-beam', cost: bm, exileAfter: true, returnCreature: true }); }   // b190B: Beam me up
     if (/(?:^|\n)\s*Retrace\b/i.test(strip(text)) && def?.manaCost) modes.push({ id: 'retrace', cost: def.manaCost, discardLand: true });
     // Disturb {cost}: cast the back face from the graveyard; it is exiled if it would go to a graveyard later.
     const disturb = keywordCost(base?.cardFaces?.[0]?.oracleText || base?.oracleText || text, 'Disturb');
@@ -464,6 +466,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     const result = validatePlay({ game, player, definition, instance: card, kind, commander, definitions: definitionsMap(game), costOverride: cost, extraFlex: priced.convoke });
     if (mode.discard && !(player.deck?.hand || []).length) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a card in hand to discard.']; }
     if (mode.discardTwo && (player.deck?.hand || []).length < 2) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need two cards in hand to discard.']; }   // b185C
+    if (mode.returnCreature && !(player.deck?.battlefield || []).some(c => /\bCreature\b/.test(defOf(game, c)?.typeLine || ''))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a creature you control to return to its owner\u2019s hand.']; }   // b190B
     if (mode.discardLand && !(player.deck?.hand || []).some(c => isLand(defOf(game, c)))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a land card in hand to discard.']; }
     if (mode.faceDown) result.reasons = result.reasons.filter(r => !/color identity/i.test(r));
     if (mode.sorceryOnly && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) { result.legal = false; result.reasons = ['A plotted card can be cast only as a sorcery.', ...(result.reasons || [])]; }

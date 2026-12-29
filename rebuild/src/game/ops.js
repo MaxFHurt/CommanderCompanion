@@ -39,6 +39,7 @@ import {
 } from './helpers.js';
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
+import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
@@ -527,6 +528,12 @@ function runPlay(game, op, ask) {
     }
   }
   if (mode.altLife) lifeForCost += Number(mode.altLife);
+  let beamB190B = null;
+  if (mode.returnCreature) {   // b190B: Beam me up, a creature you control is returned to its owner's hand
+    const rows = (player.deck.battlefield || []).filter(c => !c.phasedOut && /\bCreature\b/.test(defOf(game, c)?.typeLine || '')).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
+    if (!rows.length && !force) throw new GameError('You need a creature you control to return to its owner\u2019s hand.');
+    if (rows.length) beamB190B = ask('cost:beam', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 beam me up`, prompt: 'Return a creature you control to its owner\u2019s hand.', options: rows }));
+  }
   if (mode.altPay) { const r = altPayChoose(game, player, card, mode.altPay, ask, def.name); altPayOps = r.ops; if (r.X != null) altPayX = r.X; }
   if (mode.altSacrifice) {
     const words = mode.altSacrifice.split(/\s+/);
@@ -818,7 +825,7 @@ function runPlay(game, op, ask) {
     effectBindings: { ...bindings, sourceId: card.instanceId }, asEntersChoices: asEnters, guidedResolution: guided,
     manaCapacityColor: fixed.length === 1 ? fixed[0] : null,
     castMode: free ? 'free' : mode.id, kicked: kickCount > 0, kickCount, faceDown, turnUpCost: mode.turnUpCost || null, megamorph: !!mode.megamorph,
-    exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps, exileOnLeave: !!mode.exileAfter || !!card.playPermission?.exileInstead /* b151A: "If that spell would be put into a graveyard, exile it instead" (Dire Fleet Daredevil) */, adventure,
+    exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps: beamB190B ? [...altPayOps, { op: 'return', id: beamB190B }] : altPayOps, exileOnLeave: !!mode.exileAfter || !!card.playPermission?.exileInstead /* b151A: "If that spell would be put into a graveyard, exile it instead" (Dire Fleet Daredevil) */, adventure,
     offspring, squadCount, bargained: !!bargainId, teamwork: !!teamworkIds, disturbed: mode.id === 'disturb',
     bestowed: mode.id === 'bestow',
     prototype: mode.prototype ? { ...mode.prototype, manaValue: Object.entries(parseManaCost(mode.prototype.cost)).reduce((n, [k, v]) => n + (k === 'generic' ? Number(v) : ['W', 'U', 'B', 'R', 'G', 'C'].includes(k) ? Number(v) : 0), 0), colors: [...new Set((mode.prototype.cost.match(/\{([WUBRG])\}/g) || []).map(x => x[1]))] } : null,
@@ -1469,6 +1476,7 @@ export function triggerBindings(game, trigger) {
   // b115 review: "Whenever equipped creature blocks or becomes blocked by …, … that creature" (Wooden Stake): not the equipped creature itself.
   const host = ev.type === 'blocks' ? (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null : null;
   const other = [ev.attackerId, ev.blockerId].find(id => id && id !== trigger.sourceId && id !== host);
+  if (ev.type === 'discard' && ev.byController && isDiscardCauseB190B(trigger.abilityText || trigger.effectText)) bindings.eventPlayer = ev.byController;   // b190B: Psychic Purge "that player" is whoever made you discard
   if (ev.type === 'becomes-target' || ev.type === 'player-targeted') { bindings.eventTargetedB122C = ev.type === 'player-targeted' ? ev.targetPlayerId : ev.sourceId; bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
@@ -1691,6 +1699,7 @@ function runResolve(game, op, ask) {
   } else if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
     if (unless.b187ChostMv) cost = hostCostB187C(game, bindings.sourceId);   // b187C: Soul Tithe
+    if (unless.b190Bcounter) cost = `{${Number((game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId)?.counters?.[unless.b190Bcounter] || 0)}}`;   // b190B: Energy Vortex
     if (unless.b189Cscent) cost = `{${(bindings.revealedB189C || []).length}}`;   // b189C: Scent of Brine, Brine Seer
     if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
     else if (unless.xFromPower) {

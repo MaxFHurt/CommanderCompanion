@@ -1,4 +1,5 @@
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
+import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { batchPutB149C } from './effects-b149C.js';   // b149C
@@ -661,6 +662,7 @@ function triggerMatches(game, row, ability, event) {
   if (event.type === 'discard') {
     if (!/^(?:When|Whenever).*\bdiscard/i.test(t))
       return false;
+    if (isDiscardCauseB190B(t)) return discardCauseFitsB190B(t, event, row);   // b190B: the cause used to be ignored
     const dd = eventSpellDef(game, event), dt = event.typeLine || dd?.typeLine || '';
     if (/(?<!non)land cards?/i.test(t) && !typeMatches(dt, 'Land'))   // (build 111: "nonland card" used to need a land)
       return false;
@@ -972,6 +974,7 @@ export function queueTriggers(game, event) {
   noteB164C(game, event);   // b164C: players each source dealt damage to this turn (Wicked Akuba)
   noteB178A(game, event);   // b178A: creatures that dealt combat damage to a creature this turn (Thirsting Axe)
   noteB175C(game, event);   // b175C: creatures each source dealt damage to this turn (Touch of Moonglove)
+  noteB190B(game, event);   // b190B: noncombat damage, blocks, The Fallen, Krovikan Vampire
   noteB163C(game, event);   // b163C: players dealt damage this turn, cards put into a graveyard from the battlefield (Antagonism, Fell Shepherd)
   noteB144A(game, event);   // b144A: which permanents dealt damage this turn (Restore the Peace)
   noteB121C(game, event);   // b121C: the owner of a spell cast
@@ -1077,6 +1080,7 @@ const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)
+  if (isDiscardCauseB190B(ability?.trigger)) return true;   // b190B: the cause is checked in triggers.js (played in tests/node/b345.mjs)
   if (WORDING_B127C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B127C, [{}, ...PROBE_VARIANTS_B127C])) return true;   // b127C: a short probe first
   if (WORDING_B139C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B139C, [{}, ...PROBE_VARIANTS_B139C])) return true;   // b139C
   if (WORDING_B159C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_B159C, PROBE_VARIANTS_B159C)) return true;   // b159C
