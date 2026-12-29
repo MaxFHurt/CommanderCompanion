@@ -6,7 +6,7 @@
 //  Eye of Singularity, Circle of Confinement, Scent of Brine, Brine Seer, Ashnod's Cylix, Odds // Ends, Rohgahh of Kher Keep,
 //  Necromentia, Lightning Reflexes, Parapet (Ashen Ghoul: activation-b64r.js).
 import { definitionFor, locateCardInGame, moveCard, changeControl, exiledWith } from './effects.js';
-import { effectivePower } from './combat.js';
+import { effectivePower, effectiveToughness } from './combat.js';
 import { shuffleLibrary } from './deck.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -335,7 +335,7 @@ export function applyB189C(game, controllerId, effect, bindings, notes, run, emi
     if (!h) return true;
     const d = definitionFor(game, h.card), live = h.zone === 'battlefield';
     const power = Number(live ? effectivePower(h.card, d, game) : d?.power) || 0;
-    const toughness = Number(live ? Number(d?.toughness || 0) + Number(h.card.counters?.['+1/+1'] || 0) - Number(h.card.counters?.['-1/-1'] || 0) + (h.card.temporaryEffects || []).reduce((n, e) => n + (e.kind === 'pump' ? Number(e.toughness || 0) : 0), 0) : d?.toughness) || 0;
+    const toughness = Number(live ? effectiveToughness(h.card, d, game) : d?.toughness) || 0;
     const had = new Set(allField(game).map(x => x.card.instanceId));
     run([{ kind: 'create-token', amount: 1, power, toughness, name: 'Twin', typeLine: 'Token Artifact Creature — Construct', keywords: [], colors: [], attacking: true, tapped: false }]);
     for (const { card } of allField(game)) if (!had.has(card.instanceId) && card.token) run([{ kind: 'delay', when: { event: 'end-combat' }, effects: [{ kind: 'b189C-sac-token', targetId: card.instanceId }] }]);
