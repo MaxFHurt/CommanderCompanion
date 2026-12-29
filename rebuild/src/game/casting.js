@@ -39,7 +39,11 @@ export function keywordCost(text, word) {
   return m ? m[1] : null;
 }
 
+const NUMBER_B181C = { two: 2, three: 3, four: 4, five: 5 };   // b181C
 export function escapeCost(text) {
+  // b181C: Squee, Dubious Monarch words the same graveyard casting without the keyword
+  const sq = strip(text).match(/(?:^|\n)\s*You may cast this card from your graveyard by paying ((?:\{[^}]+\})+) and exiling (\w+) other cards from your graveyard rather than paying its mana cost\./i);
+  if (sq && NUMBER_B181C[sq[2].toLowerCase()]) return { cost: sq[1], exile: NUMBER_B181C[sq[2].toLowerCase()] };
   const m = strip(text).match(new RegExp(`(?:^|\\n)\\s*Escape\\s*[—-]\\s*${COST},\\s*Exile (\\w+) other cards? from your graveyard`, 'i'));
   if (!m) return null;
   const words = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };

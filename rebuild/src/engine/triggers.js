@@ -1,3 +1,4 @@
+import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { batchPutB149C } from './effects-b149C.js';   // b149C
 import { batchIdsB151C, batchDamageB151C } from './effects-b151C.js';   // b151C
@@ -869,6 +870,7 @@ function tallyTurn(game, event) {
   tallyB136C(game, event);   // b136C
   tallyB138A(game, event);   // b138A: Ennis
   tallyB139A(game, event);   // b139A: Twilight Shepherd
+  tallyB181C(game, event);   // b181C: Gollum, Obsessed Stalker
   if (!['dies', 'draw', 'discard', 'token-created', 'enters-battlefield', 'attacks', 'sacrificed', 'put-into-graveyard', 'counter-added', 'zone-change', 'mill', 'combat-damage-player', 'combat-damage-creature', 'damage-player', 'damage-permanent', 'spell-cast', 'leaves-battlefield'].includes(type)) return;
   if (type === 'zone-change' && !(event.to === 'exile' && event.from === 'battlefield')) return;
   const turn = Number(game.turnNumber || 0);

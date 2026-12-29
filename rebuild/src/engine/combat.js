@@ -51,6 +51,7 @@ function continuousPtBonus(game, card) {
     {
       for (const line of text.split('\n')) {
         let m = line.match(/^(Other\s+)?(.*?creatures?) you control get ([+-]\d+)\/([+-]\d+)(?: and (?:have|gain) [A-Za-z ,-]+)?(?:\.|$)/i);
+        if (!m && String(source.instanceId).startsWith('emblem-')) m = line.match(/^()(Ninja)s you control get ([+-]\d+)\/([+-]\d+)\.?$/i);   // b181C: Kaito's emblem
         if (!m)
           continue;
         if (m[1] && source.instanceId === card.instanceId)

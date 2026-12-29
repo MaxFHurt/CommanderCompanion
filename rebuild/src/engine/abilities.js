@@ -152,6 +152,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'continuous' });
       continue;
     }
+    if (/^You may cast this card from your graveyard by paying (?:\{[^}]+\})+ and exiling (?:two|three|four|five) other cards from your graveyard rather than paying its mana cost\.$/i.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b181C: casting.js escapeCost (Squee)
     if (isEntryStatic(line)) { rows.push({ text: line, supported: true, family: 'entry-choice' }); continue; }   // entry.js
     if (/^Devoid\b/i.test(line)) { rows.push({ text: line, supported: true, family: 'keyword/colour' }); continue; }   // b172A: the card's colours come from its data (a devoid card has none): Hope-Ender Coatl
     if (/^Mounts and Vehicles you control have haste\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'continuous' }); continue; }   // b170B: combat.js cardHasKeyword (Kolodin)
