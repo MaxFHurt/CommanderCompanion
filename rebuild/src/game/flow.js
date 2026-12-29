@@ -17,6 +17,7 @@ import { stateTriggersB121C } from '../engine/effects-b121C.js';   // b121C
 import { stateTriggersB125C } from '../engine/effects-b125C.js';   // b125C
 import { landsDontUntapB174A } from '../engine/effects-b174A.js';   // b174A
 import { noteTurnStartB185A } from '../engine/effects-b185A.js';   // b185A
+import { tickPhaseLocksB188B, phaseLockedB188B } from '../engine/effects-b188B.js';   // b188B
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT_QUEUE = () => [
@@ -129,7 +130,7 @@ function setPhase(game, phase, extra = {}) {
   }
 }
 
-function untapStep(game) {
+export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   const p = activePlayer(game);
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   noteTurnStartB185A(game);   // b185A: Myojin of Grim Betrayal
@@ -145,8 +146,11 @@ function untapStep(game) {
   for (const q of game.players) for (const c of q.deck.battlefield || []) if (goingOut.has(c.instanceId)) queueTriggers(game, { type: 'phased-out', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: c.controllerId || q.playerId });   // b117C: "Whenever this creature phases out" (sent while it is still on the battlefield)
   const out = [];
   for (const q of game.players) for (const c of [...(q.deck.battlefield || [])]) if (goingOut.has(c.instanceId)) { q.deck.battlefield.splice(q.deck.battlefield.indexOf(c), 1); out.push({ q, c }); }
-  if ((p.deck.phasedOut || []).length) {
-    const back = p.deck.phasedOut.splice(0);
+  tickPhaseLocksB188B(game);   // b188B: Teferi, Timeless Voyager ("they can't phase in")
+  if ((p.deck.phasedOut || []).some(c => !phaseLockedB188B(game, c))) {
+    const back = p.deck.phasedOut.filter(c => !phaseLockedB188B(game, c));
+    p.deck.phasedOut = p.deck.phasedOut.filter(c => !back.includes(c));
+    for (const c of back) delete c.phaseLockB188B;
     for (const c of back) { delete c.phasedOut; p.deck.battlefield.push(c); }
     log(game, `${plural(back.length, 'permanent')} phase in for ${p.displayName}.`);
     for (const c of back) queueTriggers(game, { type: 'phased-in', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: p.playerId });
