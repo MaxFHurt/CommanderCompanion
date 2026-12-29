@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 73 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-72)
+
+Ranks 7,539-9,533 (src/engine/effects-b183A-C.js, tests b323-b325): 75 more cards read automatically, every one's compiled effects
+read (Invoke Despair, Primal Surge, Smokestack, Tangle Wire, Desecration Demon, Duneblast, Once Upon a Time, Sage of Hours, Door to
+Nothingness, Tasigur, Liliana the Last Hope, Garruk Apex Predator …). Foretold cards with {X} only in the foretell cost now ask for X
+(ops.js). Review, live misreads fixed: "Counter target spell unless its controller pays {N} for each …" countered with no payment
+offered (Rune Snag, Spell Stutter, Countervailing Winds, Ixidor's Will … 11 cards); "target Vehicle you control" offered nothing
+(Guidelight Matrix); "Until your next end step, you may play those cards" ended this turn even when cast on an opponent's turn
+(Riveteers Charm). Back to by hand: "up to one target X and up to one target Y" read as one target (Kiora Master of the Depths,
+Restoration Specialist, Pull from the Deep, Crop Sigil, Shreds of Sanity, Retrieve). Leads: Geyadrone Dihada's protection from
+corruption-counter permanents is counted but not enforced; cast-from-top statics (Future Sight, Vizier of the Menagerie) to verify;
+moveCard gives a planeswalker put onto the battlefield no loyalty.
+
 ## Card rules long tail, Phase 14 batch 72 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-71)
 
 Ranks 5,457-7,527 (src/engine/effects-b182A-C.js, tests b320-b322): 72 more cards read automatically, every one's compiled effects
@@ -1234,7 +1247,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-72 (29 Dec, branch) add about 192 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-73 (29 Dec, branch) add about 260 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
