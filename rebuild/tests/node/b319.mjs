@@ -102,6 +102,12 @@ run('Szat', () => {
   check('the biggest goes', !on(t, big) && on(t, small), `${zoneOf(t, big)} ${zoneOf(t, small)}`);
   check('a tie is the opponent\'s choice', !on(t, b2) && on(t, b1), `${zoneOf(t, b1)} ${zoneOf(t, b2)}`);
   check('yours are untouched', on(t, mine));
+  // batch 71 review: mode two counts the biggest creature card in their graveyards (6), not your biggest creature (2)
+  const t2 = setup(), g6 = put(t2, 1, BIG, 'graveyard'), g2 = put(t2, 2, BEAR, 'graveyard'); put(t2, 0, BEAR);
+  const before = t2.P(0).deck.battlefield.length;
+  cast(t2, 0, s, { mode: d => [d.options[1].id] });
+  check('mode two: their graveyards are exiled', zoneOf(t2, g6) === 'exile' && zoneOf(t2, g2) === 'exile', `${zoneOf(t2, g6)} ${zoneOf(t2, g2)}`);
+  check('mode two: six Thrulls (the greatest power exiled)', t2.P(0).deck.battlefield.length - before === 6, String(t2.P(0).deck.battlefield.length - before));
 });
 
 section('Terra: an enchantment from the milled five');

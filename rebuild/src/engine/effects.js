@@ -4272,6 +4272,13 @@ export function compileEffectText(text, opts = {}) {
   try {
     // batch 65 review: "protection from black and from red" read the second as a keyword "from red" (Nivea's Akroma token, grants).
     if (typeof text === 'string' && /protection from [a-z]+ and from [a-z]+/i.test(text)) text = text.replace(/protection from ([a-z]+) and from ([a-z]+)/gi, 'protection from $1 and protection from $2');
+    // batch 71 review: Szat's Will. X is read from the creature cards in those graveyards before they are exiled.
+    const szat = typeof text === 'string' && text.trim().match(/^Exile all opponents['’] graveyards, then create X (.+?), where X is the greatest power among creature cards exiled this way\.?$/i);
+    if (szat) {
+      const made = compileEffectTextB57R(`Create X ${szat[1]}.`, opts);
+      if (made?.supported && (made.requirements || []).every(q => q.kind === 'number' && q.bind === 'X') && made.effects?.[0]?.kind === 'create-token')
+        return { ...made, requirements: [], effects: [{ kind: 'set-x', amount: { kind: 'b101-n', who: 'opponents', zone: 'graveyard', alts: [{ types: ['creature'], subs: [] }], adj: [], greatest: 'power' } }, { kind: 'exile-graveyards', scope: 'opponents' }, ...made.effects] };
+    }
     const r = compileEffectTextB57R(text, opts);
     if (OUTER_DEPTH_B57R !== 1 || !r?.supported || !(r.requirements || []).some(q => q.kind === 'target' && /^another target\b/i.test(q.label || '') && !q.excludeBind)) return r;
     // "… from target creature onto another target creature" (Fate Transfer): the second target must differ from the first.
