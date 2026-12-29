@@ -797,10 +797,12 @@ function wantHtml(d, c) {
     cuts = r.slice(0, 3);
     cuts.starved = r.starved;
   } else if (e && e.exact != null) {
-    const ls = cuts.some(x => x.land) ? freshDelta(d, ar) : null,
-      GB = UP.oneM ? upGainFn(d) : null; // UP.oneM: the card it replaces is chosen by the power bar, the measure its chip shows
+    // UP.oneM: the card it replaces is chosen by the power bar, the measure its chip shows; spare lands too (29 Dec: they were
+    // ranked by the deck score, so the list could disagree with its own numbers)
+    const GB = UP.oneM ? upGainFn(d) : null,
+      ls = !GB && cuts.some(x => x.land) ? freshDelta(d, ar) : null;
     cuts.forEach(x => {
-      x.dScore = GB && !x.land ? GB(x.n, c.n, 1) : x.land ? ls(x.n, c.n) : swapScore(d, e, ar, x.n, c.n, 1);
+      x.dScore = GB ? GB(x.n, c.n, 1) : x.land ? ls(x.n, c.n) : swapScore(d, e, ar, x.n, c.n, 1);
     });
     const key = x => (x.s <= -80 ? 1e6 : 0) + (x.dScore ?? -1e9); // a card that is illegal or outside the colours always goes first
     // by function (owner, 1 Nov): never a card doing a job the deck is short of; the best of the cards sharing the incoming

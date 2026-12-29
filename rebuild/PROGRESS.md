@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Waiting for the next batch (1.0.42)
+- Card window, putting a card in a full deck (ui/cards.js wantHtml): spare lands are ranked by the power change their chip shows, like every other card. They were ranked by the plain deck score, so for Jet Medallion in Wakanda Forever Path of Ancestry (+0.35) and Evolving Wilds (+0.41) came ahead of Fleecemane Lion (+0.72).
+- UI-B97-01 (open since 1.0.38) compared the window with the plain deck score, which no swap shows any more; for Stroke of Midnight the window was right (Palace Jailer -0.08 power, Hatut Zeraze Strike Force -0.34). It now checks all three cuts against the shown number, and the spare land case.
+- Not changed: when the card going IN is a land, cuts are still ranked by the practice games' deck score (landRank, shared with the Mana fix), so their power chips can read out of order. Owner's choice.
+- Tests (quick check only): UI-B89, B94, B97, B100, B133, B138, CW, SWAP, POP-01 and UI-BUNDLE pass.
+
 ## Version 1.0.41 live (29 Dec, build 1.0.0-rebuild.170, Deck Builder 272)
 
 Owner, 29 Dec: "Fix all 88", "Yes, show me before and after first" (Deadpool in the Deck Builder), "Push everything live together".
