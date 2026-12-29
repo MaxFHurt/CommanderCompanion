@@ -325,7 +325,8 @@ section('batch 22 review');
     applyEffects(t3.game, t3.P(0).playerId, sg.effects, { sourceId: null });
     check('Sea Gate Restoration: draws cards in hand plus one', sg.supported && t3.P(0).deck.hand.length === before * 2 + 1, `${before} -> ${t3.P(0).deck.hand.length}`); }
   check('Reyhan: "if it had counters on it, … that many on target creature" does not check the target', !comp('if it had one or more +1/+1 counters on it, you may put that many +1/+1 counters on target creature.').effects.some(e => e.test === 'b113-ref-counters' && e.bind === 'target0'));
-  check('Ral Zarek: "tap target permanent, then untap another target permanent" stays by hand (one bind for two targets)', !comp('Tap target permanent, then untap another target permanent.').supported);
+  { const r = comp('Tap target permanent, then untap another target permanent.');   // b182A: brought back with two binds
+    check('Ral Zarek: "tap target permanent, then untap another target permanent" has its own second target', r.supported && r.requirements.length === 2 && r.requirements[0].bind !== r.requirements[1].bind && r.requirements[1].excludeBind === r.requirements[0].bind, JSON.stringify(r.requirements)); }
   { const h = comp('Until end of turn, target token you control becomes a green Bear creature with base power and toughness 4/4 in addition to its other colors and types.').effects;
     check('Halsin: base 4/4 green Bear, green added to its colours', h.length === 1 && h[0].kind === 'animate' && +h[0].power === 4 && +h[0].toughness === 4 && h[0].addColors?.[0] === 'G' && !h[0].keywords.length, JSON.stringify(h)); }
   check('"… with base power and toughness 5/5 for as long as this creature remains …" stays by hand (Skilled Animator)', !comp('Target artifact you control becomes an artifact creature with base power and toughness 5/5 for as long as this creature remains on the battlefield.').supported);

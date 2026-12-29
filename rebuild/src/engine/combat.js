@@ -177,6 +177,9 @@ function conditionalSelf(game, card, def) {
     // b116C: "Max speed — This creature gets +1/+1 and has menace." (no "as long as": the condition is the prefix)
     const ms = clean.match(new RegExp(`^Max speed — (?:This creature|~${name ? `|${name}` : ''}) (?:gets ([+-]\\d+)\\/([+-]\\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?))\\.?$`, 'i'));
     if (ms) { if (Number(controllerOf(game, card)?.speed || 0) >= 4) { out.power += Number(ms[1] || 0); out.toughness += Number(ms[2] || 0); out.keywords.push(...String(ms[3] || ms[4] || '').split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim().toLowerCase()).filter(Boolean)); } continue; }
+    // b182A: Djeru and Hazoret "As long as you have one or fewer cards in hand, Djeru and Hazoret has vigilance and haste." (condition first)
+    const hb = clean.match(new RegExp(`^As long as you have one or fewer cards in hand, (?:this creature${name ? `|${name}` : ''}|Djeru and Hazoret) has ([a-z ,]+?)\\.?$`, 'i'));
+    if (hb) { if ((controllerOf(game, card)?.deck?.hand || []).length <= 1) out.keywords.push(...hb[1].split(/,\s*(?:and\s+)?|\s+and\s+/).map(x => x.trim().toLowerCase()).filter(Boolean)); continue; }
     const m = clean.match(new RegExp(`^(?:[A-Z][a-z]+(?: [a-z]+| \\d+)? — )?(?:This creature|~${name ? `|${name}` : ''}) (?:gets ([+-]\\d+)\\/([+-]\\d+)(?: and has ([a-z ,]+?))?|has ([a-z ,]+?)) as long as (.+?)\\.?$`, 'i'));
     if (!m || !controllerCond(game, card, m[5])) continue;
     out.power += Number(m[1] || 0); out.toughness += Number(m[2] || 0);

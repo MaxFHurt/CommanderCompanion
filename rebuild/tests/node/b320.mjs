@@ -8,7 +8,7 @@ import { triggerBindings } from '../../src/game/ops.js';
 import { gatherRequirements } from '../../src/game/requirements.js';
 import { castModes, costChanges } from '../../src/game/casting.js';
 import { activationOnlyReasonB64R } from '../../src/engine/activation-b64r.js';
-import { effectivePower, effectiveToughness } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv || 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -187,6 +187,11 @@ section('Djeru and Hazoret');
   const t = base();
   const [legend] = top(t, 0, [bear('Old One', 6, 6, { type: 'Legendary Creature — Giant', cost: '{6}{G}' })]);
   play(t, 'Look at the top six cards of your library. You may exile a legendary creature card from among them. Put the rest on the bottom of your library in a random order. Until end of turn, you may cast the exiled card without paying its mana cost.', { pick: d => [legend.instanceId] });
+  const d = mk(t, 0, 'battlefield', SC('Djeru and Hazoret', 'Legendary Creature — Human God', 'As long as you have one or fewer cards in hand, Djeru and Hazoret has vigilance and haste.', { p: 5, t: 4 }));
+  const has = () => ['Vigilance', 'Haste'].every(k => cardHasKeyword(d, definitionFor(t.game, d), k, t.game));
+  check('vigilance and haste with no cards in hand', has());
+  mk(t, 0, 'hand', bear('h1')); mk(t, 0, 'hand', bear('h2'));
+  check('not with two cards in hand', !has());
   check('the legend is exiled and castable free this turn', where(t, legend.instanceId) === 'exile' && legend.playPermission?.free && legend.playPermission.until === 'turn', JSON.stringify(legend.playPermission));
 }
 
