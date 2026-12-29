@@ -615,7 +615,11 @@ function evalFit(d, c, sw) {
               '.'
       );
       aims.filter(x => x.feed).forEach(x => pros.push('For ' + x.l + ', it ' + x.feed + '.'));
+      if (swapWhy(c, d)) pros.push('It ' + swapWhy(c, d) + '.');
       if (aims.length >= 2 && AL.length >= 2) pros.push('It hits ' + aims.length + ' of the deck’s ' + AL.length + ' plans.');
+    } else if (swapWhy(c, d)) {
+      pts += 2;
+      pros.push('It ' + swapWhy(c, d) + '.');   // engine/textswap.js
     } else if (ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) {
       pts += 2;
       pros.push('Works with ' + cmdName + '’s own strategy.');

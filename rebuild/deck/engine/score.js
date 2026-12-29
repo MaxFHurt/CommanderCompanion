@@ -347,6 +347,7 @@ function evaluateDeck0(d, opt) {
     aimL.forEach((a, i) => {
       if (matchAim(c, a, ctx.tribe) >= 0.7) f = Math.max(f, aimAt(AWv, i));
     });
+    if (hasE && swapFit(c, d) >= 0.5) f = Math.max(f, 0.7);   // engine/textswap.js
     if (!f && ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) f = 0.7;
     // UP.s2Syn (idea scoresubject, 7 Dec): without play data, a card in the class the commander's own text names (Auras for
     // Light-Paws, cheap spells that target your creature for Feather; engine/strat2.js s2Fit) fits like a first-aim card, and

@@ -11,6 +11,7 @@
   "engine/strats.js",
   "engine/payoffs.js",
   "engine/packs.js",
+  "engine/textswap.js",
   "engine/practice.js",
   "engine/reading.js",
   "engine/rules.js",

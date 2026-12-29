@@ -140,6 +140,7 @@ function onPlan(c, d) {
   return (
     strFit(c, d) >= UP.planFit ||
     paysCmd(c, d) ||
+    swapFit(c, d) >= 0.5 ||
     (d.aims || []).some(a => matchAim(c, a, cx.tribe || d.tribe) >= 0.7) ||
     cx.cmdThemes.some(a => matchAim(c, a, cx.cmdTribe) >= 1) ||
     askedFor(c, d)
@@ -234,7 +235,7 @@ function strFit(c, d, lean) {
     // (score.js incOf); without this every precon card read as a perfect fit and the cards players add on purpose did not
     PD = UP.strPre && E ? preDeflate(E) : null,
     off = PD && PD.preK.has(c._k) ? UP.strPre * PD.u : 0,
-    f0 = Math.max(x ? Math.max(0, Math.min(1, 3 * (x.syn - off))) : 0, colourFit(c, d), payFit(c, d));
+    f0 = Math.max(x ? Math.max(0, Math.min(1, 3 * (x.syn - off))) : 0, colourFit(c, d), payFit(c, d), swapFit(c, d));
   const w = strAimW(d);
   if (!w || !(d.aims || []).length) return f0;
   let f = f0;

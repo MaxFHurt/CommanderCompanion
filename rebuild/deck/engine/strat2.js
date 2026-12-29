@@ -183,6 +183,7 @@ function s2Themes(c, themes) {
 }
 // 3. subjects: how well card k is the class of card the commander's text names: {v: 0..1, why}
 function s2Fit(cmd, k) {
+  if (UP.swap && swapCmd(cmd)) { const r = swapRole(k); return r[0] >= 0.5 ? {v: r[0], why: r[1]} : null; }   // engine/textswap.js
   if (!cmd || !k || k === cmd) return null;
   const R = s2Read(cmd);
   if (!R.subs.length) return null;

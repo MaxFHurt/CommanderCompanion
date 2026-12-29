@@ -187,7 +187,7 @@ function baseScore(c, d, ctx) {
   let cs = BSM.cx.get(ctx);
   if (cs === undefined) {
     // (a context is never changed after ctxOf made it: derived ones are copies)
-    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.s2W + (UP.strat3 ? 9 : 0)].join('\u0002');
+    cs = [ctx.cmd && ctx.cmd._k, ctx.par && ctx.par._k, ctx.cmdThemes.join(','), ctx.cmdTribe, ctx.tribe, ctx.focus.join(''), !!ctx.edh, !!ctx.fall, !!ctx.engine, (ctx.xPlans || []).join(','), UP.s2W + (UP.strat3 ? 9 : 0) + (UP.swap ? 0.01 * UP.swap : 0)].join('\u0002');
     BSM.cx.set(ctx, cs);
   }
   const k =
@@ -274,6 +274,15 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       if (!isEdhAim(a) || ownAim(c, a.slice(4), ctx)) why.push('Commander strategy');
     }
   });
+  // the commander exchanges its text box as it enters (engine/textswap.js): what makes it enter again is its own strategy
+  if (!thinE && swapOn(d)) {
+    const r = swapRole(c);
+    if (r[0] >= 0.5) {
+      s += 2 * gCS * UP.swap * r[0];
+      hit = true;
+      why.push('It ' + r[1]);
+    }
+  }
   // the commander's engine (Build 139): shown as the reason only (adding it to the value, UP.kwB, did not pass the benchmark;
   // removed with the other switched-off experiments in 0.9.3, numbers in ROADMAP)
   if (ctx.engine) {
@@ -2336,6 +2345,7 @@ const UP = {
   incAim: 1, // a card's play rate also reads the pages of the deck's first three EDHREC themes (strength.js strInc); 0 = the commander's page only
   addUp: 1.3, // play rate of cards players added to a precon, against cards they kept from it (strength.js strInc); 1 = the same
   colFit: 0.7, // fit of cards that grow with your colours in a four or five colour deck (strength.js colourFit); 0 = off
+  swap: 0, // OFF until the owner has seen it (29 Dec): cards that let a text-box-exchanging commander (Deadpool, Trading Card) exchange again count toward fit (engine/textswap.js)
   payFit: 0.5, // fit of a card that triggers on what the commander does (strength.js payFit); 0 = off
   payKeep: 1, // such a card that this commander's players run is never offered as a cut (strength.js strKept); 0 = off
   stapleKeep: 0.78, // card strength from which a spell is never offered as a cut nor swapped out of a new deck's finish (strength.js strKept); 0 = off

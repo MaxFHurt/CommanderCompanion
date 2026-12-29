@@ -540,6 +540,7 @@ function tribeRe(t) {
 }
 function detectStrategy(cmd, d, thin) {
   if (!cmd) return {themes: [], tribe: ''};
+  if (UP.swap && swapCmd(cmd)) return {themes: SWAP_THEMES.slice(), tribe: ''};   // engine/textswap.js
   const tg = tags(cmd),
     o = (cmd.o || '').replace(new RegExp(cmd.n.split(',')[0], 'g'), '');
   // (Build 145) what the commander turns other things into ("are 4/4 Elemental creatures") is not a creature type it rewards
