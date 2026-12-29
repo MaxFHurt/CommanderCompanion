@@ -800,7 +800,7 @@ export function parseActivatedAbilities(definition) {
       requiresTap: /\{T\}/i.test(cost),
       requiresUntap: /\{Q\}/i.test(cost),
       sacrificesSelf: /* b177C: this Aura/Equipment/… were missing, so "Sacrifice this Aura:" was never paid */ /Sacrifice\s+(?:this permanent|this creature|this artifact|this enchantment|this land|this planeswalker|this Aura|this Equipment|this Vehicle|this Saga|this Class|this Case|this battle|this token|~)\b/i.test(cost) || new RegExp(`Sacrifice\\s+${String(definition?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cost),
-      sacrificeRequirement: /Sacrifice\s+an?\s+basic\s+land\b/i.test(cost) ? 'basic land' : ((cost.match(/Sacrifice\s+(?:an?\s+|another\s+)?(creature|artifact|enchantment|land|permanent)(?: or (artifact|creature|enchantment|land))?\b/i) || []).slice(1, 3).filter(Boolean).join(' or ').toLowerCase() || null),   // "Sacrifice another creature or artifact" (Ayara)
+      sacrificeRequirement: /Sacrifice\s+a\s+modified\s+creature\b/i.test(cost) ? 'modified creature' /* b181A: was not paid at all (Sephiroth, The Reunion) */ : /Sacrifice\s+an?\s+basic\s+land\b/i.test(cost) ? 'basic land' : ((cost.match(/Sacrifice\s+(?:an?\s+|another\s+)?(creature|artifact|enchantment|land|permanent)(?: or (artifact|creature|enchantment|land))?\b/i) || []).slice(1, 3).filter(Boolean).join(' or ').toLowerCase() || null),   // "Sacrifice another creature or artifact" (Ayara)
       // "Sacrifice two Treasures" (Olivia, Opulent Outlaw): several permanents of one kind, chosen as the cost is paid.
       sacrificeMany: (m2 => (m2 ? { n: { a: 1, an: 1, another: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m2[1].toLowerCase()] || Number(m2[1]), word: m2[2].replace(/s$/i, '').toLowerCase() } : null))(cost.match(/Sacrifice (two|three|four|five|six|\d+) (?!of\b)([A-Za-z]+?s?)(?=[,:]|$|\s*\{)/i) || cost.match(/Sacrifice (an?) (?!(?:creature|artifact|enchantment|land|permanent|planeswalker|nonland|another|other)\b)([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) || cost.match(/Sacrifice (another) ([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) /* b180A: "Sacrifice another Serpent" (Koma) was never paid */),
       discards: /Discard\b/i.test(cost),
@@ -920,7 +920,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
   }
   if (ability?.sacrificeRequirement && player && !ability?.sacrificesSelf) {
     const need = String(ability.sacrificeRequirement);
-    const candidates = (player.deck?.battlefield || []).filter(c => c.instanceId !== instance?.instanceId && (need === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : new RegExp(`\\b(?:${need.replace(/ or /g, '|')})\\b`, 'i')).test((definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])?.typeLine || ''));   // b177C: "Sacrifice a basic land"
+    const candidates = (player.deck?.battlefield || []).filter(c => c.instanceId !== instance?.instanceId && (need === 'modified creature' ? { test: t => /\bCreature\b/.test(t) && modifiedB181A(game, c, player.playerId, d => (definitions instanceof Map ? definitions.get(d) : definitions?.[d])) } : need === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : new RegExp(`\\b(?:${need.replace(/ or /g, '|')})\\b`, 'i')).test((definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])?.typeLine || ''));   // b177C: "Sacrifice a basic land"
     if (!candidates.length)
       reasons.push(`No legal ${need.toLowerCase()} is available to sacrifice.`);
   }
@@ -1023,6 +1023,14 @@ export function entersBattlefieldTapped({ definition, battlefield = [], definiti
   if (/enters(?: the battlefield)? tapped unless/i.test(text))
     return true;
   return true;
+}
+/** b181A: a modified creature has a counter, an Equipment attached, or an Aura its controller controls attached. */
+export function modifiedB181A(game, card, controllerId, defById = id => game?.cardDefinitions?.[id]) {
+  return Object.values(card.counters || {}).some(n => Number(n) > 0) || (game?.players || []).some(p => (p.deck?.battlefield || []).some(a => {
+    if (a.attachedTo !== card.instanceId) return false;
+    const type = String(defById(a.definitionId)?.typeLine || '');
+    return /\bEquipment\b/.test(type) || (/\bAura\b/.test(type) && (a.controllerId || p.playerId) === controllerId);
+  }));
 }
 /**
  * Who goads this creature: goad on the creature itself, plus game-wide goads ("creatures your opponents control attack each

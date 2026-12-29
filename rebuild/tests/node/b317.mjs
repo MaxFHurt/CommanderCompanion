@@ -307,4 +307,11 @@ real('Yes Man', () => {
   const soldiers = k => t.P(k).deck.battlefield.filter(c => c.token).length;
   check('it dies: I (the owner) get one Soldier', soldiers(0) === 1 && soldiers(1) === 0, `${soldiers(0)} ${soldiers(1)}`);
 });
+section('real game: Sephiroth, The Reunion pays its cost');
+real('Reunion', () => {
+  const t = setup(), s = put(t, 0, card('Sephiroth, Fallen Hero', 'Legendary Creature — Human Avatar Soldier', 'The Reunion — {3}, Sacrifice a modified creature: Return this card from your graveyard to the battlefield tapped.', { p: 7, t: 5 }), 'graveyard');
+  const plain = put(t, 0, BEAR), m = put(t, 0, BEAR); m.counters = { '+1/+1': 1 };
+  activate(t, 0, s, /Return this card/, {});
+  check('the modified creature is sacrificed, not the plain one; Sephiroth returns tapped', t.P(0).deck.battlefield.includes(plain) && !t.P(0).deck.battlefield.includes(m) && t.P(0).deck.battlefield.some(c => c.instanceId === s.instanceId && c.tapped), JSON.stringify(t.P(0).deck.battlefield.map(c => c.instanceId)));
+});
 done();
