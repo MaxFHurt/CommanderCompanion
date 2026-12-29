@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { costLessB187A, corruptedFlashbackB187A } from '../engine/effects-b187A.js';   // b187A
 import { cantPlayEntry, costEntry } from '../engine/entry.js';
 import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
 import { handLockB180A } from '../engine/effects-b180A.js';   // b180A
@@ -138,6 +139,7 @@ export function costChanges(game, player, def, card) {
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
   { const n = costLessB182A(game, player, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b182A: Will, Scion of Peace (white and/or blue spells this turn)
+  { const n = costLessB187A(game, player, def); if (n) { delta -= n; notes.push(`${n} less (attacked)`); } }   // b187A: Swat Away
   { const n = costLessB171B(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b171B: Corrupted — costs {2} less if an opponent has three or more poison counters (Distorted Curiosity)
   { const n = costMoreB123C(game, player, def); if (n) { delta += n; notes.push(`${n} more (chosen name)`); } }   // b123C: Curse of Silence
   { const n = nextLessB135C(player, def); if (n) { delta -= n; notes.push(`${n} less (next spell this turn)`); } }   // b135C: "The next instant or sorcery spell you cast this turn costs {N} less" (Kaza)
@@ -364,6 +366,7 @@ export function castModes(game, player, card, def, base = null) {
     if (card.grantedFlashback?.turn === game.turnNumber && card.grantedFlashback.playerId === player.playerId && def?.manaCost && !keywordCost(text, 'Flashback')) modes.push({ id: 'flashback', cost: card.grantedFlashback.cost || def.manaCost, exileAfter: true });   // b158A: Archmage's Newt, flashback {0} when saddled
     const fb = keywordCost(text, 'Flashback');
     if (fb) modes.push({ id: 'flashback', cost: fb, exileAfter: true });
+    { const cf = !fb && corruptedFlashbackB187A(game, player, def); if (cf) modes.push({ id: 'flashback', cost: cf, exileAfter: true }); }   // b187A: Viral Spawning
     const hz = keywordCost(text, 'Harmonize');   // build 112: cast from the graveyard; a tapped creature's power pays part (ops.js)
     if (hz) modes.push({ id: 'harmonize', cost: hz, exileAfter: true });
     const js = keywordCost(text, 'Jump-start') !== null || /(?:^|\n)\s*Jump-start\b/i.test(strip(text));

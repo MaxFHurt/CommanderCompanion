@@ -194,6 +194,7 @@ function readsMissingAmountB114(effects) {
   const fx = effects || [];
   for (let i = 0; i < fx.length; i++) {
     if (fx[i]?.kind === 'b128C-watch' && fx[i].ev === 'life-gained') continue;   // b128C: the watcher's own event carries the life gained
+    if (fx[i]?.kind === 'b187A-fury') continue;   // b187A: Fire Giant's Fury, the watcher's own event carries the damage
     const s = JSON.stringify(fx[i]);
     if (/"bind":"eventAmount"/.test(s)) return true;
     if (/"bind":"thatMany"/.test(s) && !fx.slice(0, i).some(x => THAT_MANY_SETTERS.has(x.kind))) return true;
