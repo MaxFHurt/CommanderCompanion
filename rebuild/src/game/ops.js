@@ -40,6 +40,7 @@ import { librarySearchSpec, searchFilter } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
 import { attach, enchantTarget } from './attachments.js';
 import { entryCounterListB183B } from '../engine/effects-b183B.js';   // b183B
+import { corruptedB184 } from '../engine/effects-b184B.js';   // b184B
 import { sendCounteredSpell } from './edits.js';
 import { candidatesFor } from './requirements.js';
 import { targetRequirementsFromText } from './guided.js';
@@ -267,6 +268,7 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = t.replace(/If this spell is the first spell you['\u2019]?ve cast this game, you may cast it without paying its mana cost\.\s*/gi, '');   // b183C: Once Upon a Time
   t = t.replace(/If an opponent controls an? (?:Plains|Island|Swamp|Mountain|Forest)(?: and you control an? (?:Plains|Island|Swamp|Mountain|Forest))?, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b137A: Massacre
   t = t.replace(/If you'?ve cast another (?:white|blue|black|red|green) spell this turn, you may cast this spell without paying its mana cost\.\s*/gi, '');   // b141B: Patrician's Scorn
+  t = t.replace(/When you cast this spell, any player may pay 5 life\. If a player does, counter Dash Hopes\.\s*/gi, '');   // b184B: Dash Hopes (keyword-triggers.js queues it)
   t = t.replace(/As an additional cost to cast this spell, [^.]+\.\s*/gi, '');
   t = t.replace(/(?:^|\n)You may cast this card from your graveyard\.?[ \t]*(?=\n|$)/gi, '');   // b154C: Their Number Is Legion (casting.js adds the graveyard cast)
   t = t.replace(/(?:If it'?s not your turn, )?You may (?:pay \d+ life and )?exile an? \w+ card from your hand rather than pay this spell'?s mana cost\.\s*/gi, '');
@@ -933,6 +935,7 @@ function runActivate(game, op, ask) {
   if (!force && !ability.manaAbility && (game.abilityLocks || []).some(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId))) throw new GameError("An effect stops you activating abilities that aren't mana abilities this turn.");   // b138B: Abeyance
   // batch 18 review: "Exhaust — {cost}: …" (Activate each exhaust ability only once): once per object, until it changes zones.
   if (/^Exhaust\b/i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('Exhaust: each exhaust ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }
+  if (/\bActivate (?:this ability )?only (?:[^.]*\band only )?once\./i.test(String(ability.text || ''))) { if (card.exhaustedB128?.[ability.id] && !force) throw new GameError('This ability can be activated only once.'); card.exhaustedB128 = { ...(card.exhaustedB128 || {}), [ability.id]: true }; }   // b184B: In the Trenches
   // b139B: "Power-up — {cost}: …" (Activate each power-up ability only once): once per object, until it changes zones (the entered-this-turn cost reduction is not applied).
   // b139B: "You can't activate this ability during combat." (Djinn of Infinite Deceits)
   if (/You can['’]t activate this ability during combat\./i.test(String(ability.text || '')) && !force && ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase)) throw new GameError('You can\u2019t activate this ability during combat.');
@@ -1628,7 +1631,7 @@ function runResolve(game, op, ask) {
   if (top.convokedB158C?.length) bindings.convokedB181B = [...top.convokedB158C];   // b181B: Everything Comes to Dust
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
-  const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
+  const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b184BCorrupt && corruptedB184(game, bindings[e.b184BCorrupt])) && /* b184B: Bring the Ending */ !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
   // b155B: "Counter target spell unless its controller pays {N}" (Mana Leak, Power Sink): a spell has no event player, so the payer is the controller of the targeted spell.
   if (unless && unless.payerBind === 'eventPlayer' && (!bindings.eventPlayer || unless.b172Aspell)) {   // b172A: Hope-Ender Coatl (a cast trigger has an event player: the caster), the payer is still the spell's controller
     const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }

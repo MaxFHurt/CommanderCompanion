@@ -24,6 +24,8 @@ function partCheck(p, name) {
   const s = p.trim().replace(/,$/, '');
   let m;
   if (/^as an instant$/i.test(s)) return () => null;
+  if (/^once$/i.test(s)) return (g, pl, c, a) => c?.exhaustedB128?.[a?.id] ? 'Only once.' : null;   // b184B: In the Trenches (ops.js marks it)
+  if (/^if an opponent controls at least two more lands than you$/i.test(s)) return (g, pl) => (g.players || []).some(o => o.playerId !== pl.playerId && !o.eliminated && mine(o).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length >= mine(pl).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length + 2) ? null : 'Only if an opponent controls at least two more lands than you.';   // b184B: Isolated Watchtower
   if (/^as a sorcery$/i.test(s)) return (g, pl) => (g.activePlayerId === pl.playerId && MAIN.includes(g.phase) && !(g.stack || []).length) ? null : 'Only as a sorcery.';
   if (/^once each turn$/i.test(s)) return (g, pl, c, a) => c?.activatedTurn?.[a?.id] === g.turnNumber ? 'Only once each turn.' : null;
   if (/^during your turn$/i.test(s)) return (g, pl) => g.activePlayerId === pl.playerId ? null : 'Only during your turn.';

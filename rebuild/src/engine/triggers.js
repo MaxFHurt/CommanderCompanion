@@ -867,7 +867,7 @@ function dueDelayedTriggers(game, event) {
     { const r = dueB133C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b133C: Saffi Eriksdotter
     { const r = dueB128C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b128C: "When that creature dies this turn, …"
     // spell-cast: "When you next cast an instant or sorcery spell this turn" (the event names its caster as controllerId; w.spell narrows the spell)
-    const ready = event.type === w.event && Number(game.turnNumber || 0) > Number(w.afterTurn || 0) && (w.whose !== 'owner' || (event.playerId || event.controllerId) === d.ownerId) && (!w.spell || new RegExp(`\\b(?:${w.spell.replace(/ or /g, '|')})\\b`, 'i').test(String(event.typeLine || '')));
+    const ready = event.type === w.event && Number(game.turnNumber || 0) > Number(w.afterTurn || 0) && (w.whose !== 'owner' || (event.playerId || event.controllerId) === d.ownerId) && (!w.spell || new RegExp(`\\b(?:${w.spell.replace(/ or /g, '|')})\\b`, 'i').test(String(event.typeLine || ''))) && (w.maxMvB184 === undefined || Number(event.manaValue) <= w.maxMvB184);   // b184B: "with mana value N or less"
     (ready ? due : keep).push(d);
   }
   if (!due.length) { if (keep.length !== (game.delayedTriggers || []).length) game.delayedTriggers = keep; return []; }   // b128C: watchers whose turn is over are dropped

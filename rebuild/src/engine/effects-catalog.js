@@ -50,6 +50,7 @@ import { gatherB182B } from './effects-b182B.js';   // b182B
 import { gatherB183A } from './effects-b183A.js';   // b183A
 import { gatherB184A } from './effects-b184A.js';   // b184A
 import { gatherB183B } from './effects-b183B.js';   // b183B
+import { gatherB184B, laterPermitOpenB184, laterPermitOverB184 } from './effects-b184B.js';   // b184B
 import { gatherB183C } from './effects-b183C.js';   // b183C
 import { gatherB179A } from './effects-b179A.js';   // b179A
 import { gatherB171B } from './effects-b171B.js';   // b171B
@@ -966,6 +967,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB183A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183A
   if (gatherB184A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b184A
   if (gatherB183B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183B
+  if (gatherB184B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b184B
   if (gatherB183C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b183C
   if (gatherB178A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b178A: Agonizing Memories
   if (gatherB179A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b179A: Sadistic Augermage, Discordant Dirge
@@ -1547,6 +1549,7 @@ export function exilePlayPermission(game, player, card) {
     if (p.whileSourceId && !(player.deck?.battlefield || []).some(x => x.instanceId === p.whileSourceId)) return null;
     // b175A: "Until your next turn, you may cast it" (Nivix): over once your next turn begins
     if (p.until === 'b175A-next-turn-start' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn)) return null;
+    if (!laterPermitOpenB184(game, p)) return null;   // b184B: Galvanic Relay, Brazen Cannonade
     return p;
   }
   // Static "You may play lands and cast spells from among cards exiled with this creature." (Nightveil Specter, Body Thief):
@@ -1563,7 +1566,7 @@ export function expirePlayPermissions(game) {
   for (const q of game.players || []) for (const c of q.deck?.exile || []) {
     const p = c.playPermission;
     if (!p) continue;
-    if (p.until === 'turn' || (p.until === 'b175A-next-turn-start' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn)) || (p.until === 'next-turn' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn))) delete c.playPermission;
+    if (laterPermitOverB184(game, p) || p.until === 'turn' || (p.until === 'b175A-next-turn-start' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn)) || (p.until === 'next-turn' && game.activePlayerId === p.playerId && Number(game.turnNumber) > Number(p.grantedTurn))) delete c.playPermission;
   }
 }
 
