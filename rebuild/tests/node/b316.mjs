@@ -326,4 +326,13 @@ run('trench hexproof', () => {
   const now = at(t, b);
   check('untapped and hexproof', now && !now.tapped && cardHasKeyword(now, D(t, now), 'hexproof', t.game), JSON.stringify({ tapped: now?.tapped }));
 });
+section('batch 87 review: a card is not indestructible just because its text mentions indestructible');
+run('indestructible text', () => {
+  const SS = card('Selfless Spirit', 'Creature — Spirit', 'Flying\nSacrifice this creature: Creatures you control gain indestructible until end of turn.', { mv: 2, pt: ['2', '1'] });
+  const VB = card('Test Voice', 'Creature — Human', 'As long as this creature has ten or more +1/+1 counters on it, it has flying and indestructible.', { mv: 2, pt: ['2', '2'] });
+  const DS = card('Test Darksteel', 'Artifact Creature — Golem', 'Indestructible', { mv: 3, pt: ['2', '2'], keywords: ['Indestructible'] });
+  const t = setup(), a = put(t, 0, SS), b = put(t, 0, VB), c = put(t, 0, DS);
+  applyEffects(t.game, pid(t, 1), compileEffectText('Destroy all creatures.', { sourceName: 'W' }).effects, {});
+  check('the Spirit and the Voice die, the printed indestructible one stays', zoneOf(t, a) === 'graveyard' && zoneOf(t, b) === 'graveyard' && zoneOf(t, c) === 'battlefield', JSON.stringify([a, b, c].map(x => zoneOf(t, x))));
+});
 done();

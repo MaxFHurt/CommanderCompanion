@@ -260,7 +260,7 @@ import { QUICK_B117A, compileB117A, compileSeqB117A, compilePriorB117A, mvB117A,
 import { QUICK_B116A, compileB116A, attackedByB116A, applyDoublePtB116A, stackObjectTargetingB116A, lifeGainedB116A, stripGraveyardTriggerB116A, commanderCastsB116A } from './effects-b116A.js';   // b116A
 import { tokenCount, counterCount, lifeGainAmount, damageAmount, graveyardDestination, playersCantDraw } from './replacements.js';
 import { parseSubject, subjectMatches } from './trigger-subject.js';
-import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
+import { effectivePower, effectiveToughness, lifeFixed, cardHasKeyword } from './combat.js';
 import { parseCountB101, parseAmountB101, evalAmountB101, bindAmountPlayerB101, amountNeedsPlayerB101, bindTargetControllerB101 } from './amounts-b101.js';
 import { shieldFitsB111, evalAmountB111 } from './effects-b111.js';
 
@@ -381,7 +381,10 @@ export function isIndestructible(card, def, game = null) {   // b126B: the lates
   const last = [...(card?.temporaryEffects || [])].reverse().find(e => e?.kind === 'keyword' && String(e.keyword || '').toLowerCase() === 'indestructible');
   if (last && last.enabled === false) return false;
   if (game && def?.name === 'Gimli, Mournful Avenger') return !!last || gimliIndestructibleB197A(game, card, def);   // b197A: its "as long as" line is no printed keyword
-  return hasKeyword(card, def, 'Indestructible');
+  // Batch 87 review: the word "indestructible" anywhere in the text made the card itself indestructible (Winota, Selfless Spirit-style
+  // "creatures you control gain indestructible", Bronzehide Lion's activated grant, conditional "as long as" lines always on). Use the
+  // same careful reading as combat (cardHasKeyword: printed keyword, own static lines, conditions, grants, temporary effects).
+  return cardHasKeyword(card, def, 'indestructible', game);
 }
 /** A card changing zones becomes a new object: it stops being face down and forgets how it was cast. */
 export function clearCastState(card, to) {
