@@ -837,6 +837,7 @@ export function activatedAbilityLines(definition) { return parseActivatedAbiliti
 export function isManaAbilityLine(line = '') {
   const [cost, effect = ''] = String(line).split(/:(.*)/s);
   // b187C: an "Add" inside a quoted token ability ("Create a token with '{T}: Add …'": Tezzeret +1, Freyalise +2, Spawning Bed) makes no mana now.
+  if (/^\s*Search your graveyard and library\b/i.test(effect)) return false;   // b196B: Chandra, Heart of Fire −9 also searches and exiles: it resolves like any loyalty ability
   return /\bAdd\b/i.test(effect.replace(/"[^"]*"?/g, '')) && !/\btarget\b/i.test(effect) && !/(loyalty|planeswalker)/i.test(cost);
 }
 export function manaOptionsFromAbility(line = '') {

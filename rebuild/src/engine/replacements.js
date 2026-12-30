@@ -4,7 +4,7 @@
 //  damage (Furnace of Rath, Fiery Emancipation, Torbran) and graveyard → exile (Rest in Peace,
 //  Leyline of the Void). Effects that don't match these shapes are left to the players.
 
-import { printedDef } from './overlay.js';
+import { printedDef, withOverlay } from './overlay.js';
 import { exileDiesB161A } from './effects-b161A.js';   // b161A
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
 
@@ -99,6 +99,8 @@ export function graveyardDestination(game, card) {
   // "If that spell would be put into your graveyard, exile it instead." (Torrential Gearhulk, Snapcaster-like effects)
   if (card?.exileInsteadOfGraveyard) return 'exile';
   if (exileDiesB161A(game, card, defFor(game, card))) return 'exile';   // b161A: "If a creature would die this turn, exile it instead."
+  // b196B: Lorcan, Warlock Collector: "If a Warlock you control would die, exile it instead."
+  if (card?.zone === 'battlefield' && /\bCreature\b/.test(String(withOverlay(card, defFor(game, card))?.typeLine || '')) && /\bWarlock\b/.test(String(withOverlay(card, defFor(game, card))?.typeLine || '')) && permanents(game).some(({ p, text }) => p.playerId === card.controllerId && /(?:^|\n)If a Warlock you control would die, exile it instead\./.test(text))) return 'exile';
   if (card?.disturbed) return 'exile';   // cast with disturb
   // A finality counter: if it would go to a graveyard from the battlefield, it is exiled instead.
   if (card?.zone === 'battlefield' && Number(card?.counters?.finality || 0) > 0) return 'exile';
