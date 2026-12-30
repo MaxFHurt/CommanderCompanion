@@ -1507,6 +1507,7 @@ export function triggerBindings(game, trigger) {
   bindingsB126C(ev, trigger.abilityText || trigger.effectText, bindings);   // b126C: Ghyrson Starn "that permanent or player"
   bindingsB165B(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b165B: Stuffy Doll, Saskia "it"
   bindingsB167C(game, ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b167C: Varina / Honden / Shriekwood Devourer fix X
+  if (ev.type === 'attacked-player') bindings.attackingPlayer192A = ev.controllerId;   // b192A: Breena "that attacking player"
   if (ev.type === 'attacked-player') bindings.eventAttackersB157B = /or a planeswalker they control/i.test(String(trigger.abilityText || trigger.effectText || '')) ? (ev.attackers || []) : (ev.directAttackers || []);   // b157B: Frenzied Gorespawn "those creatures gain menace"
   if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
   if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
@@ -1554,8 +1555,10 @@ function runTrigger(game, op, ask) {
     if (!checkCondition(game, player.playerId, iffSearch[1], { sourceId: trigger.sourceId })) { log(game, `${name} triggers, but its condition is not met.`); return drop(); }
     text = iffSearch[2];
   }
-  if (!compiled?.supported && /^(?:you may )?search your library/i.test(String(text).replace(/^[^,]*\b(?:When|Whenever|At)\b[^,]*,\s*/i, ''))) {
-    search = librarySearchSpec(String(text).replace(/^[^,]*\b(?:When|Whenever|At)\b[^,]*,\s*/i, ''));
+  // b192A: a Saga chapter's "Chapter I — Crescent Fang — Search your library …" went by hand: the chapter number and name come off first.
+  const searchTextB192A = String(text).replace(/^Chapter [IVX, ]+ \u2014 (?:[A-Z][^\u2014.]{0,40} \u2014 )?/, '').replace(/^[^,]*\b(?:When|Whenever|At)\b[^,]*,\s*/i, '');
+  if (!compiled?.supported && /^(?:you may )?search your library/i.test(searchTextB192A)) {
+    search = librarySearchSpec(searchTextB192A);
     if (search) compiled = { supported: true, effects: [], requirements: [], unsupported: [] };
   }
   // "When X, if Y, …": the condition is checked now (it would not have triggered otherwise); the effect checks it again as it resolves.
@@ -1791,6 +1794,15 @@ function runResolve(game, op, ask) {
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
+  // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
+  if ((top.effects || []).some(e => e.kind === 'b192A-well')) {
+    const pays = n => planMana(playerManaAvailability(player, game), `{${n}}`, 0, { lifeAvailable: Math.max(0, Number(player.life || 0)) });
+    let max = Math.max(0, Number(bindings.eventAmount || 0));
+    while (max > 0 && !pays(max).ok) max--;
+    const n = max > 0 ? Math.min(max, Math.max(0, Number(ask('b192A-well', () => ({ ...base, kind: 'number', title: `${name} — pay {X}?`, prompt: 'Pay how much? You draw that many cards.', min: 0, max }))) || 0)) : 0;
+    if (n > 0) commit(game, { type: 'pay-mana', playerId: player.playerId, payment: pays(n).chosen, lifeCost: 0, label: `${player.displayName} pays {${n}}.` });
+    bindings.b192Apaid = n;
+  }
   gatherB191B(game, top, player, bindings, ask);   // b191B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 

@@ -113,6 +113,7 @@ function fits(w, ev, controllerId, game) {
     const hit = locateCardInGame(game, ev.targetId);
     return !!hit && hit.zone === 'battlefield' && creatureLine(game.cardDefinitions?.[hit.card.definitionId]?.typeLine) && (hit.card.controllerId || hit.player.playerId) !== controllerId;
   }
+  if (w.ev === 'b192A-left') return ev?.type === 'leaves-battlefield' && ev.sourceId === w.cardId;   // b192A: Ugin's Spirit token
   if (ev?.type !== w.ev) return false;
   switch (w.ev) {
     case 'dies':

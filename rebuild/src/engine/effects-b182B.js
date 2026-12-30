@@ -26,7 +26,7 @@ const PERMANENT = /\b(?:Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\
 const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
 // Emblem triggers the engine plays (triggers.js lists the emblem as a source). Only wordings checked one by one.
-const EMBLEM_TRIGGERS = /^(?:Whenever you gain life, target opponent loses that much life|Whenever an artifact you control enters, this emblem deals 3 damage to any target|Whenever you cast a spell, exile target permanent)\.?$/i;
+const EMBLEM_TRIGGERS = /^(?:Whenever you gain life, target opponent loses that much life|Whenever an artifact you control enters, this emblem deals 3 damage to any target|Whenever you cast a spell, exile target permanent|At the beginning of combat on your turn, put three \+1\/\+1 counters on target artifact you control\. If it's not a creature, it becomes a 0\/0 Robot artifact creature|Whenever an artifact is put into your graveyard from the battlefield, return that card to the battlefield at the beginning of the next end step)\.?$/i;
 
 /** Whole-text reader: returns a compiled result or null. */
 export function wholeB182B(text, compileFn, sourceName = 'This card') {

@@ -199,7 +199,7 @@ import { wholeB190B, applyB190B, preventedB190B } from './effects-b190B.js';   /
 import { wholeB190C, applyB190C } from './effects-b190C.js';   // b190C
 import { wholeB191B, applyB191B, parseConditionB191B, conditionHoldsB191B } from './effects-b191B.js';   // b191B
 import { wholeB191C, applyB191C } from './effects-b191C.js';   // b191C
-import { wholeB192A, applyB192A } from './effects-b192A.js';   // b192A
+import { wholeB192A, applyB192A, preventedB192A } from './effects-b192A.js';   // b192A
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -1001,6 +1001,7 @@ export function preventDamage(game, targetId, amount, sourceId = null) { let lef
   shield.amount = shield.oneShot ? 0 : shield.amount - used;   // "the next time … prevent that damage" is used up by the first damage
   left -= used;
   if (shield.b190B) preventedB190B(game, shield, sourceId, used);   // b190B: Samite Ministration
+  if (shield.b192A) preventedB192A(game, shield, sourceId, used);   // b192A: Deflecting Palm
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: the damage is dealt to the redirect target instead
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 // Last-known information about the card an effect just moved, for follow-up sentences such as

@@ -88,7 +88,26 @@ const WHOLE = [
   }],
   ['The Eternal Wanderer', /^Exile up to one target artifact or creature\. Return that card to the battlefield under its owner's control at the beginning of that player's next end step$/i, () => done(
     [{ kind: 'b192A-wander', bind: 'target0' }], [target('target artifact or creature', 'target0', { optional: true, label: 'up to one target artifact or creature' })])],
-  ['The Eternal Wanderer', /^For each player, choose a creature that player controls\. Each player sacrifices all creatures they control not chosen this way$/i, () => one('b192A-wander-choose', { pickBind: 'spared192A' })]
+  ['The Eternal Wanderer', /^For each player, choose a creature that player controls\. Each player sacrifices all creatures they control not chosen this way$/i, () => one('b192A-wander-choose', { pickBind: 'spared192A' })],
+  // Daretti's emblem (its trigger's text; the emblem is the source).
+  ['Daretti, Scrap Savant emblem', /^return that card to the battlefield at the beginning of the next end step$/i, () => one('b192A-emblem-return')],
+  // The "gift wasn't promised" wording (castText leaves this one when no gift is promised).
+  ['Parting Gust', /^Exile target nontoken creature\. Return that card to the battlefield under its owner's control with a \+1\/\+1 counter on it at the beginning of the next end step$/i, () => done(
+    [{ kind: 'b192A-gust', bind: 'target0' }], [target('target nontoken creature')])],
+  ['Summon: Fenrir', /^(?:Heavenward Howl — )?When you next cast a creature spell this turn, that creature enters with an additional \+1\/\+1 counter on it$/i, () => one('b192A-next-creature')],
+  ['Gift of Immortality', /^return that card to the battlefield under its owner's control\. Return this card to the battlefield attached to that creature at the beginning of the next end step$/i, () => one('b192A-immortal')],
+  ['Ugin, the Ineffable', /^Exile the top card of your library face down and look at it\. Create a 2\/2 colorless Spirit creature token\. When that token leaves the battlefield, put the exiled card into your hand$/i, (compileFn, sn) => {
+    const made = plain(compileFn, 'Create a 2/2 colorless Spirit creature token.', sn);
+    return made && made.length === 1 && made[0].kind === 'create-token' ? one('b192A-ugin', { token: made[0] }) : null;
+  }],
+  ['Baleful Mastery', /^(?:You may pay \{1\}\{B\} rather than pay this spell's mana cost\.\s+)?If the \{1\}\{B\} cost was paid, an opponent draws a card\.\s+Exile target creature or planeswalker$/i, () => done(
+    [{ kind: 'b192A-mastery', pickBind: 'foe192A' }, { kind: 'exile', bind: 'target0' }], [target('target creature or planeswalker')])],
+  ['Anticausal Vestige', /^draw a card, then you may put a permanent card with mana value less than or equal to the number of lands you control from your hand onto the battlefield tapped$/i, () => one('b192A-vestige', { pickBind: 'vestige192A' })],
+  ['Ardenn, Intrepid Archaeologist', /^you may attach any number of Auras and Equipment you control to target permanent or player$/i, () => done(
+    [{ kind: 'b192A-ardenn', bind: 'target0', pickBind: 'gear192A' }], [target('target permanent or player')])],
+  ['Deflecting Palm', /^The next time a source of your choice would deal damage to you this turn, prevent that damage\. If damage is prevented this way, (?:Deflecting Palm|SELF) deals that much damage to that source's controller$/i, () => one('b192A-palm', { pickBind: 'source192A' })],
+  ['Well of Lost Dreams', /^you may pay \{X\}, where X is less than or equal to the amount of life you gained\. If you do, draw X cards$/i, () => one('b192A-well')],
+  ['Breena, the Demagogue', /^if that opponent has more life than another of your opponents, that attacking player draws a card and you put two \+1\/\+1 counters on a creature you control$/i, () => one('b192A-breena', { pickBind: 'breena192A' })]
 ];
 
 export function wholeB192A(text, compileFn, sourceName = '') {
@@ -99,13 +118,33 @@ export function wholeB192A(text, compileFn, sourceName = '') {
 }
 
 // --- Triggers -------------------------------------------------------------------------------------------------------------------
-export const WORDING_B192A = /^Whenever a goaded creature attacks$/i;
+export const WORDING_B192A = /^Whenever (?:a goaded creature attacks|a player attacks one of your opponents)$/i;
 /** triggers.js generalMatch: undefined when the wording is not one of these. */
-export function triggerMatchB192A(game, t, event) {
+export function triggerMatchB192A(game, t, event, row) {
   if (!WORDING_B192A.test(t)) return undefined;
+  if (/attacks one of your opponents/i.test(t)) {
+    // Breena: one trigger per attacked opponent, and only if they have more life than another of your opponents.
+    const mine = row?.player?.playerId, them = playerOf(game, event.defenderId);
+    return event.type === 'attacked-player' && !!(event.directAttackers || []).length && !!them && them.playerId !== mine
+      && living(game).some(p => p.playerId !== mine && p.playerId !== them.playerId && Number(p.life) < Number(them.life));
+  }
   if (event.type !== 'attacks') return false;
   const hit = onField(game, event.sourceId);
   return !!hit && goadersOf(game, hit.card, ctrlOf(hit.card, hit.player)).size > 0;
+}
+
+/** preventDamage (effects.js): Deflecting Palm deals what it prevented to the source's controller. */
+export function preventedB192A(game, shield, sourceId, used) {
+  const x = shield.b192A;
+  if (!x || used <= 0) return;
+  const hit = sourceId ? locateCardInGame(game, sourceId) : null;
+  const spell = (game.stack || []).find(s => s.card?.instanceId === sourceId);
+  const who = playerOf(game, spell ? spell.controllerId : hit ? (hit.card.controllerId || hit.player.playerId) : null);
+  if (!who || who.eliminated) return;
+  const dealt = preventDamage(game, who.playerId, used, x.sourceId);
+  if (!dealt || lifeFixed(game, who)) return;
+  who.life = Math.max(0, Number(who.life || 0) - dealt);
+  game.log?.unshift?.({ text: `Deflecting Palm deals ${dealt} damage to ${who.displayName}.`, turn: game.turnNumber, at: new Date().toISOString() });
 }
 
 // --- Cast locks -----------------------------------------------------------------------------------------------------------------
@@ -158,6 +197,16 @@ const surgeTypes = d => ['Artifact', 'Creature', 'Enchantment', 'Land', 'Planesw
 const surgeFind = (game, lib, types) => lib.findIndex(c => { const d = definitionFor(game, c); return PERMANENT.test(head(d)) && types.some(t => isType(d, t)); });
 const creatureTypesOf = d => (/\b(?:Creature|Kindred)\b/.test(head(d)) ? subLine(d).trim().split(/\s+/).filter(Boolean) : []);
 const hasType = (d, t) => (d?.keywords || []).includes('Changeling') || creatureTypesOf(d).includes(t);
+
+/** Can this Aura or Equipment be attached to that permanent or player? */
+function canAttach(game, card, dest) {
+  const d = definitionFor(game, card), h = onField(game, dest), who = playerOf(game, dest);
+  if (/\bEquipment\b/.test(subLine(d))) return !!h && isType(definitionFor(game, h.card), 'Creature') && !protectedFrom(game, h.card, { ...card, ...d });
+  if (!isAura(d)) return false;
+  const what = enchantTarget(d);
+  if (who) return (/^player\b/.test(what) || (/^opponent\b/.test(what) && who.playerId !== (card.controllerId || null)));
+  return !/^(?:player|opponent)\b/.test(what) && auraHosts(game, card, card.controllerId).some(r => r.id === dest);
+}
 
 // --- Questions asked as the effect resolves -------------------------------------------------------------------------------------
 export function gatherB192A(game, top, you, bindings, ask) {
@@ -268,6 +317,39 @@ export function gatherB192A(game, top, you, bindings, ask) {
           if (rows.length) picks.push(rows.length === 1 ? rows[0].instanceId : choose(`spare:${p.playerId}`, you, `Choose the creature ${p.displayName} keeps.`, rows.map(opt), { private: false }));
         }
         bindings[e.pickBind] = picks;
+        break;
+      }
+      case 'b192A-mastery': {
+        if (top.castMode !== 'alt-cost') break;
+        const foes = apnap(game).filter(p => p.playerId !== you.playerId);
+        bindings[e.pickBind] = foes.length === 1 ? foes[0].playerId : choose('mastery', you, 'Which opponent draws a card?', foes.map(p => ({ id: p.playerId, label: p.displayName })), { private: false });
+        break;
+      }
+      case 'b192A-vestige': {
+        const lands = controlled(game, you.playerId).filter(c => isType(definitionFor(game, c), 'Land')).length;
+        const rows = [...(you.deck?.hand || []), ...(you.deck?.remainingLibrary || []).slice(0, 1)].filter(c => { const d = definitionFor(game, c); return PERMANENT.test(head(d)) && Number(d?.manaValue ?? d?.cmc ?? 0) <= lands; });
+        if (!rows.length) break;
+        const id = choose('vestige', you, 'Put a permanent card onto the battlefield tapped? (The card you are about to draw is included.)', [...rows.map(opt), { id: 'none', label: 'None' }]);
+        const card = rows.find(c => c.instanceId === id);
+        bindings[e.pickBind] = card ? { id, hosts: askHosts(game, [card], you.playerId, 'vestige-host', choose) } : null;
+        break;
+      }
+      case 'b192A-ardenn': {
+        const dest = bindings[e.bind], isPlayer = !!playerOf(game, dest), h = onField(game, dest);
+        const rows = controlled(game, you.playerId).filter(c => c.instanceId !== dest && c.attachedTo !== dest && canAttach(game, c, dest));
+        if ((!isPlayer && !h) || !rows.length) break;
+        bindings[e.pickBind] = [].concat(ask('b192A:ardenn', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-many', source, title: source, prompt: 'Attach any number of these.', options: rows.map(opt), min: 0, max: rows.length })));
+        break;
+      }
+      case 'b192A-palm': {
+        const rows = fieldOf(game).map(x => x.c);
+        for (const x of game.stack || []) if (x.kind === 'spell' && x.card && x !== top && x.id !== top.id) rows.push(x.card);
+        if (rows.length) bindings[e.pickBind] = choose('palm', you, 'Choose a source.', rows.map(opt), { private: false });
+        break;
+      }
+      case 'b192A-breena': {
+        const rows = creaturesOf(game, you.playerId);
+        if (rows.length) bindings[e.pickBind] = rows.length === 1 ? rows[0].instanceId : choose('breena', you, 'Put two +1/+1 counters on which creature?', rows.map(opt), { private: false });
         break;
       }
       default: break;
@@ -502,12 +584,137 @@ export function applyB192A(game, controllerId, effect, bindings, notes, run, emi
     case 'b192A-return': {
       const h = locateCardInGame(game, effect.cardId);
       if (h?.zone !== 'exile') { notes.push('The card is no longer in exile.'); return; }
-      enterAll(game, [effect.cardId], () => h.card.ownerId || h.player.playerId, {}, notes, events);
+      const moved = enterAll(game, [effect.cardId], () => h.card.ownerId || h.player.playerId, {}, notes, events);
+      if (effect.counter && moved.length) { bindings.__b192Aback = effect.cardId; run([{ kind: 'counter', bind: '__b192Aback', counter: effect.counter, amount: 1 }]); }
       return;
     }
     case 'b192A-wander-choose': {
       const keep = [].concat(bindings[effect.pickBind] || []);
       for (const c of fieldOf(game).filter(({ c }) => !c.phasedOut && isType(definitionFor(game, c), 'Creature') && !keep.includes(c.instanceId)).map(x => x.c)) sacrifice(c);
+      return;
+    }
+    case 'b192A-emblem-return': {
+      const h = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
+      if (h?.zone !== 'graveyard') { notes.push('The card is no longer in the graveyard.'); return; }
+      game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId,
+        when: { event: 'end-step', afterTurn: Number(game.turnNumber || 0) - 1 },
+        effects: [{ kind: 'b192A-gy-return', cardId: bindings.eventCard, seen: h.card.gySeen ?? null }], sourceId: bindings.sourceId, sourceName: 'Daretti emblem' }];
+      notes.push(`${nameOf(game, h.card)} will return at the next end step.`);
+      return;
+    }
+    case 'b192A-gy-return': {
+      const h = locateCardInGame(game, effect.cardId);
+      // Only the card as it went to the graveyard (a card that left and came back is a new object).
+      if (h?.zone !== 'graveyard' || (h.card.gySeen ?? null) !== effect.seen) { notes.push('The card is no longer there.'); return; }
+      enterAll(game, [effect.cardId], () => controllerId, {}, notes, events);
+      return;
+    }
+    case 'b192A-gust': {
+      const h = onField(game, bindings[effect.bind]); if (!h) return;
+      const id = h.card.instanceId, n = nameOf(game, h.card), token = !!h.card.token;
+      moveCard(game, id, 'exile', events);
+      notes.push(`${n} is exiled.`);
+      if (token) return;
+      game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId,
+        when: { event: 'end-step', afterTurn: Number(game.turnNumber || 0) - 1 },
+        effects: [{ kind: 'b192A-return', cardId: id, counter: '+1/+1' }], sourceId: bindings.sourceId, sourceName: 'Parting Gust' }];
+      return;
+    }
+    case 'b192A-next-creature': {
+      game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId,
+        when: { event: 'spell-cast', afterTurn: Number(game.turnNumber || 0) - 1, b128C: { ev: 'spell-cast', mine: true, types: ['creature'], untilTurn: Number(game.turnNumber || 0) } },   // gone when the turn ends
+        effects: [{ kind: 'b192A-extra-counter' }], sourceId: bindings.sourceId, sourceName: 'Summon: Fenrir' }];
+      return;
+    }
+    case 'b192A-extra-counter': {
+      const spell = (game.stack || []).find(s => s.card?.instanceId === bindings.eventCard);
+      if (!spell) { notes.push('The spell is no longer on the stack.'); return; }
+      spell.card.entryCountersB185A = Number(spell.card.entryCountersB185A || 0) + 1;   // ops.js gives it as the creature enters
+      notes.push(`${nameOf(game, spell.card)} will enter with an additional +1/+1 counter.`);
+      return;
+    }
+    case 'b192A-immortal': {
+      const dead = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
+      if (dead?.zone !== 'graveyard' || dead.card.token) { notes.push('The creature card is no longer in the graveyard.'); return; }
+      enterAll(game, [bindings.eventCard], h => h.card.ownerId || h.player.playerId, {}, notes, events);
+      const back = onField(game, bindings.eventCard);
+      if (!back) return;
+      game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId,
+        when: { event: 'end-step', afterTurn: Number(game.turnNumber || 0) - 1 },
+        effects: [{ kind: 'b192A-immortal-back', auraId: bindings.sourceId, hostId: bindings.eventCard, seen: back.card.enteredStamp ?? back.card.enteredTurn ?? null }], sourceId: bindings.sourceId, sourceName: 'Gift of Immortality' }];
+      return;
+    }
+    case 'b192A-immortal-back': {
+      const aura = locateCardInGame(game, effect.auraId), host = onField(game, effect.hostId);
+      if (aura?.zone !== 'graveyard') { notes.push('Gift of Immortality is no longer in the graveyard.'); return; }
+      if (!host || (host.card.enteredStamp ?? host.card.enteredTurn ?? null) !== effect.seen || !isType(definitionFor(game, host.card), 'Creature')) { notes.push('The creature is gone, so it stays in the graveyard.'); return; }
+      enterAll(game, [effect.auraId], h => h.card.ownerId || h.player.playerId, { [effect.auraId]: effect.hostId }, notes, events);
+      return;
+    }
+    case 'b192A-ugin': {
+      const card = me?.deck?.remainingLibrary?.[0];
+      let cardId = null, stamp = null;
+      if (card) { cardId = card.instanceId; moveCard(game, cardId, 'exile', events); notes.push('The top card of your library is exiled face down.'); }
+      const before = new Set(controlled(game, controllerId).map(c => c.instanceId));
+      run([effect.token]);
+      const token = controlled(game, controllerId).find(c => !before.has(c.instanceId));
+      if (!token || !cardId) return;
+      game.delayedTriggers = [...(game.delayedTriggers || []), { id: `delayed:${Date.now()}:${Math.random()}`, controllerId, ownerId: controllerId,
+        when: { event: 'leaves-battlefield', b128C: { ev: 'b192A-left', cardId: token.instanceId, untilTurn: Infinity } },
+        effects: [{ kind: 'b192A-ugin-take', cardId }], sourceId: bindings.sourceId, sourceName: 'Ugin, the Ineffable' }];
+      return;
+    }
+    case 'b192A-ugin-take': {
+      if (locateCardInGame(game, effect.cardId)?.zone !== 'exile') { notes.push('The card is no longer in exile.'); return; }
+      moveCard(game, effect.cardId, 'hand', events);
+      notes.push('The exiled card goes to your hand.');
+      return;
+    }
+    case 'b192A-mastery': {
+      const who = bindings[effect.pickBind];
+      if (who) run([{ kind: 'draw', scope: 'you', amount: 1 }], who);
+      return;
+    }
+    case 'b192A-vestige': {
+      run([{ kind: 'draw', scope: 'you', amount: 1 }]);
+      const picked = bindings[effect.pickBind];
+      if (picked && locateCardInGame(game, picked.id)?.zone === 'hand') {
+        const moved = enterAll(game, [picked.id], () => controllerId, picked.hosts, notes, events);
+        const h = moved.length && onField(game, picked.id);
+        if (h) h.card.tapped = true;
+      }
+      return;
+    }
+    case 'b192A-ardenn': {
+      const dest = bindings[effect.bind];
+      for (const id of [].concat(bindings[effect.pickBind] || [])) {
+        const a = onField(game, id);
+        if (!a || !canAttach(game, a.card, dest)) continue;
+        attach(game, id, dest); notes.push(`${nameOf(game, a.card)} is attached.`);
+      }
+      return;
+    }
+    case 'b192A-palm': {
+      const id = bindings[effect.pickBind];
+      if (!id) { notes.push('There is no source to choose.'); return; }
+      game.damagePrevention = game.damagePrevention || [];
+      game.damagePrevention.push({ targetId: controllerId, sourceId: id, amount: 99999, oneShot: true, expires: 'cleanup', b192A: { sourceId: bindings.sourceId } });
+      notes.push('The next damage that source would deal to you this turn is prevented.');
+      return;
+    }
+    case 'b192A-well': {
+      const n = Number(bindings.b192Apaid || 0);   // paid in ops.js
+      if (n > 0) run([{ kind: 'draw', scope: 'you', amount: n }]);
+      return;
+    }
+    case 'b192A-breena': {
+      // Intervening "if": checked again as it resolves.
+      const them = playerOf(game, bindings.defendingPlayer || bindings.eventPlayer);
+      if (!them || !living(game).some(p => p.playerId !== controllerId && p.playerId !== them.playerId && Number(p.life) < Number(them.life))) { notes.push('That opponent no longer has more life than another.'); return; }
+      const attacker = bindings.attackingPlayer192A;
+      if (attacker) run([{ kind: 'draw', scope: 'you', amount: 1 }], attacker);
+      const id = bindings[effect.pickBind];
+      if (onField(game, id)) run([{ kind: 'counter', bind: effect.pickBind, counter: '+1/+1', amount: 2 }]);
       return;
     }
     default:

@@ -437,6 +437,17 @@ section('The Eternal Wanderer');
   check('one creature each is kept', r.ok && zoneOf(t, a) === 'graveyard' && zoneOf(t, b) === 'battlefield' && zoneOf(t, c) === 'battlefield' && zoneOf(t, foe) === 'graveyard', `${r.error} ${zoneOf(t, a)} ${zoneOf(t, b)} ${zoneOf(t, c)} ${zoneOf(t, foe)}`);
 }
 
+section('The Eternal Wanderer: one attacker');
+{
+  const t = base(); main(t);
+  const w = perm(t, 1, 'The Eternal Wanderer', 'Legendary Planeswalker', 'No more than one creature can attack The Eternal Wanderer each combat.', { loyalty: '6' }); live(t, w).counters = { loyalty: 6 };
+  const a = C(t, 0, 'A', 1, 1), b = C(t, 0, 'B', 1, 1);
+  t.do(0, { type: 'next-phase' }); settle(t);
+  const go = list => t.ctl.dispatch({ type: 'attack', attacks: list.map(x => ({ instanceId: x.instanceId, defenderId: pid(t, 1), targetId: w.instanceId })) }, t.as(0));
+  let r = go([a, b]); check('two attackers on it are refused', !r.ok && /No more than one/.test(r.error || ''), `${r.ok} ${r.error}`);
+  r = go([a]); check('one is allowed', r.ok, r.error);
+}
+
 section('Flame of Anor');
 {
   const s = oracle('Flame of Anor', 'Instant', 'Choose one. If you control a Wizard as you cast this spell, you may choose two instead.\n• Target player draws two cards.\n• Destroy target artifact.\n• Flame of Anor deals 5 damage to target creature.', { cost: '{1}{U}{R}' });
@@ -449,6 +460,184 @@ section('Flame of Anor');
   C(t, 0, 'Sage', 1, 1, 'Creature — Human Wizard');
   cast(t, s, d => { if (d.kind === 'choose-many' && /mode/i.test(d.prompt)) { max = d.max; return [0, 2]; } return d.options?.some(o => o.id === foe.instanceId) ? foe.instanceId : undefined; });
   check('two with a Wizard', max === 2 && zoneOf(t, foe) === 'graveyard', `${max} ${zoneOf(t, foe)}`);
+}
+
+section('Emblems: Tezzeret and Daretti');
+{
+  const t = base(); main(t);
+  const tz = oracle('Tezzeret, Cruel Captain', 'Legendary Planeswalker — Tezzeret', "Whenever an artifact you control enters, put a loyalty counter on Tezzeret.\n0: Untap target artifact or creature. If it's an artifact creature, put a +1/+1 counter on it.\n−3: Search your library for an artifact card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\n−7: You get an emblem with \"At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature.\"", { loyalty: '4' });
+  good(tz);
+  const w = mk(t, 0, 'battlefield', tz); live(t, w).counters = { loyalty: 8 };
+  const relic = perm(t, 0, 'Relic', 'Artifact', '');
+  let r = activate(t, w, /emblem/); check('the emblem is made', r.ok && t.P(0).emblems?.length === 1, r.error);
+  fire(t, { type: 'begin-combat', sourceId: null, controllerId: pid(t, 0), playerId: pid(t, 0) }, pickId(relic));
+  const d = definitionFor(t.game, live(t, relic));
+  check('three counters, and it is a 0/0 Robot creature', live(t, relic).counters['+1/+1'] === 3 && /Creature/.test(d.typeLine) && /Robot/.test(d.typeLine) && effectivePower(live(t, relic), d, t.game) === 3, `${JSON.stringify(live(t, relic).counters)} ${d.typeLine}`);
+}
+{
+  const t = base(); main(t);
+  const s = oracle('Daretti, Scrap Savant', 'Legendary Planeswalker — Daretti', "+2: Discard up to two cards, then draw that many cards.\n−2: Sacrifice an artifact. If you do, return target artifact card from your graveyard to the battlefield.\n−10: You get an emblem with \"Whenever an artifact is put into your graveyard from the battlefield, return that card to the battlefield at the beginning of the next end step.\"\nDaretti, Scrap Savant can be your commander.", { loyalty: '3' });
+  const u = supported(s).unsupported; check('the emblem ability reads', !u.some(x => x.startsWith('Activated')), JSON.stringify(u));
+  const w = mk(t, 0, 'battlefield', s); live(t, w).counters = { loyalty: 11 };
+  const r = activate(t, w, /emblem/); check('the emblem is made', r.ok && t.P(0).emblems?.length === 1, r.error);
+  const relic = perm(t, 0, 'Relic', 'Artifact', '');
+  die(t, relic);
+  check('in the graveyard until the end step', zoneOf(t, relic) === 'graveyard');
+  fire(t, { type: 'end-step', controllerId: pid(t, 0), playerId: pid(t, 0) });
+  check('back at the end step', zoneOf(t, relic) === 'battlefield', `${zoneOf(t, relic)} ${JSON.stringify(t.game.delayedTriggers?.map(x => x.sourceName))}`);
+}
+
+section('Parting Gust');
+{
+  const t = base(); main(t);
+  const s = oracle('Parting Gust', 'Instant', "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell.)\nExile target nontoken creature. If the gift wasn't promised, return that card to the battlefield under its owner's control with a +1/+1 counter on it at the beginning of the next end step.", { cost: '{W}{W}', keywords: ['Gift'] });
+  good(s);
+  const foe = C(t, 1, 'Ox', 4, 4);
+  cast(t, s, d => (d.options?.some(o => /no|don/i.test(o.id)) && /gift/i.test(d.prompt || d.title) ? d.options.find(o => /no|don/i.test(o.id)).id : pickId(foe)(d)));
+  check('exiled', zoneOf(t, foe) === 'exile', `${zoneOf(t, foe)} ${asked.map(d => d.prompt)}`);
+  fire(t, { type: 'end-step', controllerId: pid(t, 0), playerId: pid(t, 0) });
+  check('returns with a counter', zoneOf(t, foe) === 'battlefield' && live(t, foe).counters['+1/+1'] === 1, `${zoneOf(t, foe)}`);
+}
+
+section('Summon: Fenrir');
+{
+  const t = base(); main(t);
+  const r0 = compileEffectText('When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.', { sourceName: 'Summon: Fenrir' });
+  check('chapter II reads', r0.supported);
+  applyEffects(t.game, pid(t, 0), r0.effects, {});
+  const { c } = cast(t, BEAR('First', { cost: '{1}' }));
+  check('the next creature enters with a counter', live(t, c).counters?.['+1/+1'] === 1, JSON.stringify(live(t, c).counters));
+  const two = cast(t, BEAR('Second', { cost: '{1}' }));
+  check('only the next one', !live(t, two.c).counters?.['+1/+1']);
+}
+{
+  const t = base(); main(t);
+  const s = oracle('Summon: Fenrir', 'Enchantment Creature — Saga Wolf', '(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nII — Heavenward Howl — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII — Ecliptic Growl — Draw a card if you control the creature with the greatest power or tied for the greatest power.', { cost: '{2}{G}', p: '3', t: '2' });
+  good(s);
+  const { c: f } = cast(t, { ...s, mana_cost: '{1}' });
+  check('chapter I done', live(t, f)?.counters?.lore === 1 && !t.game.flow.guided, JSON.stringify([live(t, f)?.counters, t.game.flow.guided, t.game.stack.map(x => [x.abilityText, x.effectText, x.name])]));
+  const early = cast(t, BEAR('Early', { cost: '{1}' }));
+  check('no counter before chapter II', !live(t, early.c).counters?.['+1/+1'], JSON.stringify(live(t, early.c).counters));
+  const nextTurn = () => { const from = t.game.activePlayerId; for (let n = 0; n < 40 && t.game.activePlayerId === from; n++) { t.do(t.game.players.findIndex(p => p.playerId === from), { type: 'next-phase' }); settle(t); } };
+  nextTurn(); nextTurn();
+  for (let n = 0; n < 6 && t.game.phase !== 'precombat-main'; n++) { t.do(0, { type: 'next-phase' }); settle(t); }
+  check('chapter II happened', live(t, f)?.counters?.lore === 2, `${live(t, f)?.counters?.lore} ${t.game.phase}`);
+  const late = cast(t, BEAR('Late', { cost: '{1}' })), after = cast(t, BEAR('After', { cost: '{1}' }));
+  check('after chapter II, only the next creature gets one', live(t, late.c).counters?.['+1/+1'] === 1 && !live(t, after.c).counters?.['+1/+1'], `${JSON.stringify(live(t, late.c).counters)} ${JSON.stringify(live(t, after.c).counters)}`);
+}
+
+section('Gift of Immortality');
+{
+  const t = base(); main(t);
+  const s = oracle('Gift of Immortality', 'Enchantment — Aura', "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under its owner's control. Return this card to the battlefield attached to that creature at the beginning of the next end step.", { cost: '{2}{W}', keywords: ['Enchant'] });
+  good(s);
+  const ox = C(t, 0, 'Ox', 4, 4), g = mk(t, 0, 'battlefield', s); attach(t.game, g.instanceId, ox.instanceId);
+  die(t, ox);
+  check('the creature is back, the Aura waits in the graveyard', zoneOf(t, ox) === 'battlefield' && zoneOf(t, g) === 'graveyard', `${zoneOf(t, ox)} ${zoneOf(t, g)}`);
+  fire(t, { type: 'end-step', controllerId: pid(t, 0), playerId: pid(t, 0) });
+  check('the Aura returns attached', zoneOf(t, g) === 'battlefield' && live(t, g).attachedTo === ox.instanceId, `${zoneOf(t, g)}`);
+}
+
+section('Ugin, the Ineffable');
+{
+  const t = base(); main(t);
+  const s = oracle('Ugin, the Ineffable', 'Legendary Planeswalker — Ugin', "Colorless spells you cast cost {2} less to cast.\n+1: Exile the top card of your library face down and look at it. Create a 2/2 colorless Spirit creature token. When that token leaves the battlefield, put the exiled card into your hand.\n−3: Destroy target permanent that's one or more colors.", { loyalty: '4' });
+  const u = supported(s).unsupported; check('the +1 reads', !u.some(x => x.startsWith('Activated')), JSON.stringify(u));
+  const w = mk(t, 0, 'battlefield', s); live(t, w).counters = { loyalty: 4 };
+  const [kept] = top(t, 0, [BEAR('Kept')]);
+  const r = activate(t, w, /Exile the top/);
+  const spirit = named(t, 0, 'Spirit')[0];
+  check('exiled, token made', r.ok && zoneOf(t, kept) === 'exile' && !!spirit, `${r.error} ${zoneOf(t, kept)}`);
+  die(t, C(t, 0, 'Other', 1, 1));
+  check('another creature leaving does nothing', zoneOf(t, kept) === 'exile');
+  die(t, spirit);
+  check('the card goes to hand when the token leaves', zoneOf(t, kept) === 'hand', zoneOf(t, kept));
+}
+
+section('Baleful Mastery');
+{
+  const t = base(); main(t);
+  const s = oracle('Baleful Mastery', 'Instant', "You may pay {1}{B} rather than pay this spell's mana cost.\nIf the {1}{B} cost was paid, an opponent draws a card.\nExile target creature or planeswalker.", { cost: '{3}{B}' });
+  good(s);
+  const a = C(t, 1, 'A', 1, 1), b = C(t, 1, 'B', 1, 1);
+  let h = hand(t, 1);
+  cast(t, s, d => (d.options?.some(o => o.id === 'alt-cost') ? 'normal' : pickId(a)(d)));
+  check('full cost: exiled, no card', zoneOf(t, a) === 'exile' && hand(t, 1) === h, `${zoneOf(t, a)} ${hand(t, 1) - h}`);
+  cast(t, s, d => (d.options?.some(o => o.id === 'alt-cost') ? 'alt-cost' : pickId(b)(d)));
+  check('cheap cost: the opponent draws', zoneOf(t, b) === 'exile' && hand(t, 1) === h + 1, `${zoneOf(t, b)} ${hand(t, 1) - h} ${asked.map(d => d.prompt)}`);
+}
+
+section('Anticausal Vestige');
+{
+  const t = base(); main(t);
+  const s = oracle('Anticausal Vestige', 'Creature — Eldrazi', 'When this creature leaves the battlefield, draw a card, then you may put a permanent card with mana value less than or equal to the number of lands you control from your hand onto the battlefield tapped.\nWarp {4}', { cost: '{6}', p: '7', t: '5', keywords: ['Warp'] });
+  good(s);
+  const v = mk(t, 0, 'battlefield', s); perm(t, 0, 'Isle', 'Land', ''); perm(t, 0, 'Isle 2', 'Land', '');
+  const ok2 = mk(t, 0, 'hand', BEAR('Two', { cost: '{2}', cmc: 2 })), no = mk(t, 0, 'hand', BEAR('Nine', { cost: '{9}', cmc: 9 }));
+  let offered = null; const h = hand(t);
+  die(t, v, d => { if (d.options?.some(o => o.id === ok2.instanceId)) { offered = d.options.map(o => o.id); return ok2.instanceId; } return undefined; });
+  check('drew, and put the card onto the battlefield tapped', zoneOf(t, ok2) === 'battlefield' && live(t, ok2).tapped && hand(t) === h && !offered?.includes(no.instanceId), `${zoneOf(t, ok2)} ${hand(t)} ${h}`);
+}
+
+section('Ardenn, Intrepid Archaeologist');
+{
+  const t = base(); main(t);
+  const s = oracle('Ardenn, Intrepid Archaeologist', 'Legendary Creature — Kor Scout', 'At the beginning of combat on your turn, you may attach any number of Auras and Equipment you control to target permanent or player.\nPartner (You can have two commanders if both have partner.)', { p: '2', t: '2', keywords: ['Partner'] });
+  good(s);
+  const a = mk(t, 0, 'battlefield', s), ox = C(t, 0, 'Ox', 4, 4), sword = perm(t, 0, 'Sword', 'Artifact — Equipment', 'Equip {1}'), aura = mk(t, 0, 'battlefield', AURA());
+  attach(t.game, aura.instanceId, a.instanceId);
+  fire(t, { type: 'begin-combat', sourceId: null, controllerId: pid(t, 0), playerId: pid(t, 0) }, d => (d.kind === 'choose-many' ? d.options.map(o => o.id) : d.options?.some(o => o.id === ox.instanceId) ? ox.instanceId : undefined));
+  check('both moved to the Ox', live(t, sword).attachedTo === ox.instanceId && live(t, aura).attachedTo === ox.instanceId, `${live(t, sword).attachedTo} ${live(t, aura).attachedTo} ${asked.map(d => d.prompt)}`);
+}
+
+section('Deflecting Palm');
+{
+  const t = base(); main(t);
+  const s = oracle('Deflecting Palm', 'Instant', "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Deflecting Palm deals that much damage to that source's controller.", { cost: '{R}{W}' });
+  good(s);
+  const foe = C(t, 1, 'Ox', 4, 4);
+  cast(t, s, pickId(foe));
+  const l0 = life(t, 0), l1 = life(t, 1);
+  const hit = () => applyEffects(t.game, pid(t, 1), [{ kind: 'damage-from-creature', sourceId: foe.instanceId, targetId: pid(t, 0) }], {});
+  hit();
+  check('prevented and sent back', life(t, 0) === l0 && life(t, 1) === l1 - 4, `${life(t, 0)} ${l0} ${life(t, 1)} ${l1}`);
+  hit();
+  check('only the next time', life(t, 0) === l0 - 4 && life(t, 1) === l1 - 4);
+}
+
+section('Well of Lost Dreams');
+{
+  const t = base(); main(t);
+  const s = oracle('Well of Lost Dreams', 'Artifact', 'Whenever you gain life, you may pay {X}, where X is less than or equal to the amount of life you gained. If you do, draw X cards.', { cost: '{4}' });
+  good(s);
+  mk(t, 0, 'battlefield', s); mana(t);
+  let max = null; const h = hand(t);
+  fire(t, { type: 'life-gained', playerId: pid(t, 0), controllerId: pid(t, 0), amount: 3 }, d => { if (d.kind === 'number') { max = d.max; return 2; } return undefined; });
+  check('pays 2 of 3, draws 2', max === 3 && hand(t) === h + 2, `${max} ${hand(t) - h}`);
+}
+
+section('Breena, the Demagogue');
+{
+  const t = base(); main(t);
+  const s = oracle('Breena, the Demagogue', 'Legendary Creature — Bird Warlock', 'Flying\nWhenever a player attacks one of your opponents, if that opponent has more life than another of your opponents, that attacking player draws a card and you put two +1/+1 counters on a creature you control.', { p: '1', t: '3', keywords: ['Flying'] });
+  good(s);
+  const b = mk(t, 0, 'battlefield', s);
+  const ev = { type: 'attacked-player', controllerId: pid(t, 0), defenderId: pid(t, 1), attackers: ['x'], directAttackers: ['x'] };
+  let h = hand(t);
+  fire(t, ev);
+  check('nothing with one opponent', hand(t) === h && !live(t, b).counters?.['+1/+1']);
+}
+{
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false; main(t);
+  const s = oracle('Breena, the Demagogue', 'Legendary Creature — Bird Warlock', 'Flying\nWhenever a player attacks one of your opponents, if that opponent has more life than another of your opponents, that attacking player draws a card and you put two +1/+1 counters on a creature you control.', { p: '1', t: '3', keywords: ['Flying'] });
+  const b = mk(t, 0, 'battlefield', s);
+  t.P(1).life = 40; t.P(2).life = 20;
+  const ev = d => ({ type: 'attacked-player', controllerId: pid(t, 2), defenderId: pid(t, d), attackers: ['x'], directAttackers: ['x'] });
+  let h = hand(t, 2);
+  fire(t, ev(1));
+  check('the attacker draws, two counters', hand(t, 2) === h + 1 && live(t, b).counters['+1/+1'] === 2, `${hand(t, 2) - h} ${JSON.stringify(live(t, b).counters)}`);
+  fire(t, { ...ev(2), controllerId: pid(t, 1) });
+  check('not against the opponent with less life', live(t, b).counters['+1/+1'] === 2);
 }
 
 done();

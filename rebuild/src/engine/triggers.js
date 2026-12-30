@@ -123,7 +123,7 @@ export function parseTriggeredAbilities(definition) {
   const lines = text.split('\n').flatMap(splitLtb).map(x => x.trim()).filter(Boolean);
   const out = [];
   let current = null;
-  const triggeredLine = line => { const m = String(line).match(/(?:^|[—-]\s*)((?:When|Whenever|At)\b.*)$/i); return m?.[1] || null; };
+  const triggeredLine = line => { if (/^[IVX]+(?:, [IVX]+)*\s*\u2014.*\bWhen you next cast a creature spell this turn, that creature enters with an additional\b/.test(line)) return null;   /* b192A: Summon: Fenrir's chapter II is the chapter's effect, not a trigger of its own */ const m = String(line).match(/(?:^|[—-]\s*)((?:When|Whenever|At)\b.*)$/i); return m?.[1] || null; };
   for (const line of lines) {
     const start = triggeredLine(line);
     if (start) {
@@ -282,7 +282,7 @@ function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
-  { const c = triggerMatchB192A(game, t, event); if (c !== undefined) return c; }   // b192A: Vengeful Ancestor
+  { const c = triggerMatchB192A(game, t, event, row); if (c !== undefined) return c; }   // b192A: Vengeful Ancestor
   { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
   { const c = b166cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b166C: Soaring Lightbringer "Whenever you attack a player"
   { const c = b177bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b177B: No Quarter (lesser power), "Whenever you collect evidence"
