@@ -275,6 +275,15 @@ section('Rush of Dread: half, rounded up');
   const dead = x.filter(c => zoneOf(t, c) === 'graveyard').length;
   check('two of three creatures, two of three cards, half their life', dead === 2 && hand(t, 1) === 1 && life(t, 1) === l - Math.ceil(l / 2), `dead ${dead} hand ${hand(t, 1)} life ${life(t, 1)} ${JSON.stringify(asked.map(d => [d.kind, d.title, d.prompt]))}`);
 }
+{
+  const t = newGame(['simic', 'simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false; main(t);
+  const x = [creature(t, 1, 'Cub'), creature(t, 1, 'Kit')];
+  for (let i = 0; i < 4; i++) mk(t, 2, 'hand', BEAR(`H${i}`));
+  const before = [1, 2, 3].map(i => life(t, i));
+  let players = 0;
+  castReal(t, 'Rush of Dread', d => (/mode|cost/i.test(`${d.title} ${d.prompt}`) && d.kind === 'choose-many' ? d.options.map(o => o.id) : d.options?.some(o => o.id === pid(t, 1) || o.id === pid(t, 3)) && d.kind !== 'choose-many' ? pid(t, ++players) : undefined));
+  check('each mode has its own opponent', x.filter(c => zoneOf(t, c) === 'graveyard').length === 1 && hand(t, 2) === 2 && life(t, 3) === before[2] - Math.ceil(before[2] / 2) && life(t, 1) === before[0], `${players} dead ${x.filter(c => zoneOf(t, c) === 'graveyard').length} hand ${hand(t, 2)} life ${[1, 2, 3].map(i => life(t, i))}`);
+}
 section("Green Sun's Twilight");
 for (const x of [2, 5]) {
   const t = base(); main(t);
