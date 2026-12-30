@@ -122,6 +122,8 @@ export function castTriggers(game, player, card, def) {
   const disc = text.match(/When you cast this spell, discover (\d+)/i);
   if (disc) out.push({ special: 'discover', amount: Number(disc[1]), label: `Discover ${disc[1]}`, text: `Discover ${disc[1]} — exile cards from the top of your library until you exile a nonland card with mana value ${disc[1]} or less. Cast it free or put it into your hand.` });
   const stormNext = (game?.stack || []).some(x => x?.kind === 'spell' && x.card === card && x.grantedStormB155B);   // b155B: Crackling Spellslinger "the next instant or sorcery spell you cast this turn has storm" (transactions.js marks the spell)
+  // b192B: Ral, Crackling Wit's emblem: every instant or sorcery spell you cast has storm (one more instance than any it has itself).
+  if (/\b(?:Instant|Sorcery)\b/.test(def?.typeLine || '')) for (const e of player?.emblems || []) if (/^Instant and sorcery spells you cast have storm\.$/i.test(e.text || '')) out.push({ special: 'storm', label: 'Storm', text: 'Storm — copy this spell for each spell cast before it this turn.' });
   if (/(?:^|\n)\s*Storm\b/i.test(text) || stormNext) out.push({ special: 'storm', label: 'Storm', text: 'Storm — copy this spell for each spell cast before it this turn.' });
   const copyB182A = (game?.stack || []).find(x => x?.kind === 'spell' && x.card === card && x.grantedCopyB157A);
   if (copyB182A) out.push({ special: 'storm', stormCount: copyB182A.copiesB182A || 1, /* b182A: Storm King's Thunder copies X times */ label: 'Copy', text: 'Copy this spell. You may choose new targets for the copy.' });   // b157A: one copy, same machinery as storm
