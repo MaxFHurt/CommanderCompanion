@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 86 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-85)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 1441-1800, ranks 11,495 to 14,414). src/engine/effects-b196A-C.js, tests b362-b364:
+about 75 more cards read automatically, every one's compiled effects read (Cataclysm, Contagion, Choice of Damnations, Chandra Heart
+of Fire, Helm of Obedience, Tempting Wurm, Quiet Speculation, Peer Pressure, Reverse the Sands, Fated Clash, Tyrant of Discord,
+Infernal Offering, Epiphany at the Drownyard, Laboratory Drudge, Llanowar Greenwidow, Homer the Hermit, Ellie Brick Master …).
+LIVE FIXES (agents): tokens made with the decayed keyword could block and were never sacrificed; Tide Shaper's "+1/+1 as long as
+an opponent controls an Island" never applied; Chandra Heart of Fire's −9 went down the mana path; Consuming Blob's own power and
+toughness were not applied.
+Leads: a loyalty ability containing "Add" is treated as a mana ability (rules.js isManaAbilityLine; only Chandra carved out);
+other "as long as an opponent controls …" statics may be unapplied; "you may X" lines can count automatic yet ask by hand
+(ops.js effectRunsByItself); a planeswalker losing its last loyalty to an effect may stay; Sneak is not implemented (several cards).
+
 ## Card rules long tail, Phase 14 batch 85 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-84)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 1081-1440, ranks 8,914 to 11,493). src/engine/effects-b195A-C.js, tests b359-b361:
