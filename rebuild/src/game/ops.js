@@ -43,6 +43,7 @@ import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
+import { gatherB193A } from '../engine/effects-b193A.js';   // b193A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
@@ -580,7 +581,7 @@ function runPlay(game, op, ask) {
       }
     }
   } else if (addCost?.kind === 'reveal-creature') {   // b191B: Living Destiny. The card stays in hand; its mana value is what the spell uses.
-    const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]));
+    const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]) && (!addCost.colorless || !(defOf(game, c)?.colors || []).length) /* b193A */);
     if (!rows.length && !force) throw new GameError('You need a creature card in your hand to reveal.');
     if (rows.length) {
       const picked = ask('cost:reveal-creature', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 additional cost`, prompt: `${addCost.label}.`, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `Mana value ${Number(defOf(game, c)?.manaValue ?? defOf(game, c)?.cmc ?? 0)}`, instanceId: c.instanceId, definitionId: c.definitionId })) }));
@@ -1795,6 +1796,7 @@ function runResolve(game, op, ask) {
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
+  gatherB193A(game, top, player, bindings, ask);   // b193A: choices made as it resolves
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {
     const pays = n => planMana(playerManaAvailability(player, game), `{${n}}`, 0, { lifeAvailable: Math.max(0, Number(player.life || 0)) });
