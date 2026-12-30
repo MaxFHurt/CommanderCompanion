@@ -1,4 +1,5 @@
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
+import { triggerMatchB195C, WORDING_B195C, leaveB195C } from './effects-b195C.js';   // b195C
 import { triggerMatchB194A } from './effects-b194A.js';   // b194A
 import { dueB190A } from './effects-b190A.js';   // b190A
 import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
@@ -284,6 +285,7 @@ const STEP_EVENTS = { upkeep: 'upkeep', 'draw step': 'draw-step', 'precombat mai
 function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
+  { const c = triggerMatchB195C(game, row, t, event); if (c !== undefined) return c; }   // b195C
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
   { const c = triggerMatchB192A(game, t, event, row); if (c !== undefined) return c; }   // b192A: Vengeful Ancestor
   { const c = triggerMatchB193B(game, t, event); if (c !== undefined) return c; }   // b193B: Norin the Wary
@@ -1057,6 +1059,7 @@ function queueTriggersInner(game, event) {
     const lki = event.last || {};   // what it exiled, read before the zone change made it a new object (400.7)
     const toHand = lki.untilLeavesExileHand || [];
     for (const id of toHand) if ((game.players || []).some(p => (p.deck?.exile || []).some(c => c.instanceId === id && c.exiledBy === event.sourceId))) moveCard(game, id, 'hand', { onEvent: e => queueTriggers(game, e) });
+    leaveB195C(game, lki, e => queueTriggers(game, e));   // b195C: Mysterio's tokens
     leaveWatchB177C(game, event, lki, e => queueTriggers(game, e));   // b177C: War Barge
     for (const id of lki.untilLeavesGyB176B || []) if ((game.players || []).some(p => (p.deck?.exile || []).some(c => c.instanceId === id))) moveCard(game, id, 'graveyard', { onEvent: e => queueTriggers(game, e) });   // b176B: Idol of Endurance, back to the graveyard
     for (const id of lki.untilLeavesExile || []) {
@@ -1103,6 +1106,7 @@ const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'I
 export function triggerCanFire(definition, ability) {
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
+  if (WORDING_B195C.test(String(ability?.trigger || ''))) return true;   // b195C: matched in effects-b195C.js (played in tests/node/b361.mjs)
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)
   if (isDiscardCauseB190B(ability?.trigger)) return true;   // b190B: the cause is checked in triggers.js (played in tests/node/b345.mjs)
   if (WORDING_B127C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B127C, [{}, ...PROBE_VARIANTS_B127C])) return true;   // b127C: a short probe first

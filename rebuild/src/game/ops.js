@@ -49,6 +49,7 @@ import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
 import { gatherB194B } from '../engine/effects-b194B.js';   // b194B
+import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -1515,7 +1516,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'attacked-player') bindings.attackingPlayer192A = ev.controllerId;   // b192A: Breena "that attacking player"
   if (ev.type === 'attacked-player') bindings.eventAttackersB157B = /or a planeswalker they control/i.test(String(trigger.abilityText || trigger.effectText || '')) ? (ev.attackers || []) : (ev.directAttackers || []);   // b157B: Frenzied Gorespawn "those creatures gain menace"
   if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
-  if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
+  if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || ev.type === 'manifest-dread' /* b195C */ || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
   bindingsB127C(ev, bindings);   // b127C: the colours of mana spent on a cumulative upkeep (Balduvian Fallen)
   if (ev.type === 'combat-damage-creature' && ev.targetControllerId) bindings.b147cTargetController = ev.targetControllerId;   // b147C: Soul Charmer "unless that creature's controller pays"
   return bindings;
@@ -1813,6 +1814,7 @@ function runResolve(game, op, ask) {
   gatherB191B(game, top, player, bindings, ask);   // b191B
   gatherB192B(game, top, player, bindings, ask);   // b192B
   gatherB193B(game, top, player, bindings, ask);   // b193B
+  gatherB195C(game, top, player, bindings, ask);   // b195C
   gatherB194B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b194B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
@@ -2239,6 +2241,7 @@ function runSpecial(game, top, player, ask) {
       for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
       for (const c of rest) { c.zone = 'library'; lib.push(c); }
       log(game, hit ? `${player.displayName} ${SPECIAL_LABEL[special].toLowerCase()}s into ${defOf(game, hit)?.name}${choice === 'cast' ? ' and casts it' : choice === 'no' && special === 'discover' ? ' and puts it into their hand' : ''}.` : `${player.displayName} reveals no qualifying card.`);
+      if (special === 'discover') queueTriggers(game, { type: 'discover', playerId: player.playerId, controllerId: player.playerId, amount: limit });   // b195C: Curator of Sun's Creation
     };
   } else if (special === 'storm') {
     const original = (game.stack || []).find(x => x.id === top.spellStackId);
