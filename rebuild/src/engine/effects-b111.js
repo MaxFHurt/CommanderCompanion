@@ -24,6 +24,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 
 /** Damage prevention shields made here: "to creatures" / "by creatures your opponents control" (Forfend, Thwart the Enemy). */
 export function shieldFitsB111(game, shield, targetId, sourceId, combat = false) {
+  if (shield.b195B && !(combat && (game.players || []).some(p => p.playerId === targetId))) return false;   // b195B: Ria Ivor (combat damage to a player)
   if (shield.b127A && !shieldFitsB127A(game, shield, targetId, sourceId, combat)) return false;   // b127A: combat only / by colours / you and your permanents
   if (shield.b115B && !shieldFitsB115B(game, shield, targetId, sourceId)) return false;   // b115B: limits on who/what the shield covers
   if (shield.b145A && !shieldFitsB145A(game, shield, targetId, sourceId)) return false;   // b145A: creatures with flying

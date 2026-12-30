@@ -50,6 +50,7 @@ import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
 import { gatherB194B } from '../engine/effects-b194B.js';   // b194B
+import { gatherB195B, costB195B } from '../engine/effects-b195B.js';   // b195B
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -1168,6 +1169,7 @@ function runActivate(game, op, ask) {
     costRemoveCounters.push({ counter: rmSome[2], amount: n }); bindings.costCount = n;
   }
   if (rmXm) { const n = Math.max(0, Math.min(rmXHave, Number(bindings.X || 0))); costRemoveCounters.push({ counter: rmXm[1], amount: n }); bindings.costCount = n; }   // b178C
+  { const no = costB195B(game, player, card, ability, { costMoveIds, costRemoveCounters, bindings, ask, base, force, name: def.name }); if (no) throw new GameError(no); }   // b195B: Tayam, Baba Lysaga
   if (/^It deals damage equal to the number of charge counters on it to target player/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b183CCounters = { ...(card.counters || {}) };   // b183C: Dragonspark Reactor is sacrificed as a cost
   if (ability.sacrificesSelf && card.attachedTo && /\benchanted creature\b/i.test(ability.effect || '')) bindings.attachedB190A = card.attachedTo;   // b190A: Coils of the Medusa (what it enchanted when sacrificed)
   if (ability.sacrificesSelf && /(?:\bits|['\u2019]s) power\b/i.test(ability.effect || '')) { bindings.sacrificedId = card.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(card, def, game)); if (/\bits power\b/i.test(ability.effect)) bindings.__lastPower = bindings.sacrificedPower; }   // b184A: "Sacrifice Syr Ginger: … its power": the power it had when sacrificed
@@ -1816,6 +1818,7 @@ function runResolve(game, op, ask) {
   gatherB192B(game, top, player, bindings, ask);   // b192B
   gatherB193B(game, top, player, bindings, ask);   // b193B
   gatherB194B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b194B
+  gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it

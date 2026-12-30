@@ -1,3 +1,4 @@
+import { preventedB195B } from './effects-b195B.js';   // b195B
 import { printedDef, withOverlay } from './overlay.js';
 import { selfPtB190A } from './effects-b190A.js';   // b190A
 import { powerB191B } from './effects-b191B.js';   // b191B
@@ -533,6 +534,7 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
   shield.amount = shield.oneShot ? 0 : shield.amount - used;   // "the next time … prevent that damage" is used up by the first damage
   left -= used;
   if (shield.b190B) preventedB190B(game, shield, sourceId, used);   // b190B: Samite Ministration
+  if (shield.b195B) preventedB195B(game, shield, used);   // b195B: Ria Ivor
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 function applyQueue(game, queue, events, onEvent) {

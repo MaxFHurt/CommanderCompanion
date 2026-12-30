@@ -1,3 +1,4 @@
+import { spellCastB195B } from './effects-b195B.js';   // b195B
 import { keepFireManaB192C } from './effects-b192C.js';   // b192C
 import { manaExtras } from './mana-extras.js';
 import { useNextLessB135C } from './effects-b135C.js';   // b135C
@@ -428,6 +429,7 @@ function putSpellOnStack(game, player, action, deck) {
   const perms = player.temporaryPermissions || [];
   const next = perms.findIndex(x => x?.kind === 'next-uncounterable' && (!x.types || new RegExp(`\\b(?:${x.types})\\b`, 'i').test(castDef?.typeLine || '')));   // b126B: Overmaster (instant or sorcery only)
   if (next >= 0 || perms.some(x => x?.kind === 'uncounterable-turn')) stackObject.cantBeCountered = true;
+  spellCastB195B(game, player, card, castDef, stackObject);   // b195B: Savage Summoning
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || '')) && grantFitsB159B(perms[k], castDef?.typeLine)) { if (perms[k].keyword === 'storm') stackObject.grantedStormB155B = true; if (perms[k].keyword === 'cascade') stackObject.grantedCascadeB159B = true; /* b159B: typed grants (Smoldering Stagecoach) and allTypes (Võx); the spell remembers a cascade grant for castTriggers */ perms.splice(k, 1); }   // b155B: a typed grant (storm on the next instant or sorcery) waits for a spell of that type; the spell remembers it (castTriggers runs after this)
@@ -489,10 +491,12 @@ function payAbilityCosts(game, player, action, deck) {
   // "Remove all eyeball counters from this artifact" (a cost): counted by ops.js before it is paid.
   for (const rc of action.costRemoveCounters || []) {
     if (!rc.amount) continue;
-    card.counters = card.counters || {};
-    card.counters[rc.counter] = Math.max(0, Number(card.counters[rc.counter] || 0) - Number(rc.amount));
-    if (!card.counters[rc.counter]) delete card.counters[rc.counter];
-    emit(game, { type: 'counter-removed', sourceId: card.instanceId, controllerId: player.playerId, counter: rc.counter, amount: Number(rc.amount) });
+    const on = rc.cardId ? (player.deck.battlefield || []).find(c => c.instanceId === rc.cardId) : card;   // b195B: "from among creatures you control"
+    if (!on) continue;
+    on.counters = on.counters || {};
+    on.counters[rc.counter] = Math.max(0, Number(on.counters[rc.counter] || 0) - Number(rc.amount));
+    if (!on.counters[rc.counter]) delete on.counters[rc.counter];
+    emit(game, { type: 'counter-removed', sourceId: on.instanceId, controllerId: player.playerId, counter: rc.counter, amount: Number(rc.amount) });
   }
   payMana(game, player, action.payment);
   if (action.energyCost) {

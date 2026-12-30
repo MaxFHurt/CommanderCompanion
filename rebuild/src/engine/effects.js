@@ -209,6 +209,7 @@ import { wholeB195A, applyB195A } from './effects-b195A.js';   // b195A
 import { wholeB193C, applyB193C } from './effects-b193C.js';   // b193C
 import { wholeB194B, applyB194B } from './effects-b194B.js';   // b194B
 import { wholeB194C, applyB194C } from './effects-b194C.js';   // b194C
+import { wholeB195B, applyB195B, stripCastLineB195B } from './effects-b195B.js';   // b195B
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -383,7 +384,7 @@ export function clearCastState(card, to) {
     delete card.realDefinitionId;
     delete card.faceDownKind;
   }
-  for (const key of ['castMode', 'kicked', 'kickCount', 'kickedWith' /* b191B */, 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'enteredFrom', 'castFromZone'])
+  for (const key of ['castMode', 'kicked', 'kickCount', 'kickedWith' /* b191B */, 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'enteredFrom', 'castFromZone', 'summonedB195B' /* b195B */])
     delete card[key];
   delete card.playPermission;
   if (to !== 'exile') {
@@ -1490,6 +1491,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b193B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB193B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b193B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b193C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB193C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b193C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b194B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB194B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b194B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b195B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195B(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b195B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b194C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB194C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b194C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
@@ -1934,6 +1936,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       // Each creature dealt its damage as a source: the damage tallies (Rith, Impact Resonance, Blazing Effigy) see both.
       if (toB) emit(bindings, { type: 'damage-permanent', targetId: bId, amount: toB, sourceId: aId, definitionId: a.card.definitionId, controllerId: a.card.controllerId || controllerId });
       if (toA) emit(bindings, { type: 'damage-permanent', targetId: aId, amount: toA, sourceId: bId, definitionId: b.card.definitionId, controllerId: b.card.controllerId });
+      for (const x of [a, b]) emit(bindings, { type: 'b195B-fight', sourceId: x.card.instanceId, definitionId: x.card.definitionId, controllerId: x.card.controllerId || x.player?.playerId });   // b195B: Foe-Razer Regent
       notes.push(`${ad?.name || 'Creature'} and ${bd?.name || 'creature'} fight (${toB} and ${toA} damage dealt after prevention).`);
       checkLethal(game, aId, notes, bindings);
       checkLethal(game, bId, notes, bindings);
@@ -4425,6 +4428,7 @@ export function compileEffectText(text, opts = {}) {
 function compileEffectTextB57R(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
   { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
+  { const w95B = typeof text === 'string' ? wholeB195B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95B) return w95B; }   // b195B
   { const w94A = typeof text === 'string' ? wholeB194A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w94A) return w94A; }   // b194A
   { const w95A = typeof text === 'string' ? wholeB195A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95A) return w95A; }   // b195A
   { const w94C = typeof text === 'string' ? wholeB194C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w94C) return w94C; }   // b194C
@@ -4632,6 +4636,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w = wholeB127C(text); if (w) return w; }   // b127C: Heart of Bogardan (the generic "where X is" split reads its sum the wrong way round)
   text = stripCycleTriggersB121B(text);   // b121B: "When you cycle this card, …" is read as its own trigger
   text = stripCastLineB194A(text);   // b194A: Temporal Extortion's cast trigger
+  text = stripCastLineB195B(text);   // b195B: Show of Confidence's cast trigger
   if (String(text).includes('¦')) return compileDieTableB118C(String(text), (t, o) => compileEffectText(t, { ...opts, ...o }));   // b118C: die-roll result table
   const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}${guardOnB124B() ? 'g' : ''}\u0000${text}`;
   let hit = COMPILE_CACHE.get(key);
