@@ -3,6 +3,7 @@
 //    "a source you control deals noncombat damage to one or more of your opponents";
 //  - "a creature dealt damage by <it / equipped creature> this turn dies": noteB120C remembers who damaged whom this turn and
 //    stamps that list on every 'dies' event (event.damagedByIds).
+import { noteDamageB191C } from './effects-b191C.js';   // b191C
 import { locateCardInGame, definitionFor } from './effects.js';
 
 /** Called for every event queued (triggers.js queueTriggers): remember damage, stamp deaths. */
@@ -12,6 +13,7 @@ export function noteB120C(game, event) {
     const m = game.b120Damage && game.b120Damage.turn === game.turnNumber ? game.b120Damage : (game.b120Damage = { turn: game.turnNumber, by: {} });
     (m.by[event.targetId] = m.by[event.targetId] || []);
     if (!m.by[event.targetId].includes(event.sourceId)) m.by[event.targetId].push(event.sourceId);
+    noteDamageB191C(game, event);   // b191C: Bone Shaman
   }
   if (event.type === 'spell-cast' && event.sourceId && event.nthNoncreatureThisTurn == null) {   // Nullstone Gargoyle, Dragonlord Kolaghan: facts about the spell at the moment it is cast
     const tl = String(event.typeLine || game.cardDefinitions?.[event.definitionId]?.typeLine || '');

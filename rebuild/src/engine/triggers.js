@@ -448,6 +448,7 @@ function triggerMatches(game, row, ability, event) {
     return triggerMatches(game, row, { ...ability, trigger: String(ability.trigger).replace(/ and isn'?t blocked\b/i, '') }, { ...event, type: 'attacks' });
   }
   if (event?.type === 'unblocked') return false;
+  if (event?.type === 'enters-battlefield' && /\benters from anywhere other than a graveyard or exile\b/i.test(String(ability?.trigger || '')) && ['graveyard', 'exile'].includes(event.fromZone)) return false;   // b191C: "Name Sticker" Goblin
   const t = normalizeTriggerB123C(String(ability.trigger || '')), d = row.definition;   // b123C: "to one of your opponents" reads as "to an opponent"
   if (!event || !selfZoneConditionMatches(row, ability))
     return false;

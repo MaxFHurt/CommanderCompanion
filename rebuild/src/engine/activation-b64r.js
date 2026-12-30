@@ -12,6 +12,7 @@ import { activationPartB190A } from './effects-b190A.js';   // b190A
 import { activationPartB190B } from './effects-b190B.js';   // b190B
 import { activationPartB191A } from './effects-b191A.js';   // b191A
 import { activationPartB191B } from './effects-b191B.js';   // b191B
+import { activationPartB191C } from './effects-b191C.js';   // b191C
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT = ['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'];
@@ -32,6 +33,7 @@ function partCheck(p, name) {
   if (/^as an instant$/i.test(s)) return () => null;
   { const c = activationPartB190A(s); if (c) return c; }   // b190A: Trap Runner
   { const c = activationPartB191B(s); if (c) return c; }   // b191B: Kongming's Contraptions
+  { const c = activationPartB191C(s); if (c) return c; }   // b191C: Grizzled Wolverine, Cinder Crawler, Sawback Manticore, Sea Troll
   if (/^once$/i.test(s)) return (g, pl, c, a) => c?.exhaustedB128?.[a?.id] ? 'Only once.' : null;   // b184B: In the Trenches (ops.js marks it)
   if (/^if an opponent controls at least two more lands than you$/i.test(s)) return (g, pl) => (g.players || []).some(o => o.playerId !== pl.playerId && !o.eliminated && mine(o).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length >= mine(pl).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length + 2) ? null : 'Only if an opponent controls at least two more lands than you.';   // b184B: Isolated Watchtower
   if (/^as a sorcery$/i.test(s)) return (g, pl) => (g.activePlayerId === pl.playerId && MAIN.includes(g.phase) && !(g.stack || []).length) ? null : 'Only as a sorcery.';

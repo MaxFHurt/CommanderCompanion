@@ -132,6 +132,7 @@ function fits(w, ev, controllerId, game) {
     case 'blocks': return (!w.oppBlocker || (!!ev.controllerId && ev.controllerId !== controllerId)) && !!ev.blockerId && ev.sourceId === ev.blockerId && !ev.extraBlock;   // not the "becomes blocked" event with no blocker, and a creature blocking two attackers blocks once
     case 'spell-cast': {
       if (ev.controllerId !== controllerId) return false;
+      if (w.colorB191C) return (ev.colors || game.cardDefinitions?.[ev.definitionId]?.colors || []).includes(w.colorB191C);   // b191C: Mountain Titan "whenever you cast a black spell"
       const isCreature = creatureLine(ev.typeLine);
       return w.types.includes('creature') ? isCreature : !isCreature;
     }
