@@ -312,4 +312,188 @@ section('old bug: "Return target spell to its owner\'s hand" offered no target')
   check('their spell went back to hand', zone(t, theirs) === 'hand', zone(t, theirs));
 }
 
+
+const byKey = map => d => { for (const [re, v] of Object.entries(map)) if (new RegExp(re).test(d.key)) return typeof v === 'function' ? v(d) : v; return undefined; };
+const idNamed = (d, re) => d.options.find(o => re.test(o.label))?.id;
+
+section("T'Chaka");
+{
+  const text = "When T'Chaka enters, mill three cards, then you may put an artifact or land card from among the milled cards into your hand.\n{3}, Exile this card from your graveyard: You become the monarch. Activate only if you control your commander.";
+  const t = base(); main(t); mana(t);
+  const [rock] = top(t, 0, [sp('Rock', 'Artifact', ''), BEAR('B1'), BEAR('B2')]);
+  const k = perm(t, 0, "T'Chaka, Venerable King", 'Legendary Creature — Human Noble Hero', text, { p: '2', t: '2' });
+  enters(t, k, d => (d.options ? [idNamed(d, /Rock/)] : undefined));
+  check('the artifact is in hand', zone(t, rock) === 'hand', zone(t, rock));
+  check('the other two were milled', gy(t).filter(c => /B\d/.test(def(t, c))).length === 2);
+  die(t, k);
+  check('no commander: cannot be activated', !activate(t, k, /monarch/).ok && zone(t, k) === 'graveyard', zone(t, k));
+  const cmd = creature(t, 0, 'Boss');
+  t.P(0).commanders = [{ ...(t.P(0).commanders?.[0] || {}), cardId: cmd.definitionId }];
+  const r = activate(t, k, /monarch/);
+  check('with a commander: monarch', r.ok && zone(t, k) === 'exile', `${JSON.stringify(r)} ${zone(t, k)}`);
+}
+
+section('Psychic Rebuttal');
+{
+  const text = 'Counter target instant or sorcery spell that targets you.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, you may copy the spell countered this way. You may choose new targets for the copy.';
+  for (const mastery of [false, true]) {
+    const t = base(); main(t); mana(t); mana(t, 1);
+    if (mastery) { GY(t, 0, sp('I1', 'Instant', '')); GY(t, 0, sp('I2', 'Sorcery', '')); }
+    const zap = mk(t, 1, 'hand', { ...sp('Zap', 'Instant', 'Zap deals 3 damage to target player.'), mana_cost: '{1}' });
+    const c = mk(t, 0, 'hand', { ...sp('Psychic Rebuttal', 'Instant', text), mana_cost: '{1}' });
+    t.game.flow.priority = { holderId: pid(t, 1), passed: [] };
+    t.do(1, { type: 'play', instanceId: zap.instanceId });
+    let d; while ((d = t.decision())) t.answer(pid(t, 0));
+    if (t.game.flow.priority?.holderId === pid(t, 1)) t.do(1, { type: 'pass' });
+    const l0 = life(t, 0), l1 = life(t, 1);
+    const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+    settle(t, x => (/mastery/.test(x.key) ? 'yes' : x.options?.find(o => o.id === pid(t, 1))?.id));
+    check(`mastery=${mastery}: countered`, r.ok && life(t, 0) === l0 && zone(t, zap) === 'graveyard', `${r.error} ${life(t, 0)} ${zone(t, zap)}`);
+    check(`mastery=${mastery}: the copy`, mastery ? life(t, 1) === l1 - 3 : life(t, 1) === l1, `${l1} -> ${life(t, 1)} ${asked.map(a => a.title)}`);
+  }
+}
+
+section('Cheering Fanatic');
+{
+  const t = base(); main(t); mana(t);
+  const f = perm(t, 0, 'Cheering Fanatic', 'Creature — Goblin', 'Whenever this creature attacks, choose a card name. Spells with the chosen name cost {1} less to cast this turn.', { p: '1', t: '1' });
+  attacks(t, f, () => 'Pricey Thing');
+  const a = mk(t, 0, 'hand', { ...sp('Pricey Thing', 'Artifact', ''), mana_cost: '{3}' }), b = mk(t, 0, 'hand', { ...sp('Other Thing', 'Artifact', ''), mana_cost: '{3}' });
+  const { costChanges } = await import('../../src/game/casting.js');
+  check('the named spell is {1} cheaper', costChanges(t.game, t.P(0), definitionFor(t.game, a), a).delta === -1);
+  check('another is not', costChanges(t.game, t.P(0), definitionFor(t.game, b), b).delta === 0);
+  t.game.turnNumber += 1;
+  check('not next turn', costChanges(t.game, t.P(0), definitionFor(t.game, a), a).delta === 0);
+}
+
+section('Unleash the Inferno');
+{
+  const text = 'Unleash the Inferno deals 7 damage to target creature or planeswalker. When it deals excess damage this way, destroy target artifact or enchantment an opponent controls with mana value less than or equal to that amount of excess damage.';
+  for (const [tough4, relicMv, goes] of [['2', 5, true], ['2', 6, false], ['7', 1, false]]) {
+    const t = base(); main(t);
+    const x = creature(t, 1, 'Wall', 0, Number(tough4));
+    const relic = perm(t, 1, 'Relic', 'Artifact', '', { cmc: relicMv });
+    cast(t, sp('Unleash the Inferno', 'Instant', text), d => (d.options?.some(o => o.id === x.instanceId) ? x.instanceId : undefined));
+    check(`toughness ${tough4}: the creature`, zone(t, x) === 'graveyard', zone(t, x));
+    check(`toughness ${tough4}, mana value ${relicMv}: artifact destroyed=${goes}`, (zone(t, relic) === 'graveyard') === goes, zone(t, relic));
+  }
+}
+
+section("Kayla's Music Box");
+{
+  const text = "{W}, {T}: Look at the top card of your library, then exile it face down.\n{T}: Until end of turn, you may play cards you own exiled with Kayla's Music Box.";
+  const t = base(); main(t); mana(t);
+  const [land] = top(t, 0, [LAND(), BEAR('Next')]);
+  const box = perm(t, 0, "Kayla's Music Box", 'Legendary Artifact', text);
+  activate(t, box, /Look at the top/);
+  check('exiled face down', zone(t, land) === 'exile' && t.P(0).deck.exile.find(c => c.instanceId === land.instanceId).hiddenExile);
+  check('no permission yet', !t.P(0).deck.exile.find(c => c.instanceId === land.instanceId).playPermission);
+  box.tapped = false;
+  activate(t, box, /may play cards/);
+  const r = t.ctl.dispatch({ type: 'play', instanceId: land.instanceId }, t.as(0));
+  settle(t);
+  check('the land can be played', r.ok && zone(t, land) === 'battlefield', `${r.error} ${zone(t, land)}`);
+}
+
+section('Lamplight Phoenix');
+{
+  const text = 'Flying\nWhen this creature dies, you may exile it and collect evidence 4. If you do, return this card to the battlefield tapped.';
+  for (const how of ['yes', 'no', 'short']) {
+    const t = base(); main(t);
+    const fuel = GY(t, 0, sp('Fuel', 'Artifact', '', { cmc: how === 'short' ? 3 : 4 }));
+    const ph = perm(t, 0, 'Lamplight Phoenix', 'Creature — Phoenix', text, { p: '3', t: '2' });
+    die(t, ph, d => (/evidence/.test(d.key) ? (how === 'no' ? [] : [fuel.instanceId]) : undefined));
+    check(`${how}: Phoenix`, zone(t, ph) === (how === 'yes' ? 'battlefield' : 'graveyard'), zone(t, ph));
+    check(`${how}: evidence`, zone(t, fuel) === (how === 'yes' ? 'exile' : 'graveyard'), zone(t, fuel));
+    if (how === 'yes') check('it is tapped', bf(t, 0).find(c => c.instanceId === ph.instanceId)?.tapped);
+  }
+}
+
+section('Arcane Artisan');
+{
+  const text = "{2}{U}, {T}: Target player draws a card, then exiles a card from their hand. If a creature card is exiled this way, that player creates a token that's a copy of that card.\nWhen this creature leaves the battlefield, exile all tokens created with it at the beginning of the next end step.";
+  const t = base(); main(t); mana(t);
+  const a = perm(t, 0, 'Arcane Artisan', 'Creature — Human Wizard', text, { p: '1', t: '1' });
+  const [dragon] = top(t, 1, [SC('Big Wyrm', 'Creature — Dragon', 'Flying', { p: '5', t: '5' })]);
+  activate(t, a, /draws a card/, d => (/b198B-artisan/.test(d.key) ? dragon.instanceId : pid(t, 1)));
+  if (process.env.DBG) console.log(t.game.log.slice(0, 8).map(e => e.text), (t.game.stack || []).length, JSON.stringify(t.game.flow.priority), t.game.flow.op?.type);
+  const tok = () => bf(t, 1).filter(c => c.token);
+  check('the opponent chose', asked.some(d => /artisan/.test(d.key) && d.playerId === pid(t, 1)));
+  check('the drawn creature is exiled', zone(t, dragon) === 'exile', zone(t, dragon));
+  check('they have a 5/5 token copy', tok().length === 1 && pow(t, tok()[0]) === 5 && def(t, tok()[0]) === 'Big Wyrm', tok().map(c => def(t, c)).join());
+  die(t, a);
+  check('token still there before the end step', tok().length === 1);
+  fire(t, { type: 'end-step', playerId: pid(t, 0), controllerId: pid(t, 0) });
+  check('exiled at the end step', tok().length === 0, tok().length);
+}
+
+section('Sea Gate Stormcaller');
+{
+  const text = 'Kicker {4}{U}\nWhen this creature enters, copy the next instant or sorcery spell with mana value 2 or less you cast this turn when you cast it. If this creature was kicked, copy that spell twice instead. You may choose new targets for the copies.';
+  for (const [kicked, mv, copies] of [[false, 2, 1], [true, 2, 2], [false, 3, 0]]) {
+    const t = base(); main(t); mana(t);
+    const g = perm(t, 0, 'Sea Gate Stormcaller', 'Creature — Human Wizard', text, { p: '2', t: '1' });
+    g.kicked = kicked;
+    enters(t, g);
+    const l = life(t, 1);
+    cast(t, sp('Ping', 'Instant', 'Ping deals 1 damage to target player.', { cmc: mv, cost: `{${mv}}` }), d => d.options?.find(o => o.id === pid(t, 1))?.id);
+    check(`kicked=${kicked} mv=${mv}: ${copies} copies`, life(t, 1) === l - 1 - copies, `${l} -> ${life(t, 1)}`);
+  }
+}
+
+section('Distended Mindbender');
+{
+  const text = 'When you cast this spell, target opponent reveals their hand. You choose from it a nonland card with mana value 3 or less and a card with mana value 4 or greater. That player discards those cards.';
+  const t = base(); main(t);
+  const low = mk(t, 1, 'hand', sp('Low', 'Artifact', '', { cmc: 2 })), high = mk(t, 1, 'hand', sp('High', 'Artifact', '', { cmc: 6 })), keep = mk(t, 1, 'hand', LAND()), keep2 = mk(t, 1, 'hand', sp('Spare', 'Artifact', '', { cmc: 1 }));
+  cast(t, sp('Distended Mindbender', 'Creature — Eldrazi Insect', text, { p: '5', t: '5' }), d => (/mind-low/.test(d.key) ? low.instanceId : d.options?.find(o => o.id === pid(t, 1))?.id));
+  check('both picks discarded', zone(t, low) === 'graveyard' && zone(t, high) === 'graveyard', `${zone(t, low)} ${zone(t, high)} ${asked.map(a => a.key)}`);
+  check('the rest stays', zone(t, keep) === 'hand' && zone(t, keep2) === 'hand');
+}
+
+section('U.S.S. Farragut');
+{
+  const text = 'Landfall — Whenever a land you control enters, you may put a creature card from your hand onto the battlefield. That creature gains haste. At the beginning of the next end step, put it on the bottom of your library. When you do, draw a card.';
+  for (const take of [true, false]) {
+    const t = base(); main(t);
+    perm(t, 0, 'U.S.S. Farragut', 'Legendary Artifact — Spacecraft', text);
+    const c = mk(t, 0, 'hand', BEAR('Cadet'));
+    const land = perm(t, 0, 'Isle', 'Land', '');
+    fire(t, eventOf(t, 'enters-battlefield', land, 0), d => (d.options ? (take ? idNamed(d, /Cadet/) : (d.allowNone ? null : d.options.find(o => /none|no/i.test(o.id))?.id ?? null)) : take));
+    check(`take=${take}: on the battlefield`, zone(t, c) === (take ? 'battlefield' : 'hand'), zone(t, c));
+    if (!take) continue;
+    check('it has haste', cardHasKeyword(bf(t, 0).find(x => x.instanceId === c.instanceId), definitionFor(t.game, c), 'haste', t.game));
+    const h = hand(t);
+    fire(t, { type: 'end-step', playerId: pid(t, 0), controllerId: pid(t, 0) });
+    check('bottom of the library, and draw', lib(t).at(-1)?.instanceId === c.instanceId && hand(t) === h + 1, `${zone(t, c)} ${h} -> ${hand(t)}`);
+    check('the land stayed', zone(t, land) === 'battlefield');
+  }
+}
+
+section('Murasa Sproutling');
+{
+  const text = 'Kicker {1}{G}\nWhen this creature enters, if it was kicked, return target card with a kicker ability from your graveyard to your hand.';
+  for (const kicked of [true, false]) {
+    const t = base(); main(t);
+    const k = GY(t, 0, sp('Kick Thing', 'Instant', 'Kicker {2}\nDraw a card.')), plain = GY(t, 0, BEAR('Plain'));
+    const s = perm(t, 0, 'Murasa Sproutling', 'Creature — Elemental', text, { p: '3', t: '3' });
+    s.kicked = kicked;
+    enters(t, s);
+    check(`kicked=${kicked}`, zone(t, k) === (kicked ? 'hand' : 'graveyard') && zone(t, plain) === 'graveyard', `${zone(t, k)} ${zone(t, plain)}`);
+  }
+}
+
+section('Boonweaver Giant');
+{
+  const text = 'When this creature enters, you may search your graveyard, hand, and/or library for an Aura card and put it onto the battlefield attached to this creature. If you search your library this way, shuffle.';
+  for (const where of ['graveyard', 'hand', 'library']) {
+    const t = base(); main(t);
+    const aura = mk(t, 0, where, sp('Halo', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +2/+2.'));
+    const g = perm(t, 0, 'Boonweaver Giant', 'Creature — Giant Monk', text, { p: '4', t: '4' });
+    enters(t, g, d => (/boon/.test(d.key) ? aura.instanceId : undefined));
+    check(`from ${where}: attached`, zone(t, aura) === 'battlefield' && bf(t, 0).find(c => c.instanceId === aura.instanceId)?.attachedTo === g.instanceId, zone(t, aura));
+    check(`from ${where}: +2/+2`, pow(t, g) === 6, pow(t, g));
+  }
+}
+
 done();

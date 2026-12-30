@@ -38,6 +38,7 @@ function partCheck(p, name) {
   { const c = activationPartB191B(s); if (c) return c; }   // b191B: Kongming's Contraptions
   { const c = activationPartB192C(s); if (c) return c; }   // b192C: Diamond City, Blitzball
   { const c = activationPartB191C(s); if (c) return c; }   // b191C: Grizzled Wolverine, Cinder Crawler, Sawback Manticore, Sea Troll
+  if (/^if you control your commander$/i.test(s)) return (g, pl) => mine(pl).some(c => !c.token && (pl.commanders || []).some(k => k.cardId === c.definitionId)) ? null : 'Only if you control your commander.';   // b198B: T'Chaka
   if (/^once$/i.test(s)) return (g, pl, c, a) => c?.exhaustedB128?.[a?.id] ? 'Only once.' : null;   // b184B: In the Trenches (ops.js marks it)
   if (/^if an opponent controls at least two more lands than you$/i.test(s)) return (g, pl) => (g.players || []).some(o => o.playerId !== pl.playerId && !o.eliminated && mine(o).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length >= mine(pl).filter(c => /\bLand\b/.test(defOf(g, c)?.typeLine || '')).length + 2) ? null : 'Only if an opponent controls at least two more lands than you.';   // b184B: Isolated Watchtower
   if (/^as a sorcery$/i.test(s)) return (g, pl) => (g.activePlayerId === pl.playerId && MAIN.includes(g.phase) && !(g.stack || []).length) ? null : 'Only as a sorcery.';
