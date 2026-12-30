@@ -146,7 +146,7 @@ export function syncAttachments(game) {
         if (i >= 0) player.deck.battlefield.splice(i, 1);
         card.zone = 'graveyard'; card.tapped = false; card.counters = {};
         const owner = playerById(game, card.ownerId) || player;
-        if (!card.token) owner.deck.graveyard.push(card);
+        if (!card.token) { card.fromBattlefieldTurn = game.turnNumber; owner.deck.graveyard.push(card); }   // b194B: put there from the battlefield this turn
         onField.delete(card.instanceId);
         log(game, `${def?.name || 'An Aura'} is put into the graveyard because what it enchanted is gone.`);
       } else {
