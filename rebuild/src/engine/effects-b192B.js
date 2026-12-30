@@ -1,8 +1,9 @@
 // Card rules batch 82 (agent B, fifth pass): the most popular cards still by hand. All code here; other files have only hook lines.
 // Every reader matches its whole wording, so none of them can take over another card's line.
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, enterAttackingB130C } from './effects.js';
 import { effectivePower } from './combat.js';
 import { shuffleLibrary } from './deck.js';
+import { attach } from '../game/attachments.js';
 
 const playersOf = game => game.players || [];
 const playerOf = (game, id) => playersOf(game).find(p => p.playerId === id) || null;
@@ -18,6 +19,31 @@ const done = (effects, requirements = []) => ({ effects, requirements, unsupport
 const norm = t => String(t || '').trim().replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/\u2019/g, "'");
 
 const ok = r => r && r.supported && !(r.unsupported || []).length && (r.effects || []).length;
+
+const mvOf = d => Number(d?.manaValue ?? d?.cmc ?? 0);
+const creatureTypes = d => new Set(String(d?.typeLine || '').split('\u2014')[1]?.trim().split(/\s+/).filter(Boolean) || []);
+function sharesType(game, c, d) {
+  if (c.faceDownKind) return false;
+  const mine = definitionFor(game, c), every = x => /(?:^|\n)Changeling\b/i.test(x?.oracleText || '') || (x?.keywords || []).some(k => /changeling/i.test(k));
+  const own = creatureTypes(mine), theirs = creatureTypes(d);
+  for (const e of c.temporaryEffects || []) if (e?.kind === 'animate') for (const t of e.subtypes || []) own.add(t);
+  if (every(mine)) return theirs.size > 0 || every(d);
+  if (every(d)) return own.size > 0;
+  return [...own].some(t => theirs.has(t));
+}
+const bottom = (lib, cards) => { const rest = [...cards]; for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; } for (const c of rest) { c.zone = 'library'; lib.push(c); } };
+
+/** combat.js: "Legendary creatures you control get +X/+X, where X is the number of legendary creatures you control." (Jodah) */
+const JODAH_ANTHEM = /(?:^|\n)Legendary creatures you control get \+X\/\+X, where X is the number of legendary creatures you control\./i;
+export function anthemB192B(game, card, def, definitionOf) {
+  if (!game || !card || card.faceDownKind || !/\bLegendary\b/.test(headOf(def)) || !isType(def, 'Creature')) return 0;
+  const me = playerOf(game, card.controllerId);
+  const mine = me?.deck?.battlefield || [];
+  if (!mine.some(c => c.instanceId === card.instanceId)) return 0;
+  const sources = mine.filter(c => !c.phasedOut && !c.faceDownKind && JODAH_ANTHEM.test(definitionOf(game, c)?.oracleText || '')).length;
+  if (!sources) return 0;
+  return sources * mine.filter(c => { if (c.phasedOut || c.faceDownKind) return false; const d = definitionOf(game, c); return /\bLegendary\b/.test(headOf(d)) && isType(d, 'Creature'); }).length;
+}
 
 export function wholeB192B(text, compileFn, sourceName = 'This card') {
   const s = norm(text).replace(/\.$/, '');
@@ -61,6 +87,42 @@ export function wholeB192B(text, compileFn, sourceName = 'This card') {
   // Agitator Ant
   if (/^each player may put two \+1\/\+1 counters on a creature they control\. goad each creature that had counters put on it this way$/i.test(s))
     return done([{ kind: 'b192B-ant', bind: 'ant192B' }]);
+  // Descendants' Path
+  if (/^reveal the top card of your library\. if it's a creature card that shares a creature type with a creature you control, you may cast it without paying its mana cost\. if you don't cast it, put it on the bottom of your library$/i.test(s))
+    return done([{ kind: 'b192B-path', bind: 'path192B' }]);
+  // Powerbalance
+  if (/^you may reveal the top card of your library\. if you do, you may cast that card without paying its mana cost if the two spells have the same mana value$/i.test(s))
+    return done([{ kind: 'b192B-balance', bind: 'balance192B' }]);
+  // Planetarium of Wan Shi Tong
+  if (/^look at the top card of your library\. you may cast that card without paying its mana cost(?:\. do this only once each turn)?$/i.test(s))
+    return done([{ kind: 'b192B-planet', bind: 'planet192B' }]);
+  // The Key to the Vault
+  if (/^look at that many cards from the top of your library\. you may exile a nonland card from among them\. put the rest on the bottom of your library in a random order\. you may cast the exiled card without paying its mana cost$/i.test(s))
+    return done([{ kind: 'b192B-key', bind: 'key192B' }]);
+  // Jodah, the Unifier
+  if (/^exile cards from the top of your library until you exile a legendary nonland card with lesser mana value\. you may cast that card without paying its mana cost\. put the rest on the bottom of your library in a random order$/i.test(s))
+    return done([{ kind: 'b192B-jodah', bind: 'jodah192B' }]);
+  // Dragonhawk, Fate's Tempest
+  if (/^exile the top x cards of your library, where x is the number of creatures you control with power 4 or greater\. you may play those cards until your next end step\. at the beginning of your next end step, (?:dragonhawk|this creature) deals 2 damage to each opponent for each of those cards that are still exiled$/i.test(s))
+    return done([{ kind: 'b192B-dragonhawk' }]);
+  // Semester's End
+  if (/^exile any number of target creatures and\/or planeswalkers you control\. at the beginning of the next end step, return each of them to the battlefield under its owner's control\. each of them enters with an additional \+1\/\+1 counter on it if it's a creature and an additional loyalty counter on it if it's a planeswalker$/i.test(s)) {
+    const a = c('Exile any number of target creatures and/or planeswalkers you control.');
+    return ok(a) && a.effects.length === 1 && a.effects[0].kind === 'exile-many' && a.requirements.length === 1
+      ? done([{ kind: 'b192B-semester', bind: a.requirements[0].bind }], a.requirements) : null;
+  }
+  // Mana Sculpt
+  if (/^counter target spell\. if you control a wizard, add an amount of \{c\} equal to the amount of mana spent to cast that spell at the beginning of your next main phase$/i.test(s)) {
+    const a = c('Counter target spell.');
+    return ok(a) && a.effects.length === 1 && a.requirements.length === 1
+      ? done([{ kind: 'b192B-sculpt', bind: a.requirements[0].bind }, a.effects[0]], a.requirements) : null;
+  }
+  // Ghoulish Impetus
+  if (/^return this card to the battlefield at the beginning of the next end step$/i.test(s) && /^ghoulish impetus$/i.test(String(sourceName || '')))
+    return done([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b192B-reaura', bind: 'reaura192B' }], requirements: [] }]);
+  // Redoubled Stormsinger
+  if (/^for each creature token you control that entered this turn, create a tapped and attacking token that's a copy of that token\. at the beginning of the next end step, sacrifice those tokens$/i.test(s))
+    return done([{ kind: 'b192B-redouble' }]);
   return null;
 }
 
@@ -143,6 +205,46 @@ export function gatherB192B(game, top, you, bindings, ask) {
           }
         }
         bindings[e.bind] = keep;
+        break;
+      }
+      case 'b192B-path': case 'b192B-balance': case 'b192B-planet': case 'b192B-jodah': {
+        const lib = you.deck.remainingLibrary || [];
+        let hit = lib[0];
+        const look = (card, prompt, yes, no) => { const v = ask(`b192B:${e.kind}`, () => ({ ...head(you), kind: 'choose-one', private: true, definitionId: card.definitionId, prompt, options: [{ id: 'yes', label: yes }, { id: 'no', label: no }] })); return v === 'yes'; };
+        if (e.kind === 'b192B-jodah') {
+          const limit = Number(bindings.eventManaValue || 0);
+          hit = lib.find(c => { const d = definitionFor(game, c); return /\bLegendary\b/.test(headOf(d)) && !isType(d, 'Land') && mvOf(d) < limit; }) || null;
+        }
+        if (!hit) break;
+        const d = definitionFor(game, hit), name = d?.name || 'the card';
+        if (e.kind === 'b192B-path') {
+          if (isType(d, 'Creature') && creatures(you).some(c => sharesType(game, c, d)))
+            bindings[e.bind] = look(hit, `The top card is ${name}. Cast it without paying its mana cost? Otherwise it goes to the bottom.`, `Cast ${name} free`, 'Put it on the bottom');
+        } else if (e.kind === 'b192B-balance') {
+          if (look(hit, 'Reveal the top card of your library?', 'Reveal', 'Don\u2019t reveal'))
+            bindings[e.bind] = { id: hit.instanceId, cast: !isType(d, 'Land') && mvOf(d) === Number(bindings.eventManaValue || 0) && ask(`b192B:${e.kind}:cast`, () => ({ ...head(you), kind: 'choose-one', private: true, definitionId: hit.definitionId, prompt: `You reveal ${name}: same mana value. Cast it without paying its mana cost?`, options: [{ id: 'yes', label: `Cast ${name} free` }, { id: 'no', label: 'Don\u2019t cast it' }] })) === 'yes' };
+        } else if (e.kind === 'b192B-planet') {
+          const src = onField(game, bindings.sourceId);
+          if (src?.card.b192Bplanet === game.turnNumber && /Do this only once each turn/i.test(definitionFor(game, src.card)?.oracleText || '')) break;
+          if (isType(d, 'Land')) { look(hit, `The top card of your library is ${name} (a land, so it can't be cast).`, 'OK', 'Close'); break; }
+          bindings[e.bind] = look(hit, `The top card of your library is ${name}. Cast it without paying its mana cost?`, `Cast ${name} free`, 'Leave it on top');
+        } else bindings[e.bind] = { id: hit.instanceId, cast: look(hit, `${you.displayName} exiles until a legendary card: ${name}. Cast it without paying its mana cost?`, `Cast ${name} free`, 'Don\u2019t cast it') };
+        break;
+      }
+      case 'b192B-key': {
+        const n = Math.max(0, Number(bindings.eventAmount || 0));
+        const rows = (you.deck.remainingLibrary || []).slice(0, n);
+        const nonland = rows.filter(c => !isType(definitionFor(game, c), 'Land')).map(c => opt(game, c));
+        const id = nonland.length ? one('key', you, `You look at the top ${rows.length}: ${rows.map(c => nameOf(game, c)).join(', ')}. You may exile a nonland card.`, nonland, { private: true, allowNone: true, noneLabel: 'None' }) : null;
+        const cast = id ? one('keycast', you, `Cast ${nonland.find(o => o.id === id)?.label} without paying its mana cost?`, [{ id: 'yes', label: 'Cast it free' }, { id: 'no', label: 'Leave it exiled' }], { private: true }) === 'yes' : false;
+        bindings[e.bind] = { seen: rows.map(c => c.instanceId), id, cast };
+        break;
+      }
+      case 'b192B-reaura': {
+        const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId);
+        if (src?.zone !== 'graveyard') break;
+        const rows = alive(game).flatMap(p => creatures(p).filter(c => !/protection from (?:black|everything|all colors|each colou?r)/i.test(definitionFor(game, c)?.oracleText || '')).map(c => opt(game, c, p.displayName)));
+        bindings[e.bind] = rows.length ? (rows.length === 1 ? rows[0].id : one('reaura', you, `Choose a creature for ${nameOf(game, src.card)} to enchant.`, rows)) : null;
         break;
       }
       case 'b192B-ant': {
@@ -236,6 +338,125 @@ export function applyB192B(game, controllerId, effect, bindings, notes, run, emi
       const keep = new Set(bindings[effect.bind] || []);
       const rows = fromPlayer(game, controllerId, true).flatMap(p => (p.deck.battlefield || []).filter(c => !c.phasedOut && !keep.has(c.instanceId) && (c.faceDownKind || isType(definitionFor(game, c), 'Creature'))).map(c => ({ p, id: c.instanceId })));
       for (const x of rows) sacrifice(x.p, x.id);
+      return;
+    }
+    case 'b192B-path': {
+      const lib = me.deck.remainingLibrary, card = lib[0];
+      if (!card) return;
+      notes.push(`${me.displayName} reveals ${nameOf(game, card)}.`);
+      lib.shift();
+      if (bindings[effect.bind]) { card.zone = 'exile'; me.deck.exile.push(card); game.flow.freeCast = { playerId: controllerId, instanceId: card.instanceId }; return; }
+      card.zone = 'library'; lib.push(card);
+      return;
+    }
+    case 'b192B-balance': {
+      const a = bindings[effect.bind], lib = me.deck.remainingLibrary;
+      if (!a || lib[0]?.instanceId !== a.id) return;
+      notes.push(`${me.displayName} reveals ${nameOf(game, lib[0])}.`);
+      if (a.cast) { const card = lib.shift(); card.zone = 'exile'; me.deck.exile.push(card); game.flow.freeCast = { playerId: controllerId, instanceId: card.instanceId }; }
+      return;
+    }
+    case 'b192B-planet': {
+      const lib = me.deck.remainingLibrary, src = onField(game, bindings.sourceId);
+      if (!bindings[effect.bind] || !lib[0]) return;
+      const card = lib.shift(); card.zone = 'exile'; me.deck.exile.push(card);
+      game.flow.freeCast = { playerId: controllerId, instanceId: card.instanceId };
+      if (src) src.card.b192Bplanet = game.turnNumber;
+      return;
+    }
+    case 'b192B-key': {
+      const a = bindings[effect.bind], lib = me.deck.remainingLibrary;
+      if (!a) return;
+      const take = id => { const i = lib.findIndex(c => c.instanceId === id); return i >= 0 ? lib.splice(i, 1)[0] : null; };
+      const cards = a.seen.map(take).filter(Boolean);
+      const chosen = cards.find(c => c.instanceId === a.id);
+      if (chosen) {
+        chosen.zone = 'exile'; me.deck.exile.push(chosen); notes.push(`${me.displayName} exiles ${nameOf(game, chosen)}.`);
+        if (a.cast) game.flow.freeCast = { playerId: controllerId, instanceId: chosen.instanceId };
+      }
+      bottom(lib, cards.filter(c => c !== chosen));
+      return;
+    }
+    case 'b192B-jodah': {
+      const lib = me.deck.remainingLibrary, a = bindings[effect.bind];
+      const at = a ? lib.findIndex(c => c.instanceId === a.id) : -1;
+      const cards = lib.splice(0, at >= 0 ? at + 1 : lib.length);
+      const hit = at >= 0 ? cards[cards.length - 1] : null;
+      notes.push(`${me.displayName} exiles ${cards.length} card${cards.length === 1 ? '' : 's'}${hit ? ` and finds ${nameOf(game, hit)}` : ''}.`);
+      if (hit && a.cast) { cards.pop(); hit.zone = 'exile'; me.deck.exile.push(hit); game.flow.freeCast = { playerId: controllerId, instanceId: hit.instanceId }; }
+      bottom(lib, cards);
+      return;
+    }
+    case 'b192B-dragonhawk': {
+      const x = (me.deck.battlefield || []).filter(c => !c.phasedOut && isType(definitionFor(game, c), 'Creature') && effectivePower(c, definitionFor(game, c), game) >= 4).length;
+      const ids = me.deck.remainingLibrary.slice(0, x).map(c => c.instanceId), stamp = `${game.turnNumber}:${Math.random()}`;
+      for (const id of ids) {
+        move(id, 'exile');
+        const at = locateCardInGame(game, id);
+        if (at?.zone === 'exile') at.card.playPermission = { playerId: controllerId, until: 'your-next-end', grantedTurn: game.turnNumber, castOnly: false, free: false, b192B: stamp };
+      }
+      notes.push(`${me.displayName} exiles ${ids.length} card${ids.length === 1 ? '' : 's'} and may play ${ids.length === 1 ? 'it' : 'them'} until their next end step.`);
+      if (ids.length) run([{ kind: 'delay', when: { event: 'end-step', whose: 'owner', sameTurn: true }, effects: [{ kind: 'b192B-dragonhawk-burn', ids, stamp }], requirements: [] }]);
+      return;
+    }
+    case 'b192B-dragonhawk-burn': {
+      const n = effect.ids.filter(id => { const at = locateCardInGame(game, id); return at?.zone === 'exile' && (!at.card.playPermission || at.card.playPermission.b192B === effect.stamp); }).length;
+      if (n) run([{ kind: 'damage-each', amount: 2 * n, creatures: null, players: 'opponents', sourceName: "Dragonhawk, Fate's Tempest" }]);
+      return;
+    }
+    case 'b192B-semester': {
+      const ids = [];
+      for (const id of [].concat(bindings[effect.bind] || [])) {
+        const h = onField(game, id);
+        if (!h) continue;
+        notes.push(`${nameOf(game, h.card)} is exiled.`);
+        move(id, 'exile');
+        if (locateCardInGame(game, id)?.zone === 'exile') ids.push(id);
+      }
+      if (ids.length) run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b192B-semester-return', ids }], requirements: [] }]);
+      return;
+    }
+    case 'b192B-semester-return': {
+      for (const id of effect.ids) {
+        if (locateCardInGame(game, id)?.zone !== 'exile') continue;
+        move(id, 'battlefield');
+        const h = onField(game, id);
+        if (!h) continue;
+        const d = definitionFor(game, h.card);
+        if (isType(d, 'Creature')) run([{ kind: 'counter', bind: '__sem192B', counter: '+1/+1', amount: 1 }], { __sem192B: id });
+        if (isType(d, 'Planeswalker')) h.card.counters = { ...(h.card.counters || {}), loyalty: Number(h.card.counters?.loyalty ?? d.loyalty ?? 0) + 1 };
+        notes.push(`${d?.name} returns.`);
+      }
+      return;
+    }
+    case 'b192B-sculpt': {
+      const id = bindings[effect.bind];
+      const spell = (game.stack || []).find(x => x.kind === 'spell' && (x.id === id || x.card?.instanceId === id));
+      const n = Number(spell?.manaSpentCount || 0);
+      const wizard = (me.deck.battlefield || []).some(c => !c.phasedOut && !c.faceDownKind && (/\bChangeling\b/i.test(definitionFor(game, c)?.oracleText || '') || /\bWizard\b/.test(String(definitionFor(game, c)?.typeLine || '').split('\u2014')[1] || '')));
+      if (spell && wizard && n > 0) run([{ kind: 'delay', when: { event: 'precombat-main-start', whose: 'owner' }, effects: [{ kind: 'b192B-sculpt-mana', amount: n }], requirements: [] }]);
+      return;
+    }
+    case 'b192B-sculpt-mana': { run([{ kind: 'mana', color: 'C', amount: effect.amount }]); return; }
+    case 'b192B-reaura': {
+      const src = bindings.sourceId && locateCardInGame(game, bindings.sourceId), host = bindings[effect.bind];
+      if (src?.zone !== 'graveyard' || !host || !onField(game, host)) return;
+      move(bindings.sourceId, 'battlefield');
+      const h = onField(game, bindings.sourceId);
+      if (!h) return;
+      attach(game, bindings.sourceId, host);
+      notes.push(`${nameOf(game, h.card)} returns attached to ${nameOf(game, onField(game, host).card)}.`);
+      return;
+    }
+    case 'b192B-redouble': {
+      const rows = (me.deck.battlefield || []).filter(c => c.token && !c.phasedOut && c.enteredTurn === game.turnNumber && isType(definitionFor(game, c), 'Creature'));
+      const made = [];
+      for (const c of rows) {
+        run([{ kind: 'copy-of', bind: '__rd192B', amount: 1, tapped: true }], { __rd192B: c.instanceId });
+        const id = (bindings.lastCreated || []).slice(-1)[0], at = id && onField(game, id);
+        if (at && id !== c.instanceId && !made.includes(id)) { made.push(id); enterAttackingB130C(game, controllerId, at.card, bindings); }
+      }
+      if (made.length) run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'sacrifice-ids', ids: made }], requirements: [] }]);
       return;
     }
     case 'b192B-ant': {

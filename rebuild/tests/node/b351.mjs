@@ -86,6 +86,7 @@ const give = (t, i, name) => mk(t, i, 'hand', BEAR(name));
 const sorcery = (t, name, text, pick) => { main(t); return cast(t, card(name, 'Sorcery', text), d => (d.options?.find(o => o.label === 'P2')?.id) ?? pick?.(d)); };
 const ans = re => d => (d.kind === 'choose-one' ? d.options.find(o => re.test(o.label))?.id : undefined);
 
+const castEv = (t, i, extra) => ({ type: 'spell-cast', playerId: pid(t, i), controllerId: pid(t, i), fromZone: 'hand', typeLine: 'Creature — Bear', manaValue: 2, sourceId: 'nobody', ...extra });
 section("Urza's Bauble");
 {
   const t = base(); main(t);
@@ -221,6 +222,142 @@ section('Agitator Ant');
   endStep(t, 0, d => d.options?.find(o => /^(Mine|Theirs)$/.test(o.label))?.id);
   const m = bf(t, 0).find(c => c.instanceId === mine.instanceId), th = bf(t, 1).find(c => c.instanceId === theirs.instanceId);
   check('both got counters and are goaded', m.counters['+1/+1'] === 2 && th.counters['+1/+1'] === 2 && JSON.stringify(th).includes('goad'), JSON.stringify(th));
+}
+
+
+section("Descendants' Path");
+const PATH = 'At the beginning of your upkeep, reveal the top card of your library. If it\'s a creature card that shares a creature type with a creature you control, you may cast it without paying its mana cost. If you don\'t cast it, put it on the bottom of your library.';
+{
+  const t = base(); perm(t, 0, "Descendants' Path", 'Enchantment', PATH); creature(t, 0, 'Mate', 2, 2, 'Creature — Elf Warrior');
+  const [elf] = top(t, 0, [SC('Kin', 'Creature — Elf', '', { p: '1', t: '1', cost: '{5}', cmc: 5 })]);
+  upkeep(t, 0, ans(/^Cast/));
+  check('shares a type: cast free', named(t, 0, 'Kin').length === 1, bf(t, 0).map(c => def(t, c)).join(','));
+  const [other] = top(t, 0, [SC('Stranger', 'Creature — Goblin', '', { p: '1', t: '1' })]);
+  upkeep(t, 0, ans(/^Cast/));
+  check('no shared type: goes to the bottom, not asked', lib(t)[lib(t).length - 1].instanceId === other.instanceId && named(t, 0, 'Stranger').length === 0);
+  const [elf2] = top(t, 0, [SC('Kin2', 'Creature — Elf', '', { p: '1', t: '1' })]);
+  upkeep(t, 0, ans(/bottom/));
+  check('declined: bottom', lib(t)[lib(t).length - 1].instanceId === elf2.instanceId);
+}
+
+section('Powerbalance');
+const BAL = 'Whenever an opponent casts a spell, you may reveal the top card of your library. If you do, you may cast that card without paying its mana cost if the two spells have the same mana value.';
+{
+  const t = base(); perm(t, 0, 'Powerbalance', 'Enchantment', BAL); main(t);
+  top(t, 0, [SC('Two Drop', 'Creature — Bear', '', { p: '2', t: '2', cmc: 2, cost: '{1}{G}' })]);
+  fire(t, castEv(t, 1, { manaValue: 3 }), ans(/^Reveal|^Cast/));
+  check('different mana value: stays on top', def(t, lib(t)[0]) === 'Two Drop' && !named(t, 0, 'Two Drop').length);
+  fire(t, castEv(t, 1, { manaValue: 2 }), ans(/^Reveal|^Cast/));
+  check('same mana value: cast free', named(t, 0, 'Two Drop').length === 1, bf(t, 0).map(c => def(t, c)).join(','));
+}
+
+section('Planetarium of Wan Shi Tong');
+const PLANET = '{1}, {T}: Scry 2.\nWhenever you scry or surveil, look at the top card of your library. You may cast that card without paying its mana cost. Do this only once each turn.';
+{
+  const t = base(); perm(t, 0, 'Planetarium of Wan Shi Tong', 'Legendary Artifact', PLANET); main(t);
+  top(t, 0, [BEAR('First'), BEAR('Second')]);
+  fire(t, { type: 'scry', playerId: pid(t, 0), controllerId: pid(t, 0), amount: 2 }, ans(/top$/));
+  check('declined: stays on top', def(t, lib(t)[0]) === 'First');
+  fire(t, { type: 'surveil', playerId: pid(t, 0), controllerId: pid(t, 0), amount: 1 }, ans(/^Cast/));
+  check('cast free', named(t, 0, 'First').length === 1);
+  fire(t, { type: 'scry', playerId: pid(t, 0), controllerId: pid(t, 0), amount: 1 }, ans(/^Cast/));
+  check('only once each turn', named(t, 0, 'Second').length === 0 && def(t, lib(t)[0]) === 'Second');
+  fire(t, { type: 'scry', playerId: pid(t, 1), controllerId: pid(t, 1), amount: 1 }, ans(/^Cast/));
+  check('not on an opponent\u2019s scry', asked.length === 0);
+}
+
+section('The Key to the Vault');
+const KEY = 'Whenever equipped creature deals combat damage to a player, look at that many cards from the top of your library. You may exile a nonland card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card without paying its mana cost.\nEquip {2}{U}';
+{
+  const t = base(); const k = perm(t, 0, 'The Key to the Vault', 'Legendary Artifact — Equipment', KEY); main(t);
+  const who = creature(t, 0, 'Wielder', 3, 3); k.attachedTo = who.instanceId;
+  const cards = top(t, 0, [card('Isle', 'Land'), BEAR('Prize'), BEAR('Spare'), BEAR('Deep')]);
+  fire(t, { type: 'combat-damage-player', sourceId: who.instanceId, controllerId: pid(t, 0), playerId: pid(t, 1), amount: 3 }, d => d.options?.find(o => o.label === 'Prize')?.id ?? ans(/^Cast/)(d));
+  check('cast the exiled card free', named(t, 0, 'Prize').length === 1, bf(t, 0).map(c => def(t, c)).join(','));
+  check('only three looked at; the rest went to the bottom', def(t, lib(t)[0]) === 'Deep' && lib(t).slice(-2).map(c => def(t, c)).sort().join() === 'Isle,Spare');
+}
+
+section('Jodah, the Unifier');
+const JODAH = 'Legendary creatures you control get +X/+X, where X is the number of legendary creatures you control.\nWhenever you cast a legendary spell from your hand, exile cards from the top of your library until you exile a legendary nonland card with lesser mana value. You may cast that card without paying its mana cost. Put the rest on the bottom of your library in a random order.';
+{
+  const t = base(); const j = perm(t, 0, 'Jodah, the Unifier', 'Legendary Creature — Human Wizard', JODAH, { p: '5', t: '5' }); main(t);
+  check('anthem: one legendary creature gets +1/+1', effectivePower(j, definitionFor(t.game, j), t.game) === 6, `${effectivePower(j, definitionFor(t.game, j), t.game)}`);
+  top(t, 0, [BEAR('Plain'), SC('Big Legend', 'Legendary Creature — Bear', '', { p: '2', t: '2', cmc: 6 }), SC('Small Legend', 'Legendary Creature — Bear', '', { p: '2', t: '2', cmc: 2, cost: '{2}' }), BEAR('After')]);
+  fire(t, castEv(t, 0, { typeLine: 'Legendary Creature — God', manaValue: 6 }), ans(/^Cast/));
+  check('finds the first lesser legendary and casts it', named(t, 0, 'Small Legend').length === 1, bf(t, 0).map(c => def(t, c)).join(','));
+  check('the passed cards went to the bottom', def(t, lib(t)[0]) === 'After' && lib(t).slice(-2).map(c => def(t, c)).sort().join() === 'Big Legend,Plain', lib(t).slice(-3).map(c => def(t, c)).join(','));
+  fire(t, castEv(t, 0, { typeLine: 'Legendary Creature — God', manaValue: 6, fromZone: 'command' }), ans(/^Cast/));
+  check('not when cast from the command zone', asked.length === 0);
+}
+
+section("Dragonhawk, Fate's Tempest");
+const HAWK = 'Flying\nWhenever Dragonhawk enters or attacks, exile the top X cards of your library, where X is the number of creatures you control with power 4 or greater. You may play those cards until your next end step. At the beginning of your next end step, Dragonhawk deals 2 damage to each opponent for each of those cards that are still exiled.';
+{
+  const t = base(); creature(t, 0, 'Fatty', 4, 4); main(t);
+  const h = perm(t, 0, "Dragonhawk, Fate's Tempest", 'Legendary Creature — Bird Dragon', HAWK, { p: '4', t: '4' });
+  top(t, 0, [BEAR('One'), BEAR('Two'), BEAR('Three')]);
+  enter(t, h);
+  const ex = t.P(0).deck.exile.map(c => def(t, c)).sort().join();
+  check('two creatures with power 4: two cards exiled, playable', ex === 'One,Two' && t.P(0).deck.exile.every(c => c.playPermission?.playerId === pid(t, 0)), ex);
+  const l = life(t, 1);
+  endStep(t, 0);
+  check('2 damage per card still exiled', life(t, 1) === l - 4, `${l} ${life(t, 1)}`);
+}
+
+section("Semester's End");
+{
+  const t = base(); main(t);
+  const a = creature(t, 0, 'Pupil', 2, 2); const w = perm(t, 0, 'Test Walker', 'Legendary Planeswalker — Test', '', { loyalty: '3' }); w.counters = { loyalty: 1 };
+  cast(t, card("Semester's End", 'Instant', 'Exile any number of target creatures and/or planeswalkers you control. At the beginning of the next end step, return each of them to the battlefield under its owner\'s control. Each of them enters with an additional +1/+1 counter on it if it\'s a creature and an additional loyalty counter on it if it\'s a planeswalker.'));
+  check('both exiled', !has(bf(t, 0), a) && !has(bf(t, 0), w));
+  endStep(t, 0);
+  const a2 = bf(t, 0).find(c => c.instanceId === a.instanceId), w2 = bf(t, 0).find(c => c.instanceId === w.instanceId);
+  check('creature returns with a +1/+1 counter', a2?.counters?.['+1/+1'] === 1, JSON.stringify(a2?.counters));
+  check('planeswalker returns with loyalty plus one', w2?.counters?.loyalty === 4, JSON.stringify(w2?.counters));
+}
+
+section('Mana Sculpt');
+const SCULPT = 'Counter target spell. If you control a Wizard, add an amount of {C} equal to the amount of mana spent to cast that spell at the beginning of your next main phase.';
+for (const wizard of [true, false]) {
+  const t = base(); main(t);
+  if (wizard) creature(t, 0, 'Sage', 1, 1, 'Creature — Human Wizard');
+  const bear = mk(t, 1, 'hand', SC('Costly', 'Creature — Bear', '', { p: '2', t: '2', cost: '{3}', cmc: 3 }));
+  const c = mk(t, 0, 'hand', card('Mana Sculpt', 'Instant', SCULPT, { cost: '{1}' }));
+  step(t, 1, 'precombat-main'); mana(t, 1); mana(t, 0);
+  const r = t.ctl.dispatch({ type: 'play', instanceId: bear.instanceId }, t.as(1));
+  for (let n = 0; n < 4 && t.game.flow.priority?.holderId === pid(t, 1); n++) t.do(1, { type: 'pass' });
+  const r2 = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+  settle(t);
+  check(`${wizard ? 'Wizard' : 'no Wizard'}: the spell is countered`, r.ok && r2.ok && has(gy(t, 1), bear), `${r.error} ${r2.error}`);
+  const later = (t.game.delayedTriggers || []).filter(x => x.effects.some(e => e.kind === 'b192B-sculpt-mana'));
+  check(wizard ? 'three colorless mana waits for your next main phase' : 'no mana without a Wizard', wizard ? later.length === 1 && later[0].effects[0].amount === 3 : later.length === 0, JSON.stringify(later.map(x => x.effects)));
+}
+
+section('Ghoulish Impetus');
+{
+  const t = base(); main(t);
+  const host = creature(t, 1, 'Host', 2, 2), next = creature(t, 1, 'Next', 2, 2);
+  const aura = perm(t, 0, 'Ghoulish Impetus', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1, has deathtouch, and is goaded.\nWhen enchanted creature dies, return this card to the battlefield at the beginning of the next end step.');
+  aura.attachedTo = host.instanceId; moveCard(t.game, host.instanceId, 'battlefield', {});
+  die(t, bf(t, 1).find(c => c.instanceId === host.instanceId));
+  check('the Aura is in the graveyard', has(gy(t, 0), aura), bf(t, 0).map(c => def(t, c)).join(','));
+  endStep(t, 0);
+  const back = bf(t, 0).find(c => c.instanceId === aura.instanceId);
+  check('returns at the next end step on another creature', back?.attachedTo === next.instanceId, JSON.stringify(back));
+}
+
+section('Redoubled Stormsinger');
+{
+  const t = base(); main(t);
+  const s = perm(t, 0, 'Redoubled Stormsinger', 'Creature — Orc Wizard', 'First strike\nWhenever this creature attacks, for each creature token you control that entered this turn, create a tapped and attacking token that\'s a copy of that token. At the beginning of the next end step, sacrifice those tokens.', { p: '4', t: '4' });
+  applyEffects(t.game, pid(t, 0), comp('Create a 3/3 green Beast creature token.').effects, {});
+  const old = creature(t, 0, 'Old Token', 1, 1); old.token = true; old.enteredTurn = -1;
+  fire(t, { type: 'attacks', sourceId: s.instanceId, controllerId: pid(t, 0), defenderId: pid(t, 1) });
+  const beasts = named(t, 0, 'Beast');
+  check('one copy of the new token, tapped', beasts.length === 2 && beasts.some(c => c.tapped), `${beasts.length}`);
+  check('the older token is not copied', named(t, 0, 'Old Token').length === 1);
+  endStep(t, 0);
+  check('the copy is sacrificed at the end step', named(t, 0, 'Beast').length === 1);
 }
 
 done();
