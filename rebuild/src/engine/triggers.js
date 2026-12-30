@@ -9,6 +9,7 @@ import { entryCountersB195B, triggerMatchB195B, WORDING_B195B } from './effects-
 import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effects-b190C.js';   // b190C
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
+import { partnerFitsB197A, delayFitsB197A, returnedB197A } from './effects-b197A.js';   // b197A
 import { batchPutB149C } from './effects-b149C.js';   // b149C
 import { batchIdsB151C, batchDamageB151C } from './effects-b151C.js';   // b151C
 import { blockerFitsB146A } from './effects-b146A.js';   // b146A
@@ -611,7 +612,7 @@ function triggerMatches(game, row, ability, event) {
     const onceB114 = !(event.attackerAgain && !/becomes blocked by (?:a|an|each)\b/i.test(t));
     // b121A: "Whenever this creature blocks or becomes blocked by a creature, …" (Sawtooth Ogre, Ashmouth Hound): as the blocker too, once per blocker
     if (/\bblocks or becomes blocked\b/i.test(t) && self)
-      return ((row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock)) && partnerFitsB147B(game, t, row, event);   // b147B: "… by a creature with power 1 or less" (Arrogant Bloodlord)
+      return ((row.card.instanceId === event.attackerId && onceB114) || (row.card.instanceId === event.blockerId && !event.extraBlock)) && partnerFitsB147B(game, t, row, event) && partnerFitsB197A(game, t, row, event) /* b197A */;   // b147B: "… by a creature with power 1 or less" (Arrogant Bloodlord)
     if (/becomes blocked/i.test(t) && self)
       return row.card.instanceId === event.attackerId && onceB114 && blockerFitsB146A(game, t, event.blockerId);   // b146A: Catacomb Dragon "by a nonartifact, non-Dragon creature"
     if (/^(?:When|Whenever) (?:equipped|enchanted) creature becomes blocked\b/i.test(t))   // Trailblazer's Torch
@@ -905,7 +906,7 @@ function dueDelayedTriggers(game, event) {
     // Batch 82 review: "When you next cast … this turn" (sameTurn) used to wait for ever and copied a spell turns later: it ends with its turn.
     if (w.sameTurn && w.event === 'spell-cast' && Number(game.turnNumber || 0) > Number(w.afterTurn || 0) + 1) continue;
     // spell-cast: "When you next cast an instant or sorcery spell this turn" (the event names its caster as controllerId; w.spell narrows the spell)
-    const ready = event.type === w.event && Number(game.turnNumber || 0) > Number(w.afterTurn || 0) && (w.whose !== 'owner' || (event.playerId || event.controllerId) === d.ownerId) && (!w.spell || new RegExp(`\\b(?:${w.spell.replace(/ or /g, '|')})\\b`, 'i').test(String(event.typeLine || ''))) && (w.maxMvB184 === undefined || Number(event.manaValue) <= w.maxMvB184);   // b184B: "with mana value N or less"
+    const ready = event.type === w.event && Number(game.turnNumber || 0) > Number(w.afterTurn || 0) && (w.whose !== 'owner' || (event.playerId || event.controllerId) === d.ownerId) && (!w.spell || new RegExp(`\\b(?:${w.spell.replace(/ or /g, '|')})\\b`, 'i').test(String(event.typeLine || ''))) && (w.maxMvB184 === undefined || Number(event.manaValue) <= w.maxMvB184) && delayFitsB197A(game, d, event) /* b197A */;   // b184B: "with mana value N or less"
     (ready ? due : keep).push(d);
   }
   if (!due.length) { if (keep.length !== (game.delayedTriggers || []).length) game.delayedTriggers = keep; return []; }   // b128C: watchers whose turn is over are dropped
@@ -1071,6 +1072,7 @@ function queueTriggersInner(game, event) {
     for (const id of lki.untilLeavesExile || []) {
       const owner = (game.players || []).find(p => (p.deck?.exile || []).some(c => c.instanceId === id && c.exiledBy === event.sourceId));
       if (owner) moveCard(game, id, 'battlefield', { controllerId: owner.playerId, onEvent: e => queueTriggers(game, e) });
+      if (owner) returnedB197A(game, id, event.sourceId, event.controllerId, e => queueTriggers(game, e));   // b197A: Lagrella's counters
     }
   }
   if (event?.type === 'dies') returnOnDeathB160B(game, event, e => queueTriggers(game, e));   // b160B: Tatsumasa returns when its token dies

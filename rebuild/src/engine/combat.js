@@ -1,4 +1,5 @@
 import { preventedB195B } from './effects-b195B.js';   // b195B
+import { grantedToxicB197A } from './effects-b197A.js';   // b197A
 import { ptB196B } from './effects-b196B.js';   // b196B
 import { printedDef, withOverlay } from './overlay.js';
 import { selfPtB190A } from './effects-b190A.js';   // b190A
@@ -580,7 +581,7 @@ function applyQueue(game, queue, events, onEvent) {
       // Inkshield: "For each 1 damage prevented this way, create a 2/1 … Inkling creature token with flying."
       const ink = fog && prevented > 0 && (game.combatPrevention || []).find(x => x.turn === game.turnNumber && x.scope === 'you' && x.playerId === targetId && x.tokenPerDamage);
       if (ink) { try { applyEffects(game, ink.playerId, [{ ...ink.tokenPerDamage, amount: prevented }], { sourceId: null }); events.push(`${target.displayName} creates ${prevented} token${prevented === 1 ? '' : 's'}.`); } catch { /* the tokens are made by hand */ } }
-      const tox = amount > 0 ? toxicValue(sourceDef) : 0;
+      const tox = amount > 0 ? toxicValue(sourceDef) + grantedToxicB197A(source) : 0;   // b197A: granted toxic
       if (tox > 0) {
         target.poison = Math.max(0, Number(target.poison || 0) + tox);
         events.push(`${target.displayName} gets ${tox} poison counter${tox === 1 ? '' : 's'} from toxic.`);

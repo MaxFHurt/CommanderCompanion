@@ -12,6 +12,7 @@ import { activationPartB190A } from './effects-b190A.js';   // b190A
 import { activationPartB190B } from './effects-b190B.js';   // b190B
 import { activationPartB191A } from './effects-b191A.js';   // b191A
 import { activationPartB191B } from './effects-b191B.js';   // b191B
+import { activationPartB197A } from './effects-b197A.js';   // b197A
 import { activationPartB192C } from './effects-b192C.js';   // b192C
 import { activationPartB191C } from './effects-b191C.js';   // b191C
 
@@ -32,6 +33,7 @@ function partCheck(p, name) {
   const s = p.trim().replace(/,$/, '');
   let m;
   if (/^as an instant$/i.test(s)) return () => null;
+  { const c = activationPartB197A(s); if (c) return c; }   // b197A: Cavernous Maw
   { const c = activationPartB190A(s); if (c) return c; }   // b190A: Trap Runner
   { const c = activationPartB191B(s); if (c) return c; }   // b191B: Kongming's Contraptions
   { const c = activationPartB192C(s); if (c) return c; }   // b192C: Diamond City, Blitzball

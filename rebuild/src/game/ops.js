@@ -47,6 +47,7 @@ import { gatherB193A } from '../engine/effects-b193A.js';   // b193A
 import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
 import { gatherB195A } from '../engine/effects-b195A.js';   // b195A
 import { gatherB196A } from '../engine/effects-b196A.js';   // b196A
+import { gatherB197A, bindB197A } from '../engine/effects-b197A.js';   // b197A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
@@ -1524,6 +1525,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'attacked-player') bindings.eventAttackersB157B = /or a planeswalker they control/i.test(String(trigger.abilityText || trigger.effectText || '')) ? (ev.attackers || []) : (ev.directAttackers || []);   // b157B: Frenzied Gorespawn "those creatures gain menace"
   // b195C: Archnemesis "Whenever you attack enchanted player, that player loses 2 life": "that player" is the enchanted one, not the attacker
   if (ev.type === 'attackers-declared' && /^Whenever you attack enchanted player\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null;
+  bindB197A(game, ev, trigger.abilityText || trigger.effectText, bindings);   // b197A: Greatbow Doyen
   if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
   if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || ev.type === 'manifest-dread' /* b195C */ || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
   bindingsB127C(ev, bindings);   // b127C: the colours of mana spent on a cumulative upkeep (Balduvian Fallen)
@@ -1813,6 +1815,7 @@ function runResolve(game, op, ask) {
   gatherB194A(game, top, player, bindings, ask);   // b194A: choices made as it resolves
   gatherB195A(game, top, player, bindings, ask);   // b195A: choices made as it resolves
   gatherB196A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b196A
+  gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {
     const pays = n => planMana(playerManaAvailability(player, game), `{${n}}`, 0, { lifeAvailable: Math.max(0, Number(player.life || 0)) });

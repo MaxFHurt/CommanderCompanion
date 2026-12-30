@@ -214,6 +214,7 @@ import { wholeB195B, applyB195B, stripCastLineB195B } from './effects-b195B.js';
 import { wholeB196B, applyB196B } from './effects-b196B.js';   // b196B
 import { wholeB195C, applyB195C } from './effects-b195C.js';   // b195C
 import { wholeB196C, applyB196C } from './effects-b196C.js';   // b196C
+import { wholeB197A, applyB197A } from './effects-b197A.js';   // b197A
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -403,6 +404,7 @@ function resetOnZoneChange(card) {
   dropTextBox(card);   // Deadpool's exchange ends for this permanent
   delete card.temporaryGrants;   // granted abilities end; grantedText stays for last-known information (dies triggers)
   delete card.exhaustedB128;   // batch 18 review: a new object may use its exhaust abilities again
+  delete card.resolvedB197A;   // b197A: Gimli counts its ability's resolutions per object
   delete card.renowned; delete card.echoDone; delete card.tributePaid; delete card.copyOf; delete card.copyDef; delete card.copyUntilTurn; delete card.gySeen;   // a new object
   card.tapped = false;
   card.damageMarked = 0;
@@ -467,6 +469,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   const last = { attachedTo: card.attachedTo || null /* b184A: Reality Acid */, textBox: card.textBox, b160BReturn: card.b160BReturn /* b160B: Tatsumasa */, linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, b195CExileTokens: card.b195CExileTokens /* b195C */, untilLeavesExileHand: card.untilLeavesExileHand, untilLeavesGyB176B: card.untilLeavesGyB176B, leaveDestroyB177C: card.leaveDestroyB177C /* b177C: War Barge */, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), attacking: from === 'battlefield' && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId) /* b151A: "draw a card if it was attacking" */, auraControllers: auraControllersOn(game, id), subtypesB184C: (card.temporaryEffects || []).flatMap(e => (e?.kind === 'animate' && e.subtypes) || []) /* b184C: Fang */, blockingB184C: from === 'battlefield' && Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(x => x.blockerId === card.instanceId)) /* b184C: Guildsworn Prowler */, ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game), toughness: effectiveToughness(card, definition, game) /* b123B: Dinosaur Egg "discover X, where X is its toughness" */ } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
   // "Sacrifice this land. If you do, return each card exiled with it": the rest of the resolution reads what it held (last-known information).
   if (CUR && CUR.sourceId === id && last.linkedExile?.length) CUR.eventLinked = [...new Set([...(CUR.eventLinked || []), ...last.linkedExile])];
+  if (from === 'battlefield' && last.power !== undefined) card.lkiPowerB197A = last.power;   // b197A: the power it last had
   if (!preserveCounters)
     resetOnZoneChange(card);
   if (card.pendingVoid) { delete card.pendingVoid; if (to === 'exile') card.counters = { ...(card.counters || {}), void: 1 }; }
@@ -1499,6 +1502,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195B(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b195B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b194C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB194C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b194C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b197A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB197A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b197A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b196A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB196A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b196A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b196C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB196C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b196C
@@ -4438,6 +4442,7 @@ export function compileEffectText(text, opts = {}) {
 function compileEffectTextB57R(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
   { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
+  { const w97A = typeof text === 'string' ? wholeB197A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w97A) return w97A; }   // b197A
   { const w96B = typeof text === 'string' ? wholeB196B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w96B) return w96B; }   // b196B
   { const w95B = typeof text === 'string' ? wholeB195B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95B) return w95B; }   // b195B
   { const w94A = typeof text === 'string' ? wholeB194A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w94A) return w94A; }   // b194A
