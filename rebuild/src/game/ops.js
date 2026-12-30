@@ -44,6 +44,7 @@ import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
 import { gatherB193A } from '../engine/effects-b193A.js';   // b193A
+import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
@@ -1798,6 +1799,7 @@ function runResolve(game, op, ask) {
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
   gatherB193A(game, top, player, bindings, ask);   // b193A: choices made as it resolves
+  gatherB194A(game, top, player, bindings, ask);   // b194A: choices made as it resolves
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {
     const pays = n => planMana(playerManaAvailability(player, game), `{${n}}`, 0, { lifeAvailable: Math.max(0, Number(player.life || 0)) });

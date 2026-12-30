@@ -2,6 +2,7 @@
 // Battle cry, Annihilator, Dethrone, Melee, Mentor, Training, Evolve, Fabricate, Renown, Soulshift, Living weapon, Extort,
 // Echo and Cumulative upkeep. Called from keyword-triggers.js with its `add(id, text, effectText, extra)`.
 import { firebendingB192C } from './effects-b192C.js';   // b192C
+import { grantedAnnihilatorB194A } from './effects-b194A.js';   // b194A
 import { grantedKeywordTextB190A } from './effects-b190A.js';   // b190A
 import { effectivePower, effectiveToughness } from './combat.js';
 import { compileEffectText } from './effects.js';
@@ -54,7 +55,7 @@ const compiled = effects => ({ compiled: { supported: true, requirements: [], un
 
 export function keywordTriggersB49(game, row, event, add, { defOf }) {
   const d = row.definition, card = row.card, me = row.player.playerId;
-  const text = String(d?.oracleText || '') + (row.zone === 'battlefield' ? grantedKeywordTextB190A(card) : '');   // b190A: granted rampage / cumulative upkeep
+  const text = String(d?.oracleText || '') + (row.zone === 'battlefield' ? grantedKeywordTextB190A(card) + grantedAnnihilatorB194A(card) /* b194A: Azlask */ : '');   // b190A: granted rampage / cumulative upkeep
   const onField = row.zone === 'battlefield' && !row.lastKnown;
   const self = event.sourceId === card.instanceId;
   const pw = c => effectivePower(c, defOf(game, c), game), th = c => effectiveToughness(c, defOf(game, c), game);
