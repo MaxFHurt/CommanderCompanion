@@ -948,6 +948,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     // here and checked when the targets are chosen.
     if (/\bany (?:other )?target\b/i.test(effect) || !/target (?:player|opponent|creature|permanent|artifact|enchantment|planeswalker|land|card)/i.test(effect))
       targetFound = true;
+    if (/^you get an emblem with "[^"]*"\.?$/i.test(String(effect).trim())) return true;   // b193C: the emblem's own target is chosen by its trigger (Liliana, Waker of the Dead)
     if (/\bany number of target cards from your graveyard\b/i.test(effect)) return true;   // b180A: Perpetual Timepiece: choosing none is legal
     // b192A: only "up to one target …" needs no target; "target artifact or creature" asks for either, not both (The Eternal Wanderer, Tezzeret). The picker checks the choice.
     if (/\bup to (?:one|two|three) (?:other )?target\b/i.test(effect) && !/\btarget\b/i.test(effect.replace(/\bup to (?:one|two|three) (?:other )?target\b/gi, ''))) return true;
