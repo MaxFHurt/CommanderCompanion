@@ -318,4 +318,12 @@ run('plural you-control targets', () => {
   const li = candidatesFor(t.game, { kind: 'target', scope: 'target lands you control' }, t.P(0)).map(x => x.id);
   check('target lands you control: your land only', li.includes(l.instanceId) && !li.includes(ol.instanceId), JSON.stringify(li));
 });
+section('batch 85 review: Trench Behemoth untaps and gains hexproof');
+run('trench hexproof', () => {
+  const TB = card('Trench Behemoth', 'Creature — Kraken', "Return a land you control to its owner's hand: Untap this creature. It gains hexproof until end of turn.", { mv: 7, pt: ['7', '7'] });
+  const t = setup(), b = put(t, 0, TB), l = put(t, 0, LAND); b.tapped = true;
+  activate(t, 0, b, /Untap/, {});
+  const now = at(t, b);
+  check('untapped and hexproof', now && !now.tapped && cardHasKeyword(now, D(t, now), 'hexproof', t.game), JSON.stringify({ tapped: now?.tapped }));
+});
 done();
