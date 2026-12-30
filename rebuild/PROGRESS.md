@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 84 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-83)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 721-1080, ranks 6,333 to 8,913). src/engine/effects-b194A-C.js, tests b356-b358:
+about 57 more cards read automatically, every one's compiled effects read (Vendilion Clique, Detention Sphere, Temporal Extortion,
+Thrilling Encore, Intellect Devourer, Lich's Relic, Gix's Command, Nissa Steward of Elements, Lord Xander, Kheru Spellsnatcher,
+Backdraft Hellkite, Shiko and Narset, Breeches the Blastmaker, Vivien on the Hunt, Mirrorshell Crab, Aether Spike …).
+LIVE FIXES. Review: plural targets with "you control" offered nothing ("Put a +1/+1 counter on each of up to two target creatures
+you control", "up to two target lands you control"; about 75 cards; requirements.js matchesPermanentScope). Agents: "Sacrifice N
+<Type> tokens" costs were never paid (Falkenrath Forebear, Tawnos Solemn Survivor); sacrificed-as-cost permanents and fallen Auras
+were not "put into a graveyard from the battlefield this turn"; "If a player would begin an extra turn, that player skips it" was
+never applied (Ugin's Nexus); "target artifact spell" looked on the battlefield; granted annihilator and myriad unread; Strive-style
+"for each target beyond the first" costs needed the word Strive.
+Leads: Narset of the Ancient Way's +1 gains no life; Azula's cast-exiled static unimplemented; "becomes the target" triggers on
+countered creatures may not fire; coin "lost" test is true when no coin was flipped (effects.js); the audit counts unverified statics
+(Nalia, Yurlok) and only front faces (Unstable Glyphbridge); Transmutation Font's token cost unpaid; Stranglehold's extra-turn skip.
+
 ## Card rules long tail, Phase 14 batch 83 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-82)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 361-720, ranks 3,863 to 6,300). src/engine/effects-b193A-C.js, tests b353-b355:
