@@ -82,6 +82,8 @@ export function wholeB193B(text, compileFn, sourceName = 'This card') {
     const a = c('You gain 3 life and you draw a card.');
     return ok(a) && !a.requirements.length ? done([{ kind: 'b193B-troll', bind: 'troll193B', then: a.effects }]) : null;
   }
+  // Sword of the Paruns
+  if (/^(?:you may )?tap or untap equipped creature$/i.test(s)) return done([{ kind: 'b193B-paruns', bind: 'paruns193B' }]);
   // Prismari Charm: "one or two targets" is one at least.
   if ((m = s.match(/^(.+?) deals (\d+) damage to each of one or two targets$/i)) && self(m[1])) {
     const a = c(`${sourceName} deals ${m[2]} damage to each of up to two targets.`);
@@ -231,6 +233,11 @@ export function gatherB193B(game, top, you, bindings, ask) {
           if (id) out.push(id);
         }
         bindings[e.bind] = out;
+        break;
+      }
+      case 'b193B-paruns': {
+        const sword = onField(game, top.sourceId), h = sword && onField(game, sword.card.attachedTo);
+        bindings[e.bind] = h ? one('paruns', you, `${nameOf(game, h.card)} is ${h.card.tapped ? 'tapped' : 'untapped'}.`, [{ id: 'none', label: 'Leave it' }, h.card.tapped ? { id: 'untap', label: 'Untap it' } : { id: 'tap', label: 'Tap it' }]) || 'none' : 'none';
         break;
       }
       case 'b193B-strip': {
@@ -388,6 +395,11 @@ export function applyB193B(game, controllerId, effect, bindings, notes, run, emi
       run(effect.then);
       return;
     }
+    case 'b193B-paruns': {
+      const sword = onField(game, bindings.sourceId), h = sword && onField(game, sword.card.attachedTo), what = bindings[effect.bind];
+      if (h && (what === 'tap' || what === 'untap')) run([{ kind: what, targetId: h.card.instanceId }]);
+      return;
+    }
     case 'b193B-hand-before':
       bindings.handB193B = (me.deck.hand || []).map(x => x.instanceId);
       return;
@@ -482,6 +494,23 @@ export function nameLockB193B(game, player, def) {
     return !(current > l.since);
   });
   return live ? `A spell named ${def.name} can\u2019t be cast until the next turn of the player who returned it.` : null;
+}
+
+/** combat.js: Sword of the Paruns. "As long as equipped creature is tapped, tapped creatures you control get +2/+0." (and +0/+2 untapped) */
+const PARUNS = /As long as equipped creature is tapped, tapped creatures you control get \+2\/\+0\.\s+As long as equipped creature is untapped, untapped creatures you control get \+0\/\+2\./i;
+export function parunsB193B(game, card, def, definitionOf) {
+  const out = { power: 0, toughness: 0 };
+  if (!game || !card || (!card.faceDownKind && !isType(def, 'Creature'))) return out;
+  const me = playerOf(game, card.controllerId);
+  const mine = me?.deck?.battlefield || [];
+  if (!mine.some(c => c.instanceId === card.instanceId)) return out;
+  for (const sword of mine) {
+    if (sword.phasedOut || sword.faceDownKind || !sword.attachedTo || !PARUNS.test(definitionOf(game, sword)?.oracleText || '')) continue;
+    const host = playersOf(game).flatMap(p => p.deck?.battlefield || []).find(c => c.instanceId === sword.attachedTo);
+    if (!host || !!host.tapped !== !!card.tapped) continue;
+    if (host.tapped) out.power += 2; else out.toughness += 2;
+  }
+  return out;
 }
 
 /** triggers.js: Norin the Wary. */

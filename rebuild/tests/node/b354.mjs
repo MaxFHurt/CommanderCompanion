@@ -398,4 +398,21 @@ section('Star Athlete');
   }
 }
 
+
+section('Sword of the Paruns');
+{
+  const t = base(); main(t); mana(t);
+  const sw = perm(t, 0, 'Sword of the Paruns', 'Artifact — Equipment', 'As long as equipped creature is tapped, tapped creatures you control get +2/+0.\nAs long as equipped creature is untapped, untapped creatures you control get +0/+2.\n{3}: You may tap or untap equipped creature.\nEquip {3}');
+  const k = creature(t, 0, 'Knight', 2, 2), m = creature(t, 0, 'Mate', 2, 2), foe = creature(t, 1, 'Foe', 2, 2);
+  const st = c => { const x = live(t, c), d = definitionFor(t.game, x); return `${effectivePower(x, d, t.game)}/${effectiveToughness(x, d, t.game)}`; };
+  check('unattached: nothing', st(k) === '2/2' && st(m) === '2/2', `${st(k)} ${st(m)}`);
+  live(t, sw).attachedTo = k.instanceId; live(t, k).attachments = [sw.instanceId];
+  check('untapped wielder: untapped creatures +0/+2, yours only', st(k) === '2/4' && st(m) === '2/4' && st(foe) === '2/2', `${st(k)} ${st(m)} ${st(foe)}`);
+  const r = activate(t, sw, /tap or untap/, d => (d.options?.some(o => o.id === 'tap') ? 'tap' : undefined));
+  check('the ability taps the wielder', r.ok && live(t, k).tapped, `${r.error} ${asked.map(d => d.prompt)}`);
+  check('tapped wielder: tapped creatures +2/+0, untapped ones get nothing', st(k) === '4/2' && st(m) === '2/2', `${st(k)} ${st(m)}`);
+  const r2 = activate(t, sw, /tap or untap/, d => (d.options?.some(o => o.id === 'untap') ? 'untap' : undefined));
+  check('and untaps it', r2.ok && !live(t, k).tapped, `${r2.error}`);
+}
+
 done();
