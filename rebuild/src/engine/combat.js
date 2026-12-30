@@ -63,6 +63,14 @@ function continuousPtBonus(game, card) {
         let m = line.match(/^(Other\s+)?(.*?creatures?) you control get ([+-]\d+)\/([+-]\d+)(?: and (?:have|gain) [A-Za-z ,-]+)?(?:\.|$)/i);
         if (!m && String(source.instanceId).startsWith('emblem-')) m = line.match(/^()(Ninja)s you control get ([+-]\d+)\/([+-]\d+)\.?$/i);   // b181C: Kaito's emblem
         if (!m) m = line.match(/^(Other )(Assassin)s you control get ([+-]\d+)\/([+-]\d+)\.?$/i);   // b193C: Ramses, Assassin Lord (no word "creatures", so it was never applied)
+        // batch 83 review: "Other Goblins you control get +1/+1." (Goblin Trashmaster, Imperious Perfect, Tomb Tyrant … about 120 lords) named the
+        // type without the word "creatures" and was never applied. The plural is tried as each likely singular (Elves → Elf, Mice → Mouse).
+        if (!m) { const g = line.match(/^(Other )?([A-Z][a-z]+) you control get ([+-]\d+)\/([+-]\d+)(?: and (?:have|gain) [A-Za-z ,-]+)?\.?$/);
+          if (g && !/^(?:Artifacts|Tokens|Nontokens?|Legendary|Attacking|Blocking|Tapped|Untapped|Equipped|Enchanted|Lands|Permanents|Planeswalkers|Enchantments|Creatures?)$/.test(g[2])) {
+            const w = g[2], cands = [w, w.replace(/s$/, ''), w.replace(/es$/, ''), w.replace(/ves$/, 'f'), w.replace(/ies$/, 'y'), w.replace(/ies$/, 'ie'), w === 'Mice' ? 'Mouse' : w];
+            const hit = [...new Set(cands)].find(c => c.length > 1 && subtypeMatch(definition(game, card), c));
+            m = [g[0], g[1], hit || '\u0000', g[3], g[4]];
+          } }
         // batch 76 review: "Other creatures you control of the chosen type get +1/+1." (Adaptive Automaton, Vanquisher's Banner, Patchwork Banner …) was never applied.
         { const ct = line.match(/^(Other\s+)?creatures you control of the chosen type get ([+-]\d+)\/([+-]\d+)(?: for each (\w+) counter on (?:this \w+|it))?(?: and (?:have|gain) [A-Za-z ,-]+)?(?:\.|$)/i);
           // "… for each charge counter on this artifact" (Door of Destinies, Banner of Kinship)

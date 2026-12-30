@@ -295,4 +295,17 @@ run('greater power scope', () => {
   const ids = candidatesFor(t.game, { kind: 'target', scope: "target creature an opponent controls with power greater than this creature's power" }, t.P(0), at(t, me)).map(o => o.id);
   check('only the bigger creature', ids.includes(big.instanceId) && !ids.includes(small.instanceId), JSON.stringify(ids));
 });
+section('batch 83 review: Other Goblins you control get +1/+1 (type named without the word creatures)');
+run('type lords', () => {
+  const GL = card('Goblin Trashmaster', 'Creature — Goblin Warrior', 'Other Goblins you control get +1/+1.', { mv: 4, pt: ['3', '3'] });
+  const EL = card('Imperious Perfect', 'Creature — Elf Warrior', 'Other Elves you control get +1/+1.', { mv: 3, pt: ['2', '2'] });
+  const MS = card('Test Mouse Lord', 'Creature — Mouse', 'Other Mice you control get +1/+1.', { mv: 3, pt: ['2', '2'] });
+  const GB = card('Test Goblin', 'Creature — Goblin', '', { mv: 1, pt: ['1', '1'] });
+  const EF = card('Test Elf', 'Creature — Elf', '', { mv: 1, pt: ['1', '1'] });
+  const MO = card('Test Mouse', 'Creature — Mouse', '', { mv: 1, pt: ['1', '1'] });
+  const t = setup(), gl = put(t, 0, GL), el = put(t, 0, EL), ms = put(t, 0, MS), g = put(t, 0, GB), e = put(t, 0, EF), mo = put(t, 0, MO), og = put(t, 1, GB), b = put(t, 0, BEAR);
+  const pw = x => effectivePower(x, D(t, x), t.game);
+  check('Goblin, Elf and Mouse get +1, the lords and the bear do not', JSON.stringify([g, e, mo, gl, el, ms, b].map(pw)) === '[2,2,2,3,2,2,2]', JSON.stringify([g, e, mo, gl, el, ms, b].map(pw)));
+  check('an opponent Goblin gets nothing', pw(og) === 1, String(pw(og)));
+});
 done();
