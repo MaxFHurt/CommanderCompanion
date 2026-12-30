@@ -56,7 +56,7 @@ export function wholeB194C(text, compileFn, sourceName = 'This card') {
   if (l === 'the active player adds {c}{c} for each of your opponents who lost life this turn')
     return done([{ kind: 'b194C-belbe' }]);
   // Detention Sphere (the exiled cards come back through its own leaves trigger)
-  if ((m = s.match(/^you may exile target nonland permanent not named (.+?) and all other permanents with the same name as that permanent$/i)) && m[1].toLowerCase() === String(sourceName).toLowerCase())
+  if ((m = s.match(/^(?:you may )?exile target nonland permanent not named (.+?) and all other permanents with the same name as that permanent$/i)) && m[1].toLowerCase() === String(sourceName).toLowerCase())
     return done([{ kind: 'b194C-exile-same-name', bind: 'b194Csphere', except: m[1] }], [{ kind: 'b101-gy-cards', bind: 'b194Csphere', b194C: 'notnamed', except: m[1], min: 0, max: 1, label: `target nonland permanent not named ${m[1]}` }]);
   // What Must Be Done, Release Juno
   if (l === "return target historic permanent card from your graveyard to the battlefield. it enters with two additional +1/+1 counters on it if it's a creature") {
