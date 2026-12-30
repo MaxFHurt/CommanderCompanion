@@ -738,7 +738,7 @@ function runPlay(game, op, ask) {
     mutateUnder = ask('mutate:position', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — mutate`, prompt: 'Put it on top (it uses this card\u2019s name and power/toughness) or underneath?', options: [{ id: 'over', label: 'On top' }, { id: 'under', label: 'Underneath' }] })) === 'under';
   }
   // Strive: "This spell costs {1}{U} more to cast for each target beyond the first."
-  const strive = String(def.oracleText || '').match(/Strive — This spell costs ((?:\{[^}]+\})+) more to cast for each target beyond the first/i);
+  const strive = String(def.oracleText || '').match(/(?:Strive — |(?:^|\n))This spell costs ((?:\{[^}]+\})+) more to cast for each target beyond the first/i);   // b194C: also without the word Strive (Officious Interrogation)
   if (strive && !free) {
     const chosen = new Set(cast.filter(r => ['target', 'multi-target', 'player'].includes(r.kind)).flatMap(r => [].concat(bindings[r.bind] || [])).filter(Boolean));
     if (chosen.size > 1) extraCost += strive[1].repeat(chosen.size - 1);
