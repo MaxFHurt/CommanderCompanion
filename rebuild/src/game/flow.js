@@ -12,6 +12,7 @@ import { noteBlocksB191C, staticNoUntapB191C } from '../engine/effects-b191C.js'
 import { lateCombatB192C, canCopyB192C } from '../engine/effects-b192C.js';   // b192C
 import { recordAttacksB193C } from '../engine/effects-b193C.js';   // b193C
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
+import { attackTaxB198C, blockTaxB198C, attackBanB198C, sumTaxes, hasTax, askTaxB198C, payTaxB198C, turnStartB198C } from '../engine/effects-b198C.js';   // b198C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
 import { resolveCombat, cardHasKeyword, pruneWhileTapped } from '../engine/combat.js';
@@ -142,6 +143,7 @@ function setPhase(game, phase, extra = {}) {
 export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   { const a = (game.players || []).find(q => q.playerId === game.activePlayerId); if (a) a.lastTurnB189A = game.turnNumber; }   // b115X: b189A: Rocket Launcher's "since your most recent turn began"
   const p = activePlayer(game);
+  turnStartB198C(game);   // b198C: "until your next turn" attack taxes end
   turnStartB190B(game, game.activePlayerId);   // b190B: Conjurer's Ban ends
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   noteTurnStartB185A(game);   // b185A: Myojin of Grim Betrayal
@@ -330,11 +332,11 @@ export function nextPhase(game, playerId, { override = false, endTurn: toEnd = f
 // ---------------------------------------------------------------------------------------------
 // Combat
 
-export function declareAttack(game, playerId, attacks = [], { override = false } = {}) {
+export function declareAttack(game, playerId, attacks = [], { override = false, b198C = null } = {}) {
   const f = game.flow, p = activePlayer(game);
   if (p.playerId !== playerId && !override) throw new GameError('Only the active player can attack.');
   if (!['combat', 'begin-combat'].includes(game.phase)) throw new GameError('Attackers are declared in the combat phase.');
-  if (f.op || f.priority || f.queue.length || (game.stack || []).length) throw new GameError('Finish what is happening first.');
+  if ((f.op && !b198C) || f.priority || f.queue.length || (game.stack || []).length) throw new GameError('Finish what is happening first.');
   const seen = new Set(), rows = [];
   const strict = game.mode !== 'freeplay' && !override;
   for (const a of attacks) {
@@ -361,6 +363,10 @@ export function declareAttack(game, playerId, attacks = [], { override = false }
   if (strict && rows.length > 1) { const lone = rows.find(r => /(?:^|\n)This creature can only attack alone\./i.test(String(r.def?.oracleText || ''))); if (lone) throw new GameError(`${lone.def.name} can only attack alone.`); }
   const required = validateRequiredAttackers({ game, player: p, draft: rows.map(r => ({ instanceId: r.card.instanceId, defenderId: r.defender.playerId })) });
   if (!required.legal && strict) throw new GameError(required.reasons[0]);
+  // b198C: attack taxes (Ghostly Prison) are asked first, then paid once the attackers are tapped.
+  if (strict) for (const r of rows) { const why = attackBanB198C(game, r.card, r.defender.playerId, r.target?.card.instanceId || null); if (why) throw new GameError(why); }
+  const tax = strict ? sumTaxes(rows.map(r => attackTaxB198C(game, r.card, r.defender.playerId, r.target?.card.instanceId || null))) : null;
+  if (hasTax(tax) && !b198C) return startOp(game, 'b198C-attack-tax', p.playerId, { attacks, override });
 
   const attackers = [];
   for (const r of rows) {
@@ -378,6 +384,7 @@ export function declareAttack(game, playerId, attacks = [], { override = false }
     const what = r.target ? `${defOf(game, r.target.card)?.name || 'a permanent'} (${r.target.kind === 'battle' ? `the battle ${r.defender.displayName} protects` : `${r.defender.displayName}'s planeswalker`})` : r.defender.displayName;
     log(game, `${p.displayName} attacks ${what} with ${r.def?.name || 'a creature'}.`, { type: 'combat' });
   }
+  if (hasTax(tax) && !payTaxB198C(game, p, tax, new Set(), commit, b198C.lifePayment)) throw new GameError(`${p.displayName} can't pay the attack tax.`);   // b198C
   const defenders = [...new Set(attackers.map(a => a.defenderId))];
   p.confirmations = { ...(p.confirmations || {}), attackers: true };
   game.combatState = { attackers, defenders, blocks: {}, damage: [], waitingFor: null, resolved: false };
@@ -389,6 +396,34 @@ export function declareAttack(game, playerId, attacks = [], { override = false }
   for (const d of defenders) { const at = attackers.filter(a => a.defenderId === d); queueTriggers(game, { type: 'attacked-player', controllerId: p.playerId, defenderId: d, attackers: at.map(a => a.instanceId), directAttackers: at.filter(a => !a.targetId).map(a => a.instanceId), attacks: at.map(a => ({ id: a.instanceId, defenderId: a.defenderId, targetId: a.targetId })) }); }
   f.queue = COMBAT_QUEUE();
 }
+
+// b198C: the questions for the two taxes. "Don't pay" drops the creatures that cost something and keeps the rest.
+function runAttackTaxB198C(game, op, ask) {
+  const { attacks, override } = op.args, p = playerById(game, op.playerId), seen = new Set();
+  const rows = attacks.filter(a => !seen.has(a.instanceId) && seen.add(a.instanceId)).map(a => ({ a, card: p.deck.battlefield.find(c => c.instanceId === a.instanceId) }));
+  const taxOf = r => attackTaxB198C(game, r.card, r.a.defenderId, r.a.targetId || null);
+  const tax = sumTaxes(rows.map(taxOf));
+  const tapping = new Set(rows.filter(r => !cardHasKeyword(r.card, defOf(game, r.card), 'Vigilance', game)).map(r => r.a.instanceId));
+  const plan = askTaxB198C(game, p, tax, ask, { key: 'attack-tax', verb: 'attack', refuse: 'Don’t pay: only creatures that attack for free', tapping });
+  if (plan) return declareAttack(game, op.playerId, attacks, { override, b198C: { lifePayment: plan.lifePayment } });
+  const free = rows.filter(r => !hasTax(taxOf(r))).map(r => r.a);
+  if (!free.length) return log(game, `${p.displayName} doesn't pay the attack tax: no creature attacks.`, { type: 'combat' });
+  return declareAttack(game, op.playerId, free, { override, b198C: { lifePayment: 0 } });
+}
+function runBlockTaxB198C(game, op, ask) {
+  const { assignments } = op.args, p = playerById(game, op.playerId);
+  const taxOf = id => blockTaxB198C(game, p.deck.battlefield.find(c => c.instanceId === id));
+  const tax = sumTaxes([...new Set(assignments.map(a => a.blockerId))].map(taxOf));
+  const plan = askTaxB198C(game, p, tax, ask, { key: 'block-tax', verb: 'block', refuse: 'Don’t pay: only creatures that block for free' });
+  if (plan) return declareBlocks(game, op.playerId, assignments, { b198C: { lifePayment: plan.lifePayment } });
+  let free = assignments.filter(a => !hasTax(taxOf(a.blockerId)));
+  // An attacker left with too few blockers (menace) is not blocked at all.
+  const short = new Set(validateBlockAssignments({ game, defender: p, assignments: free }).reasons.map(x => (x.match(/^(.*) requires at least \d+ blockers\.$/) || [])[1]).filter(Boolean));
+  if (short.size) free = free.filter(a => { const c = (game.players || []).flatMap(q => q.deck.battlefield || []).find(x => x.instanceId === a.attackerId); return !short.has(defOf(game, c)?.name); });
+  return declareBlocks(game, op.playerId, free, { b198C: { lifePayment: 0 } });
+}
+OPS['b198C-attack-tax'] = runAttackTaxB198C;
+OPS['b198C-block-tax'] = runBlockTaxB198C;
 
 function beginBlocks(game) {
   const cs = game.combatState;
@@ -417,7 +452,7 @@ function queueUnblockedB127B(game) {
   for (const a of cs.attackers || []) if (!blocked.has(a.instanceId)) queueTriggers(game, { type: 'unblocked', sourceId: a.instanceId, controllerId: a.playerId, defenderId: a.defenderId, targetId: a.targetId });
 }
 
-export function declareBlocks(game, playerId, assignments = [], { override = false } = {}) {
+export function declareBlocks(game, playerId, assignments = [], { override = false, b198C = null } = {}) {
   const f = game.flow, cs = game.combatState;
   if (!f.blocks?.pending.includes(playerId)) throw new GameError('You are not being attacked right now.');
   const defender = playerById(game, playerId);
@@ -426,6 +461,10 @@ export function declareBlocks(game, playerId, assignments = [], { override = fal
   if (clean.some(a => !incoming.has(a.attackerId) || !defender.deck.battlefield.some(c => c.instanceId === a.blockerId))) throw new GameError('A chosen blocker or attacker is no longer available.');
   const legality = validateBlockAssignments({ game, defender, assignments: clean });
   if (!legality.legal && game.mode !== 'freeplay' && !override) throw new GameError(legality.reasons[0] || 'Those blocks are not legal.');
+  // b198C: block taxes (Archangel of Tithes attacking, Oppressive Rays): once for each blocking creature.
+  const tax = game.mode !== 'freeplay' && !override ? sumTaxes([...new Set(clean.map(a => a.blockerId))].map(id => blockTaxB198C(game, defender.deck.battlefield.find(c => c.instanceId === id)))) : null;
+  if (hasTax(tax) && !b198C) { if (f.op) throw new GameError('Finish what is happening first.'); return startOp(game, 'b198C-block-tax', playerId, { assignments: clean }); }
+  if (hasTax(tax) && !payTaxB198C(game, defender, tax, new Set(), commit, b198C.lifePayment)) throw new GameError(`${defender.displayName} can't pay the block tax.`);
   cs.blocks[playerId] = { confirmed: true, assignments: clean };
   game.b141ABlocked = { turn: game.turnNumber, ids: [...(game.b141ABlocked?.turn === game.turnNumber ? game.b141ABlocked.ids : []), ...clean.flatMap(a => [a.attackerId, a.blockerId])] };   // b141A: Heat Stroke "blocked or was blocked this turn"
   for (const a of cs.attackers.filter(x => x.defenderId === playerId)) a.blocksConfirmed = true;

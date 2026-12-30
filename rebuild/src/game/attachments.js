@@ -24,7 +24,7 @@ export function attachmentGrants(def, ctx = null) {
   const text = String(def?.oracleText || '').split('\n').filter(line => !/until end of turn|^[^"]*?:\s/i.test(line)).join('\n');
   const out = { power: 0, toughness: 0, keywords: [], restrictions: [], loseAbilities: false };
   // "Enchanted creature can't attack or block." (Pacifism, Observed Stasis), "… loses all abilities."
-  for (const m of text.matchAll(/(?:Equipped|Enchanted) creature (?:loses all abilities and )?can'?t (attack or block|attack|block)\b/ig)) out.restrictions.push(`cant-${m[1].toLowerCase().replace(' or ', '-or-')}`);
+  for (const m of text.matchAll(/(?:Equipped|Enchanted) creature (?:loses all abilities and )?can'?t (attack or block|attack|block)\b(?!(?: or block)? unless its controller pays)/ig)   /* b198C: a tax is not a ban */) out.restrictions.push(`cant-${m[1].toLowerCase().replace(' or ', '-or-')}`);
   if (/(?:Enchanted|Equipped) creature loses all abilities\b/i.test(text)) out.loseAbilities = true;
   const pt = text.match(/(?:Equipped|Enchanted) (?:creature|permanent) gets ([+-]\d+)\/([+-]\d+)( for each ([^.\n]+))?/i);
   if (pt && !pt[3]) { out.power = Number(pt[1]); out.toughness = Number(pt[2]); }
