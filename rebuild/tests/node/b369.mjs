@@ -496,4 +496,25 @@ section('Boonweaver Giant');
   }
 }
 
+
+section('Madness permanents: the statics of the newly counted cards apply');
+{
+  const t = base(); main(t);
+  perm(t, 0, 'Stensia Masquerade', 'Enchantment', 'Attacking creatures you control have first strike.\nWhenever a Vampire you control deals combat damage to a player, put a +1/+1 counter on it.\nMadness {2}{R}');
+  const v = creature(t, 0, 'Vamp', 2, 2, 'Creature — Vampire');
+  const has1 = () => cardHasKeyword(v, definitionFor(t.game, v), 'first strike', t.game);
+  check('not attacking: no first strike', !has1());
+  v.attacking = true; t.game.combatState = { attackers: [{ instanceId: v.instanceId, defenderId: pid(t, 1) }], blocks: {} };
+  check('attacking: first strike', has1());
+}
+
+
+{
+  const t = base(); main(t);
+  const m = perm(t, 0, 'Stensia Masquerade', 'Enchantment', 'Attacking creatures you control have first strike.\nWhenever a Vampire you control deals combat damage to a player, put a +1/+1 counter on it.');
+  const v = creature(t, 0, 'Vamp', 2, 2, 'Creature — Vampire'), h = creature(t, 0, 'Human', 2, 2, 'Creature — Human');
+  for (const c of [v, h]) fire(t, eventOf(t, 'combat-damage-player', c, 0, { targetId: pid(t, 1), playerId: pid(t, 1), amount: 2 }));
+  check('the Vampire that hit gets the counter, nothing else', v.counters?.['+1/+1'] === 1 && !h.counters?.['+1/+1'] && !m.counters?.['+1/+1'], JSON.stringify([v.counters, h.counters, m.counters]));
+}
+
 done();
