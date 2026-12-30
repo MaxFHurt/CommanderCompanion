@@ -9,11 +9,14 @@
 // Then this file applies the static lines of these cards: here (syncEntries, called by attachments.js) and in the readers named below.
 import { nameBanB190B } from './effects-b190B.js';   // b190B
 import { withOverlay } from './overlay.js';
+import { CREATURE_TYPES } from '../data/creature-types.js';   // b197C
 
 const strip = t => String(t || '').replace(/\s*\([^()]*\)/g, '');
 const E = '^As (?!long as\\b|an additional\\b)[^.\\n]*? enters?(?: the battlefield)?(?: or is turned face up)?, ';
 const TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery'];
 const PLURAL = t => (t === 'Sorcery' ? 'sorceries' : `${t.toLowerCase()}s`);
+// b197C: the creature type a plural word names (Elves, Werewolves, Faeries, Robots).
+const subtypeOfPluralB197C = w => CREATURE_TYPES.find(t => { const l = t.toLowerCase(); return w === `${l}s` || w === `${l}es` || (l.endsWith('f') && w === `${l.slice(0, -1)}ves`) || (l.endsWith('y') && w === `${l.slice(0, -1)}ies`); }) || null;
 
 // key → the rest of the line, after "As … enters, "
 const LINES = {
@@ -331,7 +334,8 @@ export function protectionTests(game, card) {
       else if (w === 'multicolored') out.push(src => (src.colors || []).length > 1);
       else if (w === 'monocolored') out.push(src => (src.colors || []).length === 1);
       else if (w === 'colorless') out.push(src => !(src.colors || []).length);
-      else { const t = TYPES.find(x => PLURAL(x) === w); if (t) out.push(src => new RegExp(`\\b${t}\\b`).test(String(src.typeLine || '').split('—')[0])); }
+      else { const t = TYPES.find(x => PLURAL(x) === w); if (t) out.push(src => new RegExp(`\\b${t}\\b`).test(String(src.typeLine || '').split('—')[0]));
+        else { const sub = subtypeOfPluralB197C(w); if (sub) out.push(src => new RegExp(`\\b${sub}\\b`).test(String(src.typeLine || '').split('—')[1] || '') || /(?:^|\n)\s*Changeling\b/i.test(String(src.oracleText || ''))); } }   // b197C: "protection from Robots / Dragons / Demons"
     }
   }
   return out;

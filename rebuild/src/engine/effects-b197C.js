@@ -124,10 +124,11 @@ export function wholeB197C(text, compileFn, sourceName = 'This card') {
   return null;
 }
 
-/** An Advocate can't be activated unless one opponent's graveyard holds that many cards (rules.js). */
-export function noTargetsB197C(game, player, effect) {
+/** rules.js, for an Advocate's ability: its second instruction when one opponent's graveyard holds enough cards, else false; null for any other ability. */
+export function advocateB197C(game, player, effect) {
   const m = norm(effect).match(ADVOCATE);
-  return m && !living(game).some(q => q.playerId !== player?.playerId && (q.deck.graveyard || []).length >= WORDS[m[1].toLowerCase()]) ? `No opponent has ${m[1].toLowerCase()} cards in their graveyard to target.` : null;
+  if (!m) return null;
+  return living(game).some(q => q.playerId !== player?.playerId && (q.deck.graveyard || []).length >= WORDS[m[1].toLowerCase()]) ? `${m[2]}.` : false;
 }
 
 /** b101-gy-cards with b197C: targets chosen as the ability goes on the stack. */
@@ -246,7 +247,7 @@ export function applyB197C(game, controllerId, effect, bindings, notes, run, emi
   }
   if (k === 'b197C-picker') {
     const h = bindings[effect.bind] ? locateCardInGame(game, bindings[effect.bind]) : null;
-    if (!h || h.zone !== 'library') { notes.push('There is no card to exile.'); return; }
+    if (!h || h.zone !== 'remainingLibrary') { notes.push('There is no card to exile.'); return; }
     const card = nameOf(game, h.card), whose = h.player.displayName;
     move(h.card.instanceId, 'exile');
     notes.push(`${card} is exiled from ${whose}'s library.`);
@@ -282,7 +283,7 @@ export function applyB197C(game, controllerId, effect, bindings, notes, run, emi
   if (k === 'b197C-wakanda') {
     const pick = bindings[effect.bind];
     if (!pick) return;
-    const inLib = id => id && locateCardInGame(game, id)?.zone === 'library';
+    const inLib = id => id && locateCardInGame(game, id)?.zone === 'remainingLibrary';
     const say = id => nameOf(game, locateCardInGame(game, id).card);
     notes.push(`Revealed: ${pick.seen.filter(inLib).map(say).join(', ')}.`);
     if (inLib(pick.field)) {

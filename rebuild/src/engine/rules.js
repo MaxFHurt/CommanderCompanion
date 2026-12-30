@@ -1,5 +1,5 @@
 import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
-import { noTargetsB197C } from './effects-b197C.js';   // b197C
+import { advocateB197C } from './effects-b197C.js';   // b197C
 import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
 import { blockReasonB190C, tauntedB190C } from './effects-b190C.js';   // b190C
 import { blockExceptReasonB163A } from './effects-b163A.js';   // b163A
@@ -949,7 +949,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
   if (ability?.needsTarget) {
     // A modal ability ("Choose one — • Destroy target artifact. • Proliferate."): one usable mode is enough.
     const hasTarget = effect => {
-    if (noTargetsB197C(game, player, effect)) return false;   // b197C: the Advocates need that many cards in one opponent's graveyard
+    { const a97 = advocateB197C(game, player, effect); if (a97 !== null) return a97 !== false && hasTarget(a97); }   // b197C: the Advocates need that many cards in one opponent's graveyard, then their other target
     let targetFound = !/\btarget\b/i.test(effect);
     if (/target (?:player|opponent)/i.test(effect))
       targetFound = (game?.players || []).some(q => !/opponent/i.test(effect) || q.playerId !== player?.playerId);
