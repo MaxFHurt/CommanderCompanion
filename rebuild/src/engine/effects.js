@@ -360,7 +360,7 @@ function hasKeyword(card, def, name) {
     return true;
   return (card?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e.enabled !== false && String(e.keyword || '').toLowerCase() === k);
 }
-function isIndestructible(card, def) {   // b126B: the latest "loses indestructible until end of turn" (Exterminatus, Spectacular Pileup) wins over the printed keyword
+export function isIndestructible(card, def) {   // b126B: the latest "loses indestructible until end of turn" (Exterminatus, Spectacular Pileup) wins over the printed keyword
   const last = [...(card?.temporaryEffects || [])].reverse().find(e => e?.kind === 'keyword' && String(e.keyword || '').toLowerCase() === 'indestructible');
   if (last && last.enabled === false) return false;
   return hasKeyword(card, def, 'Indestructible');

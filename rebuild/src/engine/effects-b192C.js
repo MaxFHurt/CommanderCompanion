@@ -1,7 +1,7 @@
 // Card rules batch 82 (agent C, fifth pass): popular cards still by hand. All code here; other files have only hook lines. Every
 // reader matches its whole wording, so none can take over another card's line. Choices made as the spell or ability resolves are
 // custom requirement kinds (b192C-…, gathered through effects-catalog.js); graveyard targets are b101-gy-cards with b192C.
-import { definitionFor, locateCardInGame, moveCard, copyableDef, applyEffects } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, isIndestructible, applyEffects } from './effects.js';
 import { effectivePower } from './combat.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -21,7 +21,6 @@ const onField = (game, id) => { const h = id && locateCardInGame(game, id); retu
 const fieldOf = game => living(game).flatMap(p => (p.deck?.battlefield || []).filter(c => !c.phasedOut).map(c => ({ c, p, ctrl: ctrlOf(c, p), d: definitionFor(game, c) })));
 const label = (game, c) => (c?.faceDownKind ? 'a face-down card' : definitionFor(game, c)?.name || 'a card');
 const mvOf = d => Number(d?.manaValue ?? d?.cmc ?? 0);
-const inCombat = g => ['begin-combat', 'combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'first-strike-damage', 'end-combat'].includes(g.phase);
 
 const EMBLEMS = ['Whenever you draw a card, exile target permanent an opponent controls.'];
 const CHANDRA_EMBLEM = 'At the beginning of your upkeep, this emblem deals 1 damage to you.';
@@ -31,7 +30,7 @@ const CHANDRA_EMBLEM = 'At the beginning of your upkeep, this emblem deals 1 dam
 export function wholeB192C(text, compileFn, sourceName = 'This card') {
   const s = norm(text);
   if (!compileFn || !s) return null;
-  const l = s.toLowerCase().replace(/^cast this spell only during combat on an opponent's turn\. /, '');   // checked by rules.js
+  const l = s.toLowerCase().replace(/^cast this spell only during combat on an opponent's turn\. /, '').replace(/\. activate only [^.]+$/, '');   // checked by rules.js and activation-b64r.js
   const c = t => compileFn(t, { sourceName });
   const is = n => String(sourceName || '') === n;
   let m, a;
@@ -78,7 +77,145 @@ export function wholeB192C(text, compileFn, sourceName = 'This card') {
   // Mutable Explorer
   if (l === 'create a tapped mutavault token')
     return done([{ kind: 'create-token', amount: 1, tapped: true, power: null, toughness: null, name: 'Mutavault', typeLine: 'Token Land', keywords: [], colors: [], oracleText: "{T}: Add {C}.\n{1}: This land becomes a 2/2 creature with all creature types until end of turn. It's still a land." }]);
+  // ---- second wave
+  // Rain of Filth
+  if (l === 'until end of turn, lands you control gain "sacrifice this land: add {b}."' || l === 'until end of turn, lands you control gain "sacrifice this land: add {b}"')
+    return done([{ kind: 'grant-text-each', filter: 'land', texts: ['Sacrifice this land: Add {B}.'], until: 'turn' }]);
+  // Flayer of Loyalties
+  if (l === 'gain control of target creature until end of turn. untap that creature. until end of turn, it has base power and toughness 10/10 and gains trample, annihilator 2, and haste') {
+    a = c('Gain control of target creature until end of turn. Untap that creature. It gains trample and haste until end of turn.');
+    if (!ok(a) || a.requirements.length !== 1 || a.effects.length !== 4) return null;
+    const bind = a.requirements[0].bind;
+    return done([...a.effects, { kind: 'animate', bind, power: 10, toughness: 10, addTypes: [], subtypes: [], keywords: [], colors: [], expires: 'cleanup' }, { kind: 'grant-text', bind, texts: ['Annihilator 2'], until: 'turn' }], a.requirements);
+  }
+  // Éowyn, Fearless Knight
+  if (l === "exile target creature an opponent controls with greater power. legendary creatures you control gain protection from each of that creature's colors until end of turn") {
+    a = c("Exile target creature an opponent controls with power greater than this creature's power.");
+    return ok(a) && a.requirements.length === 1 && a.effects.length === 1 && a.effects[0].kind === 'exile'
+      ? done([{ kind: 'b192C-note-colors', bind: a.effects[0].bind }, a.effects[0], { kind: 'b192C-legends-protection' }], a.requirements) : null;
+  }
+  // Extract from Darkness
+  if (l === 'each player mills two cards. then you put a creature card from a graveyard onto the battlefield under your control')
+    return done([{ kind: 'mill', scope: 'each-player', amount: 2 }, { kind: 'b192C-raise', bind: 'b192Cpick' }], [{ kind: 'b192C-any-grave', bind: 'b192Cpick', plusMill: 2 }]);
+  // Necromantic Selection
+  if ((m = l.match(/^destroy all creatures, then return a creature card put into a graveyard this way to the battlefield under your control\. it's a black zombie in addition to its other colors and types(\. exile (?:this spell|necromantic selection))?$/))) {
+    a = c('Destroy all creatures.');
+    return ok(a) && a.effects.length === 1 && !a.requirements.length ? done([a.effects[0], { kind: 'b192C-raise', bind: 'b192Cpick', zombie: true }, ...(m[1] ? [{ kind: 'exile-self' }] : [])], [{ kind: 'b192C-doomed', bind: 'b192Cpick' }]) : null;
+  }
+  // Smile at Death, Reveillark
+  if ((m = l.match(/^return up to two target creature cards with power 2 or less from your graveyard to the battlefield(\. put a \+1\/\+1 counter on each of those creatures)?$/)))
+    return done([{ kind: 'b192C-gy-return', bind: 'b192Cgy', filter: 'power2', to: 'battlefield', counter: !!m[1] }], [{ kind: 'b101-gy-cards', b192C: 'power2', mine: true, max: 2, bind: 'b192Cgy', label: 'up to two target creature cards with power 2 or less' }]);
+  // Heliod, the Radiant Dawn
+  if (l === "return target enchantment card that isn't a god from your graveyard to your hand")
+    return done([{ kind: 'b192C-gy-return', bind: 'b192Cgy', filter: 'nongod', to: 'hand' }], [{ kind: 'b101-gy-cards', b192C: 'nongod', mine: true, max: 1, min: 1, bind: 'b192Cgy', label: "target enchantment card that isn't a God" }]);
+  // Abyssal Harvester
+  if (l === "exile target creature card from a graveyard that was put there this turn. create a token that's a copy of it, except it's a nightmare in addition to its other types. then exile all other nightmare tokens you control")
+    return done([{ kind: 'b192C-nightmare', bind: 'b192Cgy' }], [{ kind: 'b101-gy-cards', b192C: 'creature-this-turn', max: 1, min: 1, bind: 'b192Cgy', label: 'target creature card that was put into a graveyard this turn' }]);
+  // High Perfect Morcant
+  if (l === 'each opponent blights 1') return done([{ kind: 'b192C-each-blight', bind: 'b192Ceach' }], [{ kind: 'b192C-each-pick', bind: 'b192Ceach', prompt: 'Put a -1/-1 counter on a creature you control (blight 1).' }]);
+  // Tempting Contract
+  if (l === 'each opponent may create a treasure token. for each opponent who does, you create a treasure token') {
+    a = c('Create a Treasure token.');
+    return ok(a) && !a.requirements.length ? done([{ kind: 'b192C-contract', bind: 'b192Cyes', make: a.effects }], [{ kind: 'b192C-each-may', bind: 'b192Cyes', prompt: 'Create a Treasure token? If you do, the contract’s controller creates one too.', yes: 'Create a Treasure' }]) : null;
+  }
+  // White Plume Adventurer
+  if (l === "untap a creature you control. if you've completed a dungeon, untap all creatures you control instead")
+    return done([{ kind: 'b192C-plume', bind: 'b192Cpick' }], [{ kind: 'b192C-plume', bind: 'b192Cpick' }]);
+  // Krark, the Thumbless
+  if (l === "flip a coin. if you lose the flip, return that spell to its owner's hand. if you win the flip, copy that spell, and you may choose new targets for the copy") {
+    a = c('Flip a coin. If you win the flip, copy that spell. You may choose new targets for the copy.');
+    return ok(a) && !a.requirements.length && a.effects.length === 3 && a.effects[2].kind === 'copy-stack'
+      ? done([...a.effects, { kind: 'condition', test: 'coin', won: false, skip: 1 }, { kind: 'b192C-spell-to-hand', bind: 'eventStackId' }]) : null;
+  }
+  // Geode Golem
+  if ((m = l.match(/^(you may )?cast your commander from the command zone without paying its mana cost$/)))
+    return done([{ kind: 'b192C-cast-commander', bind: 'b192Cpick' }], [{ kind: 'b192C-commander', bind: 'b192Cpick', may: !!m[1] }]);
+  // Papalymo Totolymo
+  if (l === 'each opponent who lost life this turn sacrifices a creature with the greatest power among creatures they control')
+    return done([{ kind: 'sacrifice-chosen', bind: 'b192Cpick' }], [{ kind: 'b192C-bled-greatest', bind: 'b192Cpick' }]);
+  // Astarion's Thirst
+  if (l === 'exile target creature. put x +1/+1 counters on a commander creature you control, where x is the power of the creature exiled this way') {
+    a = c('Exile target creature.');
+    return ok(a) && a.requirements.length === 1 ? done([{ kind: 'b192C-thirst', bind: a.effects[0].bind, pick: 'b192Cpick' }], [...a.requirements, { kind: 'b192C-commander-creature', bind: 'b192Cpick', not: a.effects[0].bind }]) : null;
+  }
+  // Skullwinder
+  if (l === 'return target card from your graveyard to your hand, then choose an opponent. that player returns a card from their graveyard to their hand') {
+    a = c('Return target card from your graveyard to your hand.');
+    return ok(a) && a.requirements.length === 1 ? done([...a.effects, { kind: 'b192C-own-return', bind: 'b192Cpick' }], [...a.requirements, { kind: 'b192C-opp-return', bind: 'b192Cpick' }]) : null;
+  }
+  // Spellstutter Sprite
+  if (l === 'counter target spell with mana value x or less, where x is the number of faeries you control')
+    return done([{ kind: 'b192C-stutter', bind: 'b192Cstack' }], [{ kind: 'b101-gy-cards', b192C: 'stutter', max: 1, min: 1, bind: 'b192Cstack', label: 'target spell with mana value less than or equal to the number of Faeries you control' }]);
+  // Frontline Medic
+  if (l === 'counter target spell with {x} in its mana cost unless its controller pays {3}') {
+    a = c('Counter target spell unless its controller pays {3}.');
+    const q = ok(a) && a.requirements.length === 1 && a.requirements[0].kind === 'stack-target' ? a.requirements[0] : null;
+    return q ? done(a.effects, [{ kind: 'b101-gy-cards', b192C: 'x-spell', single: true, max: 1, min: 1, bind: q.bind, label: 'target spell with {X} in its mana cost' }]) : null;
+  }
+  // Riverchurn Monument, Communal Brewing
+  if (l === 'any number of target players each mill two cards') return done([{ kind: 'b192C-each-of', bind: 'b192Cwho', what: 'mill', amount: 2 }], [{ kind: 'multi-target', bind: 'b192Cwho', scope: 'target player', min: 0, max: 99, label: 'Choose any number of target players' }]);
+  if (l === 'any number of target players each mill cards equal to the number of cards in their graveyard') return done([{ kind: 'b192C-each-of', bind: 'b192Cwho', what: 'mill', amount: 'graveyard' }], [{ kind: 'multi-target', bind: 'b192Cwho', scope: 'target player', min: 0, max: 99, label: 'Choose any number of target players' }]);
+  if (l === 'any number of target opponents each draw a card. put an ingredient counter on this enchantment, then put an ingredient counter on it for each card drawn this way')
+    return done([{ kind: 'b192C-each-of', bind: 'b192Cwho', what: 'draw', amount: 1, counter: 'ingredient' }], [{ kind: 'multi-target', bind: 'b192Cwho', scope: 'target opponent', min: 0, max: 99, label: 'Choose any number of target opponents' }]);
+  if (l === 'that creature enters with x additional +1/+1 counters on it, where x is the number of ingredient counters on this enchantment') return done([{ kind: 'b192C-spell-counters', counter: 'ingredient' }]);
+  // Dread Summons
+  if (l === 'each player mills x cards. for each creature card put into a graveyard this way, you create a tapped 2/2 black zombie creature token') {
+    a = c('Each player mills X cards. Create a tapped 2/2 black Zombie creature token for each creature card put into a graveyard this way.');
+    return ok(a) && a.effects.length === 2 && a.effects[1].tapped ? a : null;
+  }
+  // Abdel Adrian, Gorion's Ward
+  if ((m = l.match(/^exile any number of other nonland permanents you control until (.+?) leaves the battlefield\. create a 1\/1 white soldier creature token for each permanent exiled this way$/)) && [String(sourceName).toLowerCase(), String(sourceName).split(',')[0].toLowerCase(), 'this creature'].includes(m[1])) {
+    a = c('Create a 1/1 white Soldier creature token.');
+    return ok(a) && a.effects.length === 1 && !a.requirements.length ? done([{ kind: 'b192C-adrian', bind: 'b192Cpick', make: a.effects[0] }], [{ kind: 'b192C-own-nonland', bind: 'b192Cpick' }]) : null;
+  }
+  // Thief of Sanity
+  if (l === "look at the top three cards of that player's library, exile one of them face down, then put the rest into their graveyard. you may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell")
+    return done([{ kind: 'b192C-thief', bind: 'b192Cpick' }], [{ kind: 'b192C-thief', bind: 'b192Cpick' }]);
+  // Florian, Voldaren Scion
+  if (l === 'look at the top x cards of your library, where x is the total amount of life your opponents lost this turn. exile one of those cards and put the rest on the bottom of your library in a random order. you may play the exiled card this turn')
+    return done([{ kind: 'b192C-florian', bind: 'b192Cpick' }], [{ kind: 'b192C-florian', bind: 'b192Cpick' }]);
+  // Diamond City
+  if (l === 'move a shield counter from this land onto target creature')
+    return done([{ kind: 'b192C-move-shield', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }]);
+  // Tromell, Seymour's Butler
+  if (l === 'proliferate x times, where x is the number of nontoken creatures you control that entered this turn') {
+    a = c('Proliferate.');
+    return ok(a) && a.effects.length === 1 ? done([{ kind: 'b192C-proliferate-x', bind: 'b192Cprol' }], [{ kind: 'b192C-proliferate-x', bind: 'b192Cprol' }]) : null;
+  }
   return null;
+}
+
+// ---------------------------------------------------------------- shared by the questions and the effects
+const cardPower = (game, c) => Number(definitionFor(game, c)?.power) || 0;
+const GY_FITS = {
+  power2: (game, c) => { const d = definitionFor(game, c); return isType(d, 'Creature') && cardPower(game, c) <= 2; },
+  nongod: (game, c) => { const d = definitionFor(game, c); return isType(d, 'Enchantment') && !hasSub(d, 'God'); },
+  'creature-this-turn': (game, c) => isType(definitionFor(game, c), 'Creature') && c.gyTurnB185A === game.turnNumber
+};
+const stackMv = (game, x) => { const d = definitionFor(game, x.card); return mvOf(d) + (String(d?.manaCost || '').match(/\{X\}/g) || []).length * Number(x.xValue ?? x.effectBindings?.X ?? 0); };
+const isSpell = x => (x.kind === 'spell' || x.kind === 'spell-copy') && !!x.card;
+const faeries = (game, pid) => fieldOf(game).filter(x => x.ctrl === pid && !x.c.faceDownKind && hasSub(x.d, 'Faerie')).length;
+const lostThisTurn = (game, pid) => { const x = game.lostLifeAmount?.[pid]; return x?.turn === game.turnNumber ? Number(x.n || 0) : 0; };
+const bledTotal = (game, pid) => (game.players || []).filter(p => p.playerId !== pid).reduce((n, p) => n + lostThisTurn(game, p.playerId), 0);
+const dungeonDone = p => Number(p?.dungeonsCompleted || p?.counters?.dungeonsCompleted || 0) > 0;
+const commanderIds = p => new Set((p?.commanders || []).map(x => x.cardId));
+const freshCreatures = (game, pid) => fieldOf(game).filter(x => x.ctrl === pid && !x.c.token && isType(x.d, 'Creature') && Number(x.c.enteredTurn ?? -1) === Number(game.turnNumber)).length;
+
+// ---------------------------------------------------------------- cast-time picks (b101-gy-cards with b192C): graveyard cards or spells
+export function gatherGyB192C(game, ctx, req, bindings, ask, key, title, base, util) {
+  const me = ctx.player;
+  let rows;
+  if (req.b192C === 'stutter' || req.b192C === 'x-spell') {
+    const n = req.b192C === 'stutter' ? faeries(game, me.playerId) : 0;
+    rows = (game.stack || []).filter(isSpell).filter(x => (req.b192C === 'stutter' ? stackMv(game, x) <= n : /\{X\}/.test(String(definitionFor(game, x.card)?.manaCost || ''))))
+      .map(x => ({ id: x.id, label: x.label || definitionFor(game, x.card)?.name || 'Spell', sub: `${playerOf(game, x.controllerId)?.displayName || ''} — spell on the stack`, definitionId: x.sourceDefinitionId }));
+  } else {
+    const fits = GY_FITS[req.b192C];
+    rows = (req.mine ? [me] : living(game)).flatMap(p => (p.deck.graveyard || []).filter(x => fits(game, x)).map(x => util.cardOption(game, x, p, `${p.displayName}'s graveyard`)));
+  }
+  const got = rows.length ? [].concat(ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: `Choose ${req.label}.`, min: Math.min(Number(req.min || 0), rows.length), max: Math.min(req.max, rows.length), targeting: true, options: rows })) || []) : [];
+  bindings[req.bind] = req.single ? got[0] || null : got;
+  return true;
 }
 
 // ---------------------------------------------------------------- choices made as the spell or ability resolves
@@ -95,6 +232,84 @@ export function gatherB192C(game, ctx, req, bindings, ask, key, title, base, uti
     const lands = xs => (xs || []).filter(x => isType(definitionFor(game, x), 'Land'));
     const rows = [...lands(me.deck.hand).map(x => row(x, me, 'In your hand')), ...lands(lib).map(x => row(x, me, 'You draw this')), ...lands(me.deck.graveyard).map(x => row(x, me, 'In your graveyard'))];
     return set(one('land', me, rows, 'You may put a land card onto the battlefield.', { private: true, allowNone: true, noneLabel: 'None' }));
+  }
+  const field = (q, f = () => true) => fieldOf(game).filter(x => x.ctrl === q.playerId && f(x)).map(x => row(x.c, q, `Power ${effectivePower(x.c, x.d, game)}`));
+  const creature = x => isType(x.d, 'Creature');
+  if (k === 'b192C-any-grave') {
+    const rows = living(game).flatMap(p => [...(p.deck.graveyard || []).map(x => [x, `${p.displayName}'s graveyard`]), ...(p.deck.remainingLibrary || []).slice(0, req.plusMill).map(x => [x, `${p.displayName} mills this`])]
+      .filter(([x]) => isType(definitionFor(game, x), 'Creature')).map(([x, where]) => row(x, p, where)));
+    return set(one('raise', me, rows, 'Choose a creature card to put onto the battlefield under your control.'));
+  }
+  if (k === 'b192C-doomed') {
+    const rows = fieldOf(game).filter(x => creature(x) && !x.c.token && !x.c.faceDownKind && isType(game.cardDefinitions[x.c.definitionId], 'Creature') && !isIndestructible(x.c, x.d) && !Number(x.c.counters?.shield || 0) && !(x.c.replacementCounters?.regeneration))
+      .map(x => row(x.c, x.p, `${x.p.displayName}'s creature`));
+    return set(one('raise', me, rows, 'All creatures are destroyed. Choose the creature card to return to the battlefield under your control.'));
+  }
+  if (k === 'b192C-each-pick') {
+    const out = {};
+    for (const q of oppsOf(game, me.playerId)) {
+      const rows = field(q, creature);
+      if (rows.length) out[q.playerId] = rows.length === 1 ? rows[0].id : one(`pick:${q.playerId}`, q, rows, req.prompt, { title: `${name} — ${q.displayName}` });
+    }
+    return set(out);
+  }
+  if (k === 'b192C-each-may') {
+    const yes = [];
+    for (const q of oppsOf(game, me.playerId)) if (one(`may:${q.playerId}`, q, [{ id: 'yes', label: req.yes }, { id: 'no', label: 'No' }], req.prompt, { title: `${name} — ${q.displayName}` }) === 'yes') yes.push(q.playerId);
+    return set(yes);
+  }
+  if (k === 'b192C-plume') {
+    if (dungeonDone(me)) return set(null);
+    return set(one('untap', me, field(me, creature).map(r => ({ ...r, sub: locateCardInGame(game, r.id)?.card.tapped ? 'Tapped' : 'Untapped' })), 'Untap a creature you control.'));
+  }
+  if (k === 'b192C-commander') {
+    const ids = commanderIds(me), rows = (me.deck.commandZone || []).filter(x => ids.has(x.definitionId) || x.isCommander).map(x => row(x, me, 'In the command zone'));
+    if (!rows.length) return set(null);
+    return set(rows.length === 1 && !req.may ? rows[0].id : one('commander', me, rows, 'Cast your commander without paying its mana cost?', { allowNone: req.may, noneLabel: "Don't cast it" }));
+  }
+  if (k === 'b192C-bled-greatest') {
+    const out = [];
+    for (const q of oppsOf(game, me.playerId)) {
+      if (!lostThisTurn(game, q.playerId)) continue;
+      const mine = fieldOf(game).filter(x => x.ctrl === q.playerId && creature(x));
+      if (!mine.length) continue;
+      const top = Math.max(...mine.map(x => effectivePower(x.c, x.d, game))), tied = mine.filter(x => effectivePower(x.c, x.d, game) === top);
+      out.push(tied.length === 1 ? tied[0].c.instanceId : one(`sac:${q.playerId}`, q, tied.map(x => row(x.c, q, `Power ${top}`)), `Sacrifice a creature with the greatest power (${top}).`, { title: `${name} — ${q.displayName}` }));
+    }
+    return set(out);
+  }
+  if (k === 'b192C-commander-creature') {
+    const all = new Set((game.players || []).flatMap(p => [...commanderIds(p)]));
+    const rows = fieldOf(game).filter(x => x.ctrl === me.playerId && creature(x) && !x.c.token && x.c.instanceId !== bindings[req.not] && (all.has(x.c.definitionId) || x.c.isCommander)).map(x => row(x.c, me, 'Commander'));
+    return set(rows.length === 1 ? rows[0].id : one('commander', me, rows, 'Choose a commander creature you control to get the +1/+1 counters.'));
+  }
+  if (k === 'b192C-opp-return') {
+    const opps = oppsOf(game, me.playerId);
+    if (!opps.length) return set(null);
+    const who = opps.length === 1 ? opps[0].playerId : one('who', me, opps.map(p => ({ id: p.playerId, label: p.displayName, sub: `${(p.deck.graveyard || []).length} cards in graveyard` })), 'Choose an opponent: they return a card from their graveyard to their hand.');
+    const q = playerOf(game, who), rows = (q?.deck.graveyard || []).map(x => row(x, q, 'Your graveyard'));
+    return set(rows.length ? one('back', q, rows, 'Return a card from your graveyard to your hand.', { title: `${name} — ${q.displayName}` }) : null);
+  }
+  if (k === 'b192C-own-nonland') {
+    const rows = fieldOf(game).filter(x => x.ctrl === me.playerId && x.c.instanceId !== bindings.sourceId && !isType(x.d, 'Land')).map(x => row(x.c, me, head(x.d).trim()));
+    return set(rows.length ? [].concat(ask(`${key}:exile`, () => ({ ...base, playerId: me.playerId, cancellable: false, kind: 'choose-many', title: name, prompt: 'Exile any number of other nonland permanents you control.', options: rows, min: 0, max: rows.length })) || []) : []);
+  }
+  if (k === 'b192C-thief' || k === 'b192C-florian') {
+    const q = k === 'b192C-thief' ? playerOf(game, bindings.eventPlayer) : me;
+    const rows = (q?.deck.remainingLibrary || []).slice(0, k === 'b192C-thief' ? 3 : bledTotal(game, me.playerId)).map(x => row(x, q, `Top of ${q.displayName}'s library`));
+    return set(rows.length ? one('exile', me, rows, k === 'b192C-thief' ? 'Exile one of these face down; the rest go to their graveyard.' : 'Exile one of these; you may play it this turn. The rest go to the bottom.', { private: true }) : null);
+  }
+  if (k === 'b192C-proliferate-x') {
+    const out = [];
+    for (let i = 0, n = freshCreatures(game, me.playerId); i < n; i++) {
+      const rows = [];
+      for (const q of living(game)) {
+        if (Number(q.poison || 0) > 0) rows.push({ id: `player|${q.playerId}|poison`, label: q.displayName, sub: `poison (${q.poison})` });
+        for (const { c, d } of fieldOf(game).filter(x => x.p === q)) if (Object.values(c.counters || {}).some(v => Number(v) > 0)) rows.push({ id: c.instanceId, label: d?.name || 'A permanent', sub: Object.entries(c.counters).filter(([, v]) => Number(v) > 0).map(([t, v]) => `${t} (${v})`).join(', '), instanceId: c.instanceId, definitionId: c.definitionId });
+      }
+      out.push(rows.length ? [].concat(ask(`${key}:prol${i}`, () => ({ ...base, playerId: me.playerId, cancellable: false, kind: 'choose-many', title: name, prompt: `Proliferate (${i + 1} of ${n}): choose any number.`, options: rows, min: 0, max: rows.length })) || []) : []);
+    }
+    return set(out);
   }
   return set(null);
 }
@@ -164,7 +379,155 @@ export function applyB192C(game, controllerId, effect, bindings, notes, run, emi
     notes.push(`${me?.displayName} puts ${label(game, h.card)} onto the battlefield.`);
     return true;
   }
+  if (k === 'b192C-note-colors') { const h = onField(game, got); bindings.b192Ccolors = h ? (definitionFor(game, h.card)?.colors || []).slice() : null; return true; }
+  if (k === 'b192C-legends-protection') {
+    const W = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+    for (const c of bindings.b192Ccolors || []) if (W[c]) run([{ kind: 'grant-keyword-each', scope: 'you', filter: 'creature|type:legendary', keyword: `protection from ${W[c]}`, expires: 'cleanup' }]);
+    return true;
+  }
+  if (k === 'b192C-raise') {
+    const h = got && locateCardInGame(game, got);
+    if (h?.zone !== 'graveyard') { notes.push('No creature card returns.'); return true; }
+    move(got, 'battlefield', { controllerId });
+    if (effect.zombie && onField(game, got)) run([{ kind: 'animate', bind: 'b192Cz', addTypes: [], subtypes: ['Zombie'], keywords: [], addColors: ['B'], colors: [], expires: null }], { b192Cz: got });
+    notes.push(`${label(game, h.card)} enters the battlefield under ${me?.displayName}'s control.`);
+    return true;
+  }
+  if (k === 'b192C-gy-return') {
+    const back = [];
+    for (const id of [].concat(got || [])) {
+      const h = locateCardInGame(game, id);
+      if (h?.zone !== 'graveyard' || !GY_FITS[effect.filter](game, h.card)) continue;
+      move(id, effect.to, effect.to === 'battlefield' ? { controllerId } : {});
+      back.push(id);
+      notes.push(`${label(game, h.card)} returns to ${effect.to === 'battlefield' ? 'the battlefield' : "its owner's hand"}.`);
+    }
+    if (effect.counter) for (const id of back) if (onField(game, id)) run([{ kind: 'counter', bind: 'b192Cx', counter: '+1/+1', amount: 1 }], { b192Cx: id });
+    return true;
+  }
+  if (k === 'b192C-nightmare') {
+    const id = [].concat(got || [])[0], h = id && locateCardInGame(game, id);
+    if (h?.zone !== 'graveyard') { notes.push('The target is no longer in a graveyard.'); return true; }
+    const before = new Set((me.deck.battlefield || []).map(x => x.instanceId));
+    move(id, 'exile');
+    run([{ kind: 'copy-of', bind: 'b192Cx', amount: 1 }, { kind: 'animate', bind: '__lastMade', addTypes: [], subtypes: ['Nightmare'], keywords: [], colors: [], expires: null }], { b192Cx: id });
+    for (const { c, ctrl, d } of fieldOf(game)) if (ctrl === controllerId && c.token && before.has(c.instanceId) && hasSub(d, 'Nightmare')) move(c.instanceId, 'exile');
+    return true;
+  }
+  if (k === 'b192C-each-blight') {
+    for (const [pid, id] of Object.entries(got || {})) { const h = onField(game, id); if (h && ctrlOf(h.card, h.player) === pid) run([{ kind: 'counter', bind: 'b192Cx', counter: '-1/-1', amount: 1 }], { b192Cx: id }); }
+    return true;
+  }
+  if (k === 'b192C-contract') {
+    const yes = [].concat(got || []);
+    for (const pid of yes) run(effect.make, {}, pid);
+    for (let i = 0; i < yes.length; i++) run(effect.make);
+    if (!yes.length) notes.push('No opponent takes the contract.');
+    return true;
+  }
+  if (k === 'b192C-plume') {
+    if (dungeonDone(me)) run([{ kind: 'untap-each', scope: 'you', filter: 'creature' }]);
+    else if (onField(game, got)) run([{ kind: 'untap', bind: 'b192Cx' }], { b192Cx: got });
+    return true;
+  }
+  if (k === 'b192C-spell-to-hand') {
+    if (!(game.stack || []).some(x => x.id === got && isSpell(x))) { notes.push('The spell is no longer on the stack.'); return true; }
+    run([{ kind: 'bounce', bind: 'eventStackId' }]);
+    return true;
+  }
+  if (k === 'b192C-cast-commander') {
+    const c = got && (me.deck.commandZone || []).find(x => x.instanceId === got);
+    if (!c) return true;
+    game.flow = game.flow || {};
+    game.flow.freeCastQueue = [...(game.flow.freeCastQueue || []), { playerId: controllerId, instanceId: got, cost: '', label: 'Cast without paying its mana cost' }];
+    notes.push(`${me.displayName} casts ${label(game, c)} without paying its mana cost.`);
+    return true;
+  }
+  if (k === 'b192C-thirst') {
+    const h = onField(game, got);
+    if (!h) { notes.push('The creature is no longer on the battlefield.'); return true; }
+    const n = Math.max(0, effectivePower(h.card, definitionFor(game, h.card), game));
+    run([{ kind: 'exile', bind: effect.bind }]);
+    if (onField(game, got)) return true;
+    if (n && onField(game, bindings[effect.pick])) run([{ kind: 'counter', bind: effect.pick, counter: '+1/+1', amount: n }]);
+    return true;
+  }
+  if (k === 'b192C-own-return') {
+    const h = got && locateCardInGame(game, got);
+    if (h?.zone === 'graveyard') { move(got, 'hand'); notes.push(`${label(game, h.card)} returns to its owner's hand.`); }
+    return true;
+  }
+  if (k === 'b192C-stutter') {
+    const id = [].concat(got || [])[0], x = (game.stack || []).find(y => y.id === id && isSpell(y));
+    if (!x || stackMv(game, x) > faeries(game, controllerId)) { notes.push('The target spell is no longer legal.'); return true; }
+    run([{ kind: 'counter-spell', bind: 'b192Cx' }], { b192Cx: id });
+    return true;
+  }
+  if (k === 'b192C-each-of') {
+    let drawn = 0;
+    for (const p of [].concat(got || []).map(id => playerOf(game, id)).filter(q => q && !q.eliminated)) {
+      const n = effect.amount === 'graveyard' ? (p.deck.graveyard || []).length : effect.amount, had = p.deck.hand.length;
+      if (n) run([{ kind: effect.what, scope: 'you', amount: n }], {}, p.playerId);
+      drawn += Math.max(0, p.deck.hand.length - had);
+    }
+    if (effect.counter && onField(game, bindings.sourceId)) run([{ kind: 'counter', bind: 'sourceId', counter: effect.counter, amount: 1 }, ...(drawn ? [{ kind: 'counter', bind: 'sourceId', counter: effect.counter, amount: drawn }] : [])]);
+    return true;
+  }
+  if (k === 'b192C-spell-counters') {
+    const x = (game.stack || []).find(y => y.id === bindings.eventStackId && isSpell(y)), n = Number((locateCardInGame(game, bindings.sourceId)?.card.counters || {})[effect.counter] || 0);
+    if (x && n) { x.card.entryCountersB185A = Number(x.card.entryCountersB185A || 0) + n; notes.push(`${label(game, x.card)} will enter with ${n} additional +1/+1 counter${n === 1 ? '' : 's'}.`); }
+    return true;
+  }
+  if (k === 'b192C-adrian') {
+    let n = 0;
+    if (!onField(game, bindings.sourceId)) { notes.push('It has already left the battlefield: nothing is exiled.'); return true; }
+    for (const id of [].concat(got || [])) { if (!onField(game, id)) continue; run([{ kind: 'exile', bind: 'b192Cx', untilLeaves: true }], { b192Cx: id }); if (!onField(game, id)) n++; }
+    if (n) run([{ ...effect.make, amount: n }]);
+    return true;
+  }
+  if (k === 'b192C-thief' || k === 'b192C-florian') {
+    const thief = k === 'b192C-thief', q = thief ? playerOf(game, bindings.eventPlayer) : me;
+    const top = (q?.deck.remainingLibrary || []).slice(0, thief ? 3 : bledTotal(game, controllerId)), card = top.find(x => x.instanceId === got) || top[0];
+    if (!card) return true;
+    if (thief) card.faceDownExile = true;
+    const moved = move(card.instanceId, 'exile');
+    moved.card.playPermission = { playerId: controllerId, until: thief ? 'forever' : 'turn', grantedTurn: game.turnNumber, castOnly: thief, free: false, anyMana: thief };
+    const rest = top.filter(x => x !== card);
+    if (!thief) for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    for (const x of rest) move(x.instanceId, thief ? 'graveyard' : 'library', thief ? {} : { position: 'bottom' });
+    notes.push(thief ? `${me.displayName} exiles a card face down from ${q.displayName}'s library.` : `${me.displayName} exiles ${label(game, card)} and may play it this turn.`);
+    return true;
+  }
+  if (k === 'b192C-move-shield') {
+    const from = onField(game, bindings.sourceId), to = onField(game, got);
+    if (!from || !to || !Number(from.card.counters?.shield || 0)) { notes.push('There is no shield counter to move.'); return true; }
+    from.card.counters.shield = Number(from.card.counters.shield) - 1;
+    if (!from.card.counters.shield) delete from.card.counters.shield;
+    run([{ kind: 'counter', bind: effect.bind, counter: 'shield', amount: 1 }]);
+    return true;
+  }
+  if (k === 'b192C-proliferate-x') {
+    for (const ids of got || []) {
+      for (const id of ids) {
+        const pm = String(id).match(/^player\|(.+)\|poison$/);
+        if (pm) { const q = playerOf(game, pm[1]); if (q && Number(q.poison || 0) > 0) q.poison = Number(q.poison) + 1; continue; }
+        const h = onField(game, id);
+        for (const t of Object.keys(h?.card.counters || {})) if (Number(h.card.counters[t]) > 0) run([{ kind: 'counter', bind: 'b192Cx', counter: t, amount: 1 }], { b192Cx: id });
+      }
+      emit({ type: 'proliferate', controllerId });
+    }
+    return true;
+  }
   return true;
+}
+
+// ---------------------------------------------------------------- activation-b64r.js: "Activate only if …"
+export function activationPartB192C(s) {
+  if (/^if two or more creatures entered the battlefield under your control this turn$/i.test(s))
+    return (g, pl) => ((g.turnTally?.turn === g.turnNumber ? g.turnTally.entered : null) || []).filter(x => x.controllerId === pl.playerId && /\bCreature\b/.test(String(x.typeLine).split('—')[0])).length >= 2 ? null : 'Only if two or more creatures entered under your control this turn.';
+  if (/^if an opponent was dealt combat damage by a legendary creature this turn$/i.test(s))
+    return (g, pl) => ((g.turnTally?.turn === g.turnNumber ? g.turnTally.combatHits : null) || []).some(x => x.playerId !== pl.playerId && /\bLegendary\b/.test(x.typeLine)) ? null : 'Only if a legendary creature dealt combat damage to an opponent this turn.';
+  return null;
 }
 
 // ---------------------------------------------------------------- watchers (effects-b128C.js): "whenever you attack this turn"
