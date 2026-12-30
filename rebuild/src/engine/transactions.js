@@ -1,5 +1,6 @@
 import { noteEmergeB198A, goblinsB198A } from './effects-b198A.js';   // b198A
 import { spellCastB195B } from './effects-b195B.js';   // b195B
+import { fitsMvB198B } from './effects-b198B.js';   // b198B
 import { keepFireManaB192C } from './effects-b192C.js';   // b192C
 import { manaExtras } from './mana-extras.js';
 import { useNextLessB135C } from './effects-b135C.js';   // b135C
@@ -435,7 +436,7 @@ function putSpellOnStack(game, player, action, deck) {
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || '')) && grantFitsB159B(perms[k], castDef?.typeLine)) { if (perms[k].keyword === 'storm') stackObject.grantedStormB155B = true; if (perms[k].keyword === 'cascade') stackObject.grantedCascadeB159B = true; /* b159B: typed grants (Smoldering Stagecoach) and allTypes (Võx); the spell remembers a cascade grant for castTriggers */ perms.splice(k, 1); }   // b155B: a typed grant (storm on the next instant or sorcery) waits for a spell of that type; the spell remembers it (castTriggers runs after this)
-  { const ci = perms.findIndex(x => x?.kind === 'b157A-next-copy' || (x?.kind === 'b159A-next-copy' && new RegExp(`\\b(?:${x.types})\\b`, 'i').test(castDef?.typeLine || '')));   // b159A: Tzaangor Shaman (instants and sorceries only)
+  { const ci = perms.findIndex(x => x?.kind === 'b157A-next-copy' || (x?.kind === 'b159A-next-copy' && new RegExp(`\\b(?:${x.types})\\b`, 'i').test(castDef?.typeLine || '') && fitsMvB198B(x, castDef, stackObject)));   // b159A: Tzaangor Shaman (instants and sorceries only)
     if (ci >= 0) { stackObject.grantedCopyB157A = true; if (perms[ci].copies) stackObject.copiesB182A = perms[ci].copies; /* b182A: Storm King's Thunder */ perms.splice(ci, 1); } }   // b157A: Flamehold Grappler "copy the next spell you cast this turn when you cast it" (castTriggers queues the copy)
   useNextLessB135C(perms, castDef);   // b135C
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-cost-less') perms.splice(k, 1);   // b119A: "The next spell you cast this turn costs {N} less" is used up by this spell
@@ -1077,9 +1078,10 @@ export function createTransactionEngine(game) {
       }
       else if (action.type === 'play-land') {
         const hit = locate(deck, action.instanceId);
-        if (!hit || hit.z !== 'hand')
+        if (!hit || (hit.z !== 'hand' && !(hit.z === 'exile' && hit.card.playPermission?.playerId === player.playerId)))   // b198B: "you may play that card" for a land in exile threw here
           throw new Error('Land must be in hand');
         const [card] = hit.a.splice(hit.i, 1);
+        delete card.playPermission; delete card.hiddenExile;   // b198B
         if (Number.isInteger(action.activeFaceIndex))
           card.activeFaceIndex = action.activeFaceIndex;
         card.zone = 'battlefield';

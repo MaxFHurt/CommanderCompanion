@@ -56,6 +56,7 @@ import { gatherB194B } from '../engine/effects-b194B.js';   // b194B
 import { gatherB195B, costB195B } from '../engine/effects-b195B.js';   // b195B
 import { gatherB196B } from '../engine/effects-b196B.js';   // b196B
 import { gatherB197B } from '../engine/effects-b197B.js';   // b197B
+import { gatherB198B, castTextB198B, revealDragonB198B } from '../engine/effects-b198B.js';   // b198B
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
@@ -287,6 +288,7 @@ const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice
 // b116A: "Reinforce N" (not X) is a hand ability read from the card text by legal.js / transactions.js, so the spell never resolves it.
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, teamwork = false, surged = false, awaken = 0, altPaid = '' } = {}) {
   let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Ripple \d|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
+  t = castTextB198B(t, text, bargained);   // b198B: Voltage Surge, Dragonlord's Prerogative
   t = t.replace(/Corrupted — (?=This spell costs \{\d+\} less to cast if an opponent has three or more poison counters\.)/g, '');   // b171B: the ability word goes with its cost line (Distorted Curiosity)
   t = t.replace(/(?:^|\n)Corrupted \u2014 As long as an opponent has three or more poison counters and this card is in your graveyard, it has flashback (?:\{[^}]+\})+\.?/gi, '');   // b187A: Viral Spawning (casting.js adds the graveyard cast)
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
@@ -478,12 +480,12 @@ function runPlay(game, op, ask) {
   if (extras.casualty || extras.bargain) {
     // Casualty N: sacrifice a creature with power N or greater to copy the spell. Bargain: sacrifice an artifact, enchantment or token.
     const n = extras.casualty === 'X' ? 0 : Number(extras.casualty || 0);
-    const rows = player.deck.battlefield.filter(c => extras.casualty ? /\bCreature\b/.test(defOf(game, c)?.typeLine || '') && effectivePower(c, defOf(game, c), game) >= n : (c.token || /\b(?:Artifact|Enchantment)\b/.test(defOf(game, c)?.typeLine || '')))
+    const rows = player.deck.battlefield.filter(c => extras.casualty ? /\bCreature\b/.test(defOf(game, c)?.typeLine || '') && effectivePower(c, defOf(game, c), game) >= n : (extras.bargainArtifact ? /\bArtifact\b/.test(defOf(game, c)?.typeLine || '') /* b198B: Voltage Surge */ : c.token || /\b(?:Artifact|Enchantment)\b/.test(defOf(game, c)?.typeLine || '')))
       .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Permanent', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
     if (rows.length) {
-      const pick = ask(extras.casualty ? 'casualty' : 'bargain', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — ${extras.casualty ? `casualty ${extras.casualty}` : 'bargain'}`,
-        prompt: extras.casualty ? `You may sacrifice a creature with power ${n} or greater; if you do, the spell is copied.` : 'You may sacrifice an artifact, enchantment or token to bargain.',
-        options: [{ id: 'none', label: extras.casualty ? 'No casualty' : 'Don’t bargain' }, ...rows] }));
+      const pick = ask(extras.casualty ? 'casualty' : 'bargain', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — ${extras.casualty ? `casualty ${extras.casualty}` : extras.bargainArtifact ? 'additional cost' : 'bargain'}`,
+        prompt: extras.casualty ? `You may sacrifice a creature with power ${n} or greater; if you do, the spell is copied.` : extras.bargainArtifact ? 'You may sacrifice an artifact as an additional cost.' /* b198B */ : 'You may sacrifice an artifact, enchantment or token to bargain.',
+        options: [{ id: 'none', label: extras.casualty ? 'No casualty' : extras.bargainArtifact ? 'Sacrifice nothing' : 'Don’t bargain' }, ...rows] }));
       if (pick && pick !== 'none') { if (extras.casualty) casualtyId = pick; else bargainId = pick; }
     }
   }
@@ -848,6 +850,7 @@ function runPlay(game, op, ask) {
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
   if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
+  if (!faceDown && revealDragonB198B(game, player, card, def, ask)) { bindings.revealedDragonB198B = true; log(game, `${player.displayName} reveals a Dragon card from their hand.`, { type: 'cast' }); }   // b198B
   if (costChosenPower !== null) bindings.costChosenPower = costChosenPower;   // Monstrous Emergence: the chosen creature's (or revealed card's) power
   const stackId = newId('stack');
   const where = commander ? ' from the command zone' : card.zone === 'graveyard' ? ' from the graveyard' : card.zone === 'exile' ? ' from exile' : '';
@@ -1850,6 +1853,7 @@ function runResolve(game, op, ask) {
   }
   gatherB197B(game, top, player, bindings, ask);   // b197B
   delete bindings.b197BplanFor; delete bindings.b197Bpay;   // b197B
+  gatherB198B(game, top, player, bindings, ask);   // b198B
   gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 

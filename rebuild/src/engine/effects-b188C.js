@@ -129,6 +129,7 @@ export function wholeB188C(text, compileFn, sourceName = 'This card') {
 export function castStateB188C(game, player) {
   const mine = fieldOf(game, player.playerId);
   return {
+    dragon: mine.some(c => hasSub(definitionFor(game, c), 'Dragon')),   // b198B: Dragonlord's Prerogative
     mount: mine.some(c => hasSub(definitionFor(game, c), 'Mount')),
     modified: mine.filter(c => isType(definitionFor(game, c), 'Creature') && isModifiedB125B(game, c)).length,
   };

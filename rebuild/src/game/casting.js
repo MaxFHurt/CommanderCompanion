@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { optionalArtifactB198B, costLessB198B } from '../engine/effects-b198B.js';   // b198B
 import { lessForEachB192C } from '../engine/effects-b192C.js';   // b192C
 import { costLessB187A, corruptedFlashbackB187A } from '../engine/effects-b187A.js';   // b187A
 import { flashbackLifeB191A } from '../engine/effects-b191A.js';   // b191A
@@ -147,6 +148,7 @@ export function costChanges(game, player, def, card) {
   { const n = costLessB147C(game, player, def); if (n) { delta -= n; notes.push(`${n} less (differently named lands)`); } }   // b147C: Cloak and Phaser
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB189A(player, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b115X: b189A: The End
+  { const n = costLessB198B(game, def); if (n) { delta -= n; notes.push(`${n} less (Cheering Fanatic)`); } }   // b198B
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
   { const n = costLessB182A(game, player, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b182A: Will, Scion of Peace (white and/or blue spells this turn)
   { const n = costLessB187A(game, player, def); if (n) { delta -= n; notes.push(`${n} less (attacked)`); } }   // b187A: Swat Away
@@ -440,7 +442,7 @@ export function extraCosts(def) {
     offspring: keywordCost(text, 'Offspring'),
     squad: keywordCost(text, 'Squad'),
     casualty: (strip(text).match(/(?:^|\n)\s*Casualty (\d+|X)\b/i) || [])[1] || null,
-    bargain: /(?:^|\n)\s*Bargain\b/i.test(strip(text)),
+    bargain: /(?:^|\n)\s*Bargain\b/i.test(strip(text)) || optionalArtifactB198B(strip(text)), bargainArtifact: optionalArtifactB198B(strip(text)),   // b198B: Voltage Surge
     conspire: /(?:^|\n)\s*Conspire\b/i.test(strip(text)),
     teamwork: (strip(text).match(/(?:^|\n)\s*Teamwork (\d+)\b/i) || [])[1] || null   // b176A
   };

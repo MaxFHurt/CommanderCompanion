@@ -377,12 +377,12 @@ section('Munda, Ambush Leader: look at the top four, Allies go on top, the rest 
 }
 
 // ---------------- "Mill N, then you may put a <type> card from among the milled cards into your hand" ----------------
-section('mill, then put an artifact or land card from among the milled cards into your hand (T\'Chaka stays by hand: its commander restriction is not enforced)');
+section('mill, then put an artifact or land card from among the milled cards into your hand (T\'Chaka reads too: its commander restriction is checked since batch 88)');
 {
   const W = 'Mill three cards, then you may put an artifact or land card from among the milled cards into your hand.';
   const r = comp(W, 'Some Card');
   check('reads as a dig that mills and may take one artifact or land', r.supported && r.effects[0].kind === 'dig' && r.effects[0].picks[0].filter === 'artifact or land' && r.effects[0].picks[0].to === 'hand' && r.effects[0].picks[0].max === 1 && r.effects[0].rest.mill, JSON.stringify(r.effects));
-  check("T'Chaka's own trigger is left by hand", !comp(W, "T'Chaka, Venerable King").supported);
+  check("T'Chaka's own trigger reads (b198B enforces the restriction)", comp(W, "T'Chaka, Venerable King").supported);
   const t = base(); const lib = t.P(0).deck.remainingLibrary;
   const a = mk(t, 0, 'library', SC('Gadget', 'Artifact')), c = mk(t, 0, 'library', SC('Bear', 'Creature — Bear', '', { p: 1, t: 1 })), l = mk(t, 0, 'library', SC('Mountain', 'Basic Land — Mountain')), deep = mk(t, 0, 'library', SC('Deep', 'Artifact'));
   lib.splice(0, lib.length, a, c, l, deep);

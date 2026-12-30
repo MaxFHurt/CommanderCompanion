@@ -122,8 +122,8 @@ export function wholeB174C(text, compileFn, sourceName) {
   }
 
   // ---- T'Chaka: mill, then put a card of a kind from among the milled cards into your hand.
-  // (T'Chaka's other ability, "Activate only if you control your commander", is not enforced by legal.js activationRules, so the card stays by hand.)
-  if ((m = s.match(/^mill (\w+) cards?, then you may put (an? [a-z]+(?: or [a-z]+)?) card from among the milled cards into your hand\.?$/i)) && num(m[1]) >= 1 && !/^T'Chaka/i.test(String(sourceName || ''))) {
+  // b198B: T'Chaka's "Activate only if you control your commander" is now checked (activation-b64r.js), so the card reads.
+  if ((m = s.match(/^mill (\w+) cards?, then you may put (an? [a-z]+(?: or [a-z]+)?) card from among the milled cards into your hand\.?$/i)) && num(m[1]) >= 1) {
     const r = compileFn(`Mill ${m[1]} cards. You may put ${m[2]} card from among the cards milled this way into your hand.`, { sourceName });
     const e = r?.effects?.[0];
     if (!ok(r) || r.effects.length !== 1 || e.kind !== 'dig' || e.picks?.length !== 1 || e.picks[0].to !== 'hand' || e.picks[0].min !== 0 || e.picks[0].max !== 1 || r.requirements.length !== 1) return null;
