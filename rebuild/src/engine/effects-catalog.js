@@ -2338,6 +2338,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       const pick = dread?.manifest && top2.some(c => c.instanceId === dread.manifest) ? top2.find(c => c.instanceId === dread.manifest) : top2[0];
       if (!pick) { notes.push('The library is empty.'); return true; }
       for (const c of top2) if (c !== pick) moveCard(game, c.instanceId, 'graveyard', { onEvent: emit });
+      if (effect.dreadBind) emit({ type: 'manifest-dread', playerId: who.playerId, controllerId: who.playerId, cardIds: top2.filter(c => c !== pick).map(c => c.instanceId) });   // b195C: Paranormal Analyst
       const real = locateCardInGame(game, pick.instanceId)?.card;
       const d = definitionFor(game, real);
       moveCard(game, pick.instanceId, 'battlefield', { controllerId: who.playerId, onEvent: emit });
