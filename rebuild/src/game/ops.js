@@ -624,7 +624,7 @@ function runPlay(game, op, ask) {
         prompt: 'Choose a mode. You may choose the same mode more than once.', options: modal.modes.map((text, j) => ({ id: j, label: text }))
       }))) : ask('modes', () => ({
         playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — choose ${max > min ? `${min} or more` : count}`,
-        prompt: modal.oneOrMore ? 'Choose one or more modes.' : both ? 'You control a commander: choose one mode, or both.' : `Choose ${plural(count, 'mode')}.`, min, max,
+        prompt: modal.oneOrMore ? 'Choose one or more modes.' : both ? (/Wizard/.test(modal.bothCond || '') ? 'You control a Wizard: choose one or two modes.' /* b192A */ : 'You control a commander: choose one mode, or both.') : `Choose ${plural(count, 'mode')}.`, min, max,
         options: modal.modes.map((text, i) => ({ id: i, label: text }))
       }));
       if (extras.escalate && picked.length > 1) extraCost += extras.escalate.repeat(picked.length - 1);

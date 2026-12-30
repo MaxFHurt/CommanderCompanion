@@ -14,6 +14,7 @@ import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { candidatesFor } from '../../src/game/requirements.js';
 import { castText } from '../../src/game/ops.js';
 import { castModes, castOptions } from '../../src/game/casting.js';
+import { attach } from '../../src/game/attachments.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, loyalty: x.loyalty ?? null, cmc: x.cmc || 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -317,6 +318,137 @@ section('Gonti, Lord of Luxury');
   const got = live(t, four[2]);
   check('the chosen card is exiled and castable', zoneOf(t, four[2]) === 'exile' && got.playPermission?.playerId === pid(t, 0) && got.playPermission?.anyMana, JSON.stringify(got.playPermission));
   check('the other three are on the bottom', lib(t, 1).length === n - 1 && lib(t, 1).slice(-3).every(c => [four[0], four[1], four[3]].some(x => x.instanceId === c.instanceId)));
+}
+
+const many = ids => d => (d.kind === 'choose-many' && d.options.some(o => ids.includes(o.id)) ? ids.filter(id => d.options.some(o => o.id === id)) : undefined);
+const optId = id => d => (d.options?.some(o => o.id === id) ? id : undefined);
+const AURA = () => card('Test Ward', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1.', { cost: '{1}', cmc: 1, keywords: ['Enchant'] });
+
+section('Eerie Ultimatum');
+{
+  const t = base(); main(t);
+  const s = oracle('Eerie Ultimatum', 'Sorcery', 'Return any number of permanent cards with different names from your graveyard to the battlefield.', { cost: '{5}' });
+  good(s);
+  const host = C(t, 0, 'Host', 2, 2), a = mk(t, 0, 'graveyard', BEAR('Twin')), a2 = mk(t, 0, 'graveyard', BEAR('Twin')), b = mk(t, 0, 'graveyard', LAND()), aura = mk(t, 0, 'graveyard', AURA()), z = mk(t, 0, 'graveyard', card('Zap', 'Instant', 'Draw a card.'));
+  cast(t, s, d => (d.kind === 'choose-many' ? d.options.map(o => o.id) : d.options?.some(o => o.id === host.instanceId) ? host.instanceId : undefined));
+  check('one of each name returns, not the instant', zoneOf(t, b) === 'battlefield' && [a, a2].filter(c => zoneOf(t, c) === 'battlefield').length === 1 && zoneOf(t, z) === 'graveyard');
+  check('the Aura comes back attached', zoneOf(t, aura) === 'battlefield' && live(t, aura).attachedTo, `${zoneOf(t, aura)} ${live(t, aura).attachedTo}`);
+}
+
+section('Genesis Wave');
+{
+  const t = base(); main(t);
+  const s = oracle('Genesis Wave', 'Sorcery', "Reveal the top X cards of your library. You may put any number of permanent cards with mana value X or less from among them onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield into your graveyard.", { cost: '{X}{G}{G}{G}' });
+  good(s);
+  const [a, big, spell, land, under] = top(t, 0, [BEAR('Small', { cost: '{1}', cmc: 1 }), BEAR('Huge', { cost: '{9}', cmc: 9 }), card('Zap', 'Instant', 'Draw a card.'), LAND(), BEAR('Under')]);
+  cast(t, s, d => (d.kind === 'number' ? 4 : d.kind === 'choose-many' ? d.options.map(o => o.id) : undefined));
+  check('permanents with mana value 4 or less enter', zoneOf(t, a) === 'battlefield' && zoneOf(t, land) === 'battlefield', `${zoneOf(t, a)} ${zoneOf(t, land)}`);
+  check('the rest of the four go to the graveyard', zoneOf(t, big) === 'graveyard' && zoneOf(t, spell) === 'graveyard' && zoneOf(t, under) === 'remainingLibrary', `${zoneOf(t, big)} ${zoneOf(t, spell)} ${zoneOf(t, under)}`);
+}
+
+section('Lively Dirge');
+{
+  const t = base(); main(t);
+  const s = oracle('Lively Dirge', 'Sorcery', 'Spree (Choose one or more additional costs.)\n+ {1} — Search your library for a card, put it into your graveyard, then shuffle.\n+ {2} — Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield.', { cost: '{1}{B}', keywords: ['Spree'] });
+  good(s);
+  const a = mk(t, 0, 'graveyard', BEAR('Three', { cost: '{3}', cmc: 3 })), b = mk(t, 0, 'graveyard', BEAR('Two', { cost: '{2}', cmc: 2 })), c = mk(t, 0, 'graveyard', BEAR('One', { cost: '{1}', cmc: 1 }));
+  cast(t, s, d => (d.options?.some(o => o.label?.startsWith?.('Return')) ? [1] : d.kind === 'choose-many' && d.options.some(o => o.id === a.instanceId) ? [a.instanceId, b.instanceId] : undefined));
+  check('over the total: only the first returns', zoneOf(t, a) === 'battlefield' && zoneOf(t, b) === 'graveyard', `${zoneOf(t, a)} ${zoneOf(t, b)} ${asked.map(d => d.prompt).join('|')}`);
+}
+
+section("Patriarch's Bidding");
+{
+  const t = base(); main(t);
+  const s = oracle("Patriarch's Bidding", 'Sorcery', 'Each player chooses a creature type. Each player returns all creature cards of a type chosen this way from their graveyard to the battlefield.', { cost: '{3}{B}{B}' });
+  good(s);
+  const elf = mk(t, 0, 'graveyard', card('Elfy', 'Creature — Elf', '', { p: '1', t: '1' })), gob = mk(t, 0, 'graveyard', card('Gob', 'Creature — Goblin', '', { p: '1', t: '1' })), bear = mk(t, 0, 'graveyard', BEAR());
+  const theirs = mk(t, 1, 'graveyard', card('Their Elf', 'Creature — Elf', '', { p: '1', t: '1' }));
+  cast(t, s, d => (/Bidding|type/.test(d.prompt) ? (d.playerId === pid(t, 0) ? 'Elf' : 'Goblin') : undefined));
+  check('both chosen types return for each player', zoneOf(t, elf) === 'battlefield' && zoneOf(t, gob) === 'battlefield' && zoneOf(t, bear) === 'graveyard' && bf(t, 1).some(c => c.instanceId === theirs.instanceId), `${zoneOf(t, elf)} ${zoneOf(t, gob)} ${zoneOf(t, theirs)}`);
+}
+
+section('Wild Magic Surge');
+{
+  const t = base(); main(t);
+  const s = oracle('Wild Magic Surge', 'Instant', 'Destroy target permanent an opponent controls. Its controller reveals cards from the top of their library until they reveal a permanent card that shares a card type with that permanent. They put that card onto the battlefield and the rest on the bottom of their library in a random order.', { cost: '{R}{R}' });
+  good(s);
+  const relic = perm(t, 1, 'Relic', 'Artifact', '');
+  const [x, y, z, w] = top(t, 1, [BEAR('Not'), card('Zap', 'Instant', 'Draw a card.'), card('Found', 'Artifact', ''), BEAR('Under')]);
+  const n = lib(t, 1).length;
+  cast(t, s, pickId(relic));
+  check('destroyed, the first artifact enters under its controller', zoneOf(t, relic) === 'graveyard' && bf(t, 1).some(c => c.instanceId === z.instanceId), `${zoneOf(t, relic)} ${zoneOf(t, z)}`);
+  check('the others go to the bottom', lib(t, 1).length === n - 1 && lib(t, 1)[0].instanceId === w.instanceId && lib(t, 1).slice(-2).every(c => [x.instanceId, y.instanceId].includes(c.instanceId)));
+}
+
+section('Akiri, Fearless Voyager');
+{
+  const t = base(); main(t);
+  const s = oracle('Akiri, Fearless Voyager', 'Legendary Creature — Kor Warrior', 'Whenever you attack a player with one or more equipped creatures, draw a card.\n{W}: You may unattach an Equipment from a creature you control. If you do, tap that creature and it gains indestructible until end of turn.', { p: '3', t: '3' });
+  const u = supported(s).unsupported; check('the activated ability reads', !u.some(x => x.startsWith('Activated')), JSON.stringify(u));
+  const a = mk(t, 0, 'battlefield', s), ox = C(t, 0, 'Ox', 2, 2), sword = perm(t, 0, 'Sword', 'Artifact — Equipment', 'Equip {1}');
+  attach(t.game, sword.instanceId, ox.instanceId);
+  mana(t); const r = activate(t, a, /unattach/, optId(sword.instanceId));
+  check('unattached, tapped and indestructible', r.ok && !live(t, sword).attachedTo && live(t, ox).tapped && cardHasKeyword(live(t, ox), definitionFor(t.game, live(t, ox)), 'indestructible', t.game), `${r.error} ${live(t, sword).attachedTo} ${live(t, ox).tapped}`);
+}
+
+section('Brudiclad, Telchor Engineer');
+{
+  const t = base(); main(t);
+  const s = oracle('Brudiclad, Telchor Engineer', 'Legendary Artifact Creature — Phyrexian Artificer', 'Creature tokens you control have haste.\nAt the beginning of combat on your turn, create a 2/1 blue Phyrexian Myr artifact creature token. Then you may choose a token you control. If you do, each other token you control becomes a copy of that token.', { p: '4', t: '4' });
+  good(s);
+  mk(t, 0, 'battlefield', s);
+  const big = C(t, 0, 'Wurm', 6, 6, 'Token Creature — Wurm'); live(t, big).token = true;
+  const real = C(t, 0, 'Real Bear', 2, 2);
+  fire(t, { type: 'begin-combat', sourceId: null, controllerId: pid(t, 0), playerId: pid(t, 0) }, optId(big.instanceId));
+  const tokens = bf(t, 0).filter(c => c.token);
+  check('the new Myr becomes a Wurm, cards stay', tokens.length === 2 && tokens.every(c => def(t, c) === 'Wurm') && def(t, live(t, real)) === 'Real Bear', `${tokens.map(c => def(t, c))}`);
+  check('creature tokens have haste', tokens.every(c => cardHasKeyword(c, definitionFor(t.game, c), 'haste', t.game)), JSON.stringify(tokens.map(c => [def(t, c), c.instanceId, cardHasKeyword(c, definitionFor(t.game, c), 'haste', t.game)])));
+}
+
+section('Seize the Spotlight');
+{
+  const t = base(); main(t);
+  const s = oracle('Seize the Spotlight', 'Sorcery', 'Each opponent chooses fame or fortune. For each player who chose fame, gain control of a creature that player controls until end of turn. Untap those creatures and they gain haste until end of turn. For each player who chose fortune, you draw a card and create a Treasure token.', { cost: '{2}{R}' });
+  good(s);
+  const foe = C(t, 1, 'Ox', 4, 4); live(t, foe).tapped = true;
+  cast(t, s, optId('fame'));
+  check('taken, untapped, hasty', bf(t, 0).some(c => c.instanceId === foe.instanceId) && !live(t, foe).tapped && cardHasKeyword(live(t, foe), definitionFor(t.game, live(t, foe)), 'haste', t.game), `${zoneOf(t, foe)}`);
+  const h = hand(t);
+  cast(t, s, optId('fortune'));
+  check('fortune: a card and a Treasure', hand(t) === h + 1 && named(t, 0, 'Treasure').length === 1, `${hand(t) - h}`);
+}
+
+section('The Eternal Wanderer');
+{
+  const t = base(); main(t);
+  const s = oracle('The Eternal Wanderer', 'Legendary Planeswalker', "No more than one creature can attack The Eternal Wanderer each combat.\n+1: Exile up to one target artifact or creature. Return that card to the battlefield under its owner's control at the beginning of that player's next end step.\n0: Create a 2/2 white Samurai creature token with double strike.\n−4: For each player, choose a creature that player controls. Each player sacrifices all creatures they control not chosen this way.", { loyalty: '6' });
+  const u = supported(s).unsupported; check('its loyalty abilities read', !u.some(x => x.startsWith('Activated')), JSON.stringify(u));
+  const w = mk(t, 0, 'battlefield', s); live(t, w).counters = { loyalty: 6 };
+  const foe = C(t, 1, 'Ox', 4, 4);
+  let r = activate(t, w, /Exile up to one/, pickId(foe));
+  check('exiled', r.ok && zoneOf(t, foe) === 'exile', `${r.error} ${zoneOf(t, foe)}`);
+  fire(t, { type: 'end-step', controllerId: pid(t, 0), playerId: pid(t, 0) });
+  check('not at my end step', zoneOf(t, foe) === 'exile');
+  fire(t, { type: 'end-step', controllerId: pid(t, 1), playerId: pid(t, 1) });
+  check('back at its owner\'s end step', zoneOf(t, foe) === 'battlefield' && bf(t, 1).some(c => c.instanceId === foe.instanceId), zoneOf(t, foe));
+  const a = C(t, 0, 'A', 1, 1), b = C(t, 0, 'B', 1, 1), c = C(t, 1, 'C', 1, 1);
+  live(t, w).counters.loyalty = 6; live(t, w).loyaltyUsedTurn = undefined; t.game.turnNumber += 2; main(t);
+  r = activate(t, w, /For each player/, d => (d.options?.some(o => o.id === b.instanceId) ? b.instanceId : d.options?.some(o => o.id === c.instanceId) ? c.instanceId : undefined));
+  check('one creature each is kept', r.ok && zoneOf(t, a) === 'graveyard' && zoneOf(t, b) === 'battlefield' && zoneOf(t, c) === 'battlefield' && zoneOf(t, foe) === 'graveyard', `${r.error} ${zoneOf(t, a)} ${zoneOf(t, b)} ${zoneOf(t, c)} ${zoneOf(t, foe)}`);
+}
+
+section('Flame of Anor');
+{
+  const s = oracle('Flame of Anor', 'Instant', 'Choose one. If you control a Wizard as you cast this spell, you may choose two instead.\n• Target player draws two cards.\n• Destroy target artifact.\n• Flame of Anor deals 5 damage to target creature.', { cost: '{1}{U}{R}' });
+  good(s);
+  const t = base(); main(t);
+  const relic = perm(t, 1, 'Relic', 'Artifact', ''), foe = C(t, 1, 'Ox', 4, 4);
+  let max = null;
+  cast(t, s, d => { if (d.kind === 'choose-many' && /mode/i.test(d.prompt)) { max = d.max; return [1]; } return pickId(relic)(d); });
+  check('one mode without a Wizard', max === 1 && zoneOf(t, relic) === 'graveyard' && zoneOf(t, foe) === 'battlefield', `${max}`);
+  C(t, 0, 'Sage', 1, 1, 'Creature — Human Wizard');
+  cast(t, s, d => { if (d.kind === 'choose-many' && /mode/i.test(d.prompt)) { max = d.max; return [0, 2]; } return d.options?.some(o => o.id === foe.instanceId) ? foe.instanceId : undefined; });
+  check('two with a Wizard', max === 2 && zoneOf(t, foe) === 'graveyard', `${max} ${zoneOf(t, foe)}`);
 }
 
 done();

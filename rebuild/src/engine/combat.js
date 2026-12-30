@@ -433,6 +433,9 @@ export function cardHasKeyword(card, def, name, game = null) {
           // b185B: "Horses you control have haste." (Shadowfax)
           if (low === 'haste' && /^Horses you control have haste\.?(?:\s*\(|$)/i.test(line.trim())) { if (/\bHorse\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '') || /\bChangeling\b/.test(String(def?.oracleText || ''))) return true; continue; }
           if (low === 'haste' && /^Other Daleks you control have haste\.?$/i.test(line.trim())) { if (source.instanceId !== card.instanceId && /\bDalek\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '')) return true; continue; }   // b184A: The Dalek Emperor
+          // b192A: "Creature tokens you control have haste." (Brudiclad) was never applied.
+          { const tk = line.trim().match(/^Creature tokens you control have (flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|trample|vigilance)\.?$/i);
+            if (tk) { if (tk[1].toLowerCase() === low && card.token && /\bCreature\b/.test(String(def?.typeLine || '').split('\u2014')[0])) return true; continue; } }
           const m = line.match(/^(Other\s+)?(.*?creatures?) you control (?:get [+-]\d+\/[+-]\d+ and )?(?:have|gain) ([A-Za-z][A-Za-z ,-]+)(?:\.|$)/i);
           if (!m)
             continue;
