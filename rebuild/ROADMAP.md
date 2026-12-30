@@ -402,6 +402,7 @@ suite time), change only what the numbers point to, and prove each step with the
 
 ## Done (recent, newest first)
 - **Version 1.0.35 (build 164, Deck Builder 266), 28 Dec:** Every menu screen works upright; Profile shows every tool on a phone. Details and tests: PROGRESS.md.
+- **Version 1.0.42 (build 171, Deck Builder 273), 30 Dec:** card batches 70-80 with live rules fixes (049nky), suggested cuts follow a card's job (5solgq).
 - **Version 1.0.41 (build 170, Deck Builder 272), 29 Dec:** the 88 "As this enters" cards, Build a Deck in steps, Deadpool's exchange in the Deck Builder.
 - **Version 1.0.40 (build 169, Deck Builder 271), 29 Dec:** Deadpool, Trading Card exchanges text boxes in the game, and Try a card in Free Play sets up any cards to test (Aaron: "Deadpool itself as a card does not interact properly during the game"). 88 cards with an "As … enters" line nothing carries out now count as by hand, waiting for the owner. Details and tests: PROGRESS.md.
 - **Version 1.0.39 (build 168, Deck Builder 270), 28 Dec:** One price a deck on every device, and a deck code to compare two devices (Aaron: "still shows 2 different prices on phone and ipad"). Details and tests: PROGRESS.md.

@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.42 live (30 Dec, build 1.0.0-rebuild.171, Deck Builder 273)
+
+Midnight ET batch (Aaron 29 Dec 03:01Z: batches, one test run each). On 1.0.41: card batches 70-80 (claude/project-thread-049nky 2d246fd;
+audit of 70-73 = 28,473 automatic, 74-80 about 510 more by quick checks) with their live rules fixes (entries below), and suggested cuts
+follow a card's job first, then power (claude/project-thread-5solgq 4f15a8c). plan-facts.js kept at main's table.
+
 ## Card rules long tail, Phase 14 batch 80 (29-30 Dec, branch claude/project-thread-049nky, not live; queued with 70-79)
 
 Ranks 26,845-30,691 (src/engine/effects-b190A-C.js, tests b344-b346): about 85 more cards read automatically, every one's compiled

@@ -1,6 +1,16 @@
 {
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
+    {
+      "id": "1.0.0-rebuild.171",
+      "version": "1.0.42",
+      "date": "2026-12-30",
+      "items": [
+        "About 800 more cards now play by their own rules in games.",
+        "Fixed in games: costs that were skipped (Umezawa's Jitte's counters, sacrifice and loyalty costs), Control Magic-style Auras now take control, chosen-type anthems give their bonus, and pay-or-be-countered spells offer the payment.",
+        {"text": "Suggested cuts now match a card's job: removal for removal, draw for draw.", "open": "my-decks"}
+      ]
+    },
     {"id": "1.0.0-rebuild.170", "version": "1.0.41", "date": "2026-12-29", "items": [
       {"text": "Build a Deck is now four steps: pick a main plan, choose what it does for you, add mechanics, then set power and budget. A preview shows the deck as you pick.", "open": "build"},
       {"text": "Change the game plan of a deck you already have with the same steps. Each plan shows how many of your cards already do it.", "open": "my-decks"},
