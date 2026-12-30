@@ -308,4 +308,14 @@ run('type lords', () => {
   check('Goblin, Elf and Mouse get +1, the lords and the bear do not', JSON.stringify([g, e, mo, gl, el, ms, b].map(pw)) === '[2,2,2,3,2,2,2]', JSON.stringify([g, e, mo, gl, el, ms, b].map(pw)));
   check('an opponent Goblin gets nothing', pw(og) === 1, String(pw(og)));
 });
+section('batch 84 review: plural targets that you control (target creatures you control, target lands you control)');
+run('plural you-control targets', () => {
+  const t = setup(), a = put(t, 0, BEAR), b = put(t, 0, BIG), o = put(t, 1, BEAR), l = put(t, 0, LAND), ol = put(t, 1, LAND);
+  const r = compileEffectText('Put a +1/+1 counter on each of up to two target creatures you control.', { sourceName: 'N' });
+  const req = (r.requirements || []).find(q => q.kind === 'multi-target');
+  const ids = candidatesFor(t.game, { kind: 'target', scope: req.scope }, t.P(0)).map(x => x.id);
+  check('your two creatures, not the opponent one', ids.includes(a.instanceId) && ids.includes(b.instanceId) && !ids.includes(o.instanceId), req.scope + ' ' + JSON.stringify(ids));
+  const li = candidatesFor(t.game, { kind: 'target', scope: 'target lands you control' }, t.P(0)).map(x => x.id);
+  check('target lands you control: your land only', li.includes(l.instanceId) && !li.includes(ol.instanceId), JSON.stringify(li));
+});
 done();
