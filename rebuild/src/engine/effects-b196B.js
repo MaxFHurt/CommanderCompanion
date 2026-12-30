@@ -75,7 +75,7 @@ export function wholeB196B(text, compileFn, sourceName = 'This card') {
   if (l === 'you may draw cards equal to its power. if you do, discard that many cards') return one('b196B-power-loot');
   // Ferropede
   if (l.replace(/^you may /, '') === 'remove a counter from target permanent')
-    return done([{ kind: 'b196B-uncounter', bind: 'uncB196B' }], [{ kind: 'target', bind: 'uncB196B', scope: 'target permanent', label: 'target permanent' }]);
+    return done([{ kind: 'b196B-uncounter', bind: 'uncB196B', may: /^you may /.test(l) }], [{ kind: 'target', bind: 'uncB196B', scope: 'target permanent', label: 'target permanent' }]);
   // Cataclysm
   if (l === 'each player chooses from among the permanents they control an artifact, a creature, an enchantment, and a land, then sacrifices the rest') return one('b196B-cataclysm');
   // Tempting Wurm
@@ -184,7 +184,9 @@ export function gatherB196B(game, top, you, bindings, ask) {
         const hit = onField(game, bindings[e.bind]);
         const kinds = Object.entries(hit?.card?.counters || {}).filter(([, v]) => Number(v) > 0);
         if (!kinds.length) break;
-        const v = one('uncounter', you, `You may remove a counter from ${nameOf(game, hit.card)}.`, [{ id: 'none', label: 'Don\u2019t remove one' }, ...kinds.map(([k, n]) => ({ id: k, label: `Remove a ${k} counter`, sub: `it has ${n}` }))]);
+        const rows = kinds.map(([k, n]) => ({ id: k, label: `Remove a ${k} counter`, sub: `it has ${n}` }));
+        // Only a "you may" may be declined (Spinal Parasite must remove one). One kind and no choice: no question.
+        const v = !e.may && rows.length === 1 ? rows[0].id : one('uncounter', you, `Remove a counter from ${nameOf(game, hit.card)}.`, [...(e.may ? [{ id: 'none', label: 'Don\u2019t remove one' }] : []), ...rows]);
         if (v !== 'none') bindings.b196Bcounter = v;
         break;
       }

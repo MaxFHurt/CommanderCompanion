@@ -213,6 +213,25 @@ section('Ferropede');
   check('a planeswalker that loses its last loyalty leaves', has(gy(t, 1), pw), pw.zone);
 }
 
+{
+  // Through the game's own path: the target, then "remove one or not".
+  for (const use of [true, false]) {
+    const t = base(); main(t);
+    const f = perm(t, 0, 'Medicine Runner', 'Creature — Elf Cleric', 'When this creature enters, you may remove a counter from target permanent.', { p: '2', t: '1' });
+    const v = creature(t, 1, 'Counter Bear'); v.counters = { '+1/+1': 2 };
+    enters(t, f, d => /uncounter/.test(d.key) ? (use ? '+1/+1' : 'none') : d.options?.some(o => o.id === v.instanceId) ? v.instanceId : undefined);
+    check(use ? 'used: one counter removed' : 'declined: both stay', v.counters['+1/+1'] === (use ? 1 : 2), JSON.stringify(v.counters));
+  }
+  const t = base(); main(t);
+  const sp = perm(t, 0, 'Spinal Parasite', 'Artifact Creature — Insect', 'Sunburst\nRemove two +1/+1 counters from this creature: Remove a counter from target permanent.', { p: '-1', t: '-1' });
+  sp.counters = { '+1/+1': 5 };
+  const v = creature(t, 1, 'Counter Bear'); v.counters = { charge: 2 };
+  const r = activate(t, sp, /Remove a counter/, d => d.options?.some(o => o.id === v.instanceId) ? v.instanceId : undefined);
+  check('Spinal Parasite activates', r.ok, r.error);
+  check('the cost is paid (two +1/+1 counters)', sp.counters['+1/+1'] === 3, JSON.stringify(sp.counters));
+  check('it must remove one: no "don\'t" offered', v.counters.charge === 1 && !asked.some(d => d.options?.some(o => o.id === 'none')), JSON.stringify(v.counters));
+}
+
 section('Cataclysm');
 {
   const t = base(); main(t);
