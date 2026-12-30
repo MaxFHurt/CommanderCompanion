@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 85 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-84)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 1081-1440, ranks 8,914 to 11,493). src/engine/effects-b195A-C.js, tests b359-b361:
+about 68 more cards read automatically, every one's compiled effects read (Phyrexian Dreadnought, Scrambleverse, Niv-Mizzet Reborn,
+Second Sunrise, Capital Punishment, Tempt with Reflections, Kiora Master of the Depths, Pox, Magister of Worth, Counterpoint,
+Reinterpret, Sail into the West, Cruel Reality, Draco, Saheeli's Directive, Tyrant's Choice, Archnemesis, Aziza …).
+LIVE FIXES (agents): "Remove three counters from among creatures you control" and "Sacrifice up to three permanents" costs were
+free; Archnemesis made the attacker lose the life; Zurgo and Ojutai's "hexproof as long as it entered this turn" was never applied
+and its combat trigger fired once per Dragon.
+Leads: other "one or more <type> you control deal combat damage" triggers may fire once per creature; restricted mana ("Spend this
+mana only to …") is not enforced; "target noncommander creature" can pick a commander (1 card); "Partner with" has no enters search;
+gifts on permanent spells may never be given; Geyadrone Dihada's protection unenforced; Whiskervale Forerunner hangs the audit.
+
 ## Card rules long tail, Phase 14 batch 84 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-83)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 721-1080, ranks 6,333 to 8,913). src/engine/effects-b194A-C.js, tests b356-b358:
