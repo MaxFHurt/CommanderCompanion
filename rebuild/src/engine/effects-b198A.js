@@ -22,7 +22,6 @@ const ctrlOf = (card, p) => card.controllerId || p.playerId;
 const target = (scope, bind = 'target0', extra = {}) => ({ kind: 'target', bind, scope, label: scope, ...extra });
 const one = (kind, extra = {}, reqs = []) => done([{ kind, ...extra }], reqs);
 const hasConvoke = d => [].concat(d?.keywords || []).some(k => /^convoke$/i.test(k)) || /(?:^|\n|, )\s*Convoke\b/i.test(String(d?.oracleText || ''));
-const COLORS = ['G', 'W', 'U'];
 const counterOn = (bind, counter, amount) => ({ kind: 'counter', bind, counter, amount });
 
 const WHOLE = [
@@ -48,7 +47,6 @@ const WHOLE = [
     if (!r?.supported || r.requirements.length !== 1 || r.requirements[0].kind !== 'hand-card') return null;
     return done(r.effects, [{ ...r.requirements[0], filter: '', fitsWords: 'creature with total power and toughness 5 or less', label: 'a creature card with total power and toughness 5 or less' }]);
   }],
-  ['Isu the Abominable', /^you may pay \{G\}, \{W\}, or \{U\}\. If you do, put a \+1\/\+1 counter on Isu(?: the Abominable)?$/i, () => one('b198A-isu', { pickBind: 'isu198A' })],
   ['Airtight Alibi', /^untap enchanted creature\. It gains hexproof until end of turn\. If it's suspected, it's no longer suspected$/i, () => one('b198A-alibi')],
   ['Aura Finesse', /^Attach target Aura you control to target creature\. Draw a card$/i, (compileFn, name) => {
     const d = compileFn('Draw a card.', { sourceName: name });
@@ -146,13 +144,6 @@ export function gatherB198A(game, top, you, bindings, ask, mana) {
         if (rows.length && game.creatureDiedTurn === game.turnNumber) bindings[e.pickBind] = choose('liliana', 'Put a loyalty counter on a Liliana planeswalker?', [...rows, none], { private: false });
         break;
       }
-      case 'b198A-isu': {
-        const rows = COLORS.filter(c => mana.planMana(you, `{${c}}`).ok).map(c => ({ id: c, label: `Pay {${c}}` }));
-        if (!rows.length) break;
-        const pick = choose('isu', 'Pay {G}, {W} or {U} for a +1/+1 counter?', [...rows, none], { private: false });
-        if (COLORS.includes(pick)) { mana.pay(you, mana.planMana(you, `{${pick}}`), `${you.displayName} pays {${pick}}.`); bindings[e.pickBind] = pick; }
-        break;
-      }
       case 'b198A-sigil': {
         const them = playerOf(game, bindings.eventPlayer);
         if (!them || !mana.planMana(you, '{B}{B}').ok) break;
@@ -197,11 +188,6 @@ export function applyB198A(game, controllerId, effect, bindings, notes, run, emi
     }
     case 'b198A-liliana': {
       if (picked && picked !== 'none' && onField(game, picked)) run([{ kind: 'counter', bind: 'lili198A', counter: 'loyalty', amount: 1 }], { lili198A: picked });
-      return;
-    }
-    case 'b198A-isu': {
-      if (picked && onField(game, bindings.sourceId)) run([counterOn('sourceId', '+1/+1', 1)]);
-      else if (!picked) notes.push('Nothing was paid.');
       return;
     }
     case 'b198A-sigil': {

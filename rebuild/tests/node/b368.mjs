@@ -141,19 +141,6 @@ section('Meek Attack');
   check('sacrificed at the next end step', !has(bf(t), small) && has(gy(t), small));
 }
 
-section('Isu the Abominable');
-{
-  const def = card('Isu the Abominable', 'Legendary Snow Creature — Yeti', 'Whenever another snow permanent you control enters, you may pay {G}, {W}, or {U}. If you do, put a +1/+1 counter on Isu.', { p: '5', t: '5' });
-  for (const paid of ['U', 'none', 'nomana']) {
-    const t = base(); const isu = mk(t, 0, 'battlefield', def);
-    if (paid !== 'nomana') lands(t, 0, 'Island', 1);
-    const snow = perm(t, 0, 'Frost', 'Snow Artifact');
-    if (paid === 'nomana') t.P(0).mana.available = {};
-    fire(t, ev(t, 'enters-battlefield', snow), d => (paid === 'none' ? 'none' : d.options?.some(o => o.id === 'U') ? 'U' : undefined));
-    check(paid === 'U' ? 'paid {U}: counter' : 'no counter', (isu.counters?.['+1/+1'] || 0) === (paid === 'U' ? 1 : 0), JSON.stringify(isu.counters));
-  }
-}
-
 section('Airtight Alibi');
 {
   const def = card('Airtight Alibi', 'Enchantment — Aura', "Flash\nEnchant creature\nWhen this Aura enters, untap enchanted creature. It gains hexproof until end of turn. If it's suspected, it's no longer suspected.\nEnchanted creature gets +2/+2 and can't become suspected.");
@@ -292,6 +279,18 @@ section('Adipose Offspring');
     const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId, ...(emerge ? { mode: 'emerge', castMode: 'emerge' } : {}) }, t.as(0));
     settle(t, d => (emerge ? d.options.find(o => o.id === 'emerge' || o.id === fodder.instanceId)?.id : d.options.find(o => o.id === 'normal')?.id));
     check(emerge ? 'emerged: X tokens (toughness 3)' : 'cast normally: one token', r.ok && aliens(t) === (emerge ? 3 : 1), `${r.error} ${aliens(t)} ${has(bf(t), fodder)}`);
+  }
+}
+
+section('the other lines of these cards are applied too');
+{
+  const seven = card('Seven of Nine, Unassimilated', 'Legendary Artifact Creature — Human Officer', 'At the beginning of your first main phase, draw a card. Then discard a card unless you control five or more differently named lands.', { p: '1', t: '1' });
+  for (const n of [4, 5]) {
+    const t = base(); mk(t, 0, 'battlefield', seven);
+    ['Island', 'Forest', 'Plains', 'Swamp', 'Mountain'].slice(0, n).forEach(x => perm(t, 0, x, `Basic Land — ${x}`));
+    const before = hand(t).length;
+    fire(t, { type: 'precombat-main-start', playerId: pid(t, 0), controllerId: pid(t, 0), activePlayerId: pid(t, 0) });
+    check(`Seven of Nine with ${n} land names: hand grows by ${n === 5 ? 1 : 0}`, hand(t).length === before + (n === 5 ? 1 : 0), `${before} -> ${hand(t).length}`);
   }
 }
 
