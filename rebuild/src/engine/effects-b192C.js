@@ -2,7 +2,7 @@
 // reader matches its whole wording, so none can take over another card's line. Choices made as the spell or ability resolves are
 // custom requirement kinds (b192C-…, gathered through effects-catalog.js); graveyard targets are b101-gy-cards with b192C.
 import { definitionFor, locateCardInGame, moveCard, isIndestructible, applyEffects } from './effects.js';
-import { effectivePower } from './combat.js';
+import { effectivePower, effectiveToughness } from './combat.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'").replace(/ ([.,])/g, '$1').trim().replace(/\.$/, '');
@@ -86,7 +86,7 @@ export function wholeB192C(text, compileFn, sourceName = 'This card') {
     a = c('Gain control of target creature until end of turn. Untap that creature. It gains trample and haste until end of turn.');
     if (!ok(a) || a.requirements.length !== 1 || a.effects.length !== 4) return null;
     const bind = a.requirements[0].bind;
-    return done([...a.effects, { kind: 'animate', bind, power: 10, toughness: 10, addTypes: [], subtypes: [], keywords: [], colors: [], expires: 'cleanup' }, { kind: 'grant-text', bind, texts: ['Annihilator 2'], until: 'turn' }], a.requirements);
+    return done([...a.effects, { kind: 'animate', bind, power: 10, toughness: 10, addTypes: [], subtypes: [], keywords: [], colors: null, expires: 'cleanup' }, { kind: 'grant-text', bind, texts: ['Annihilator 2'], until: 'turn' }], a.requirements);
   }
   // Éowyn, Fearless Knight
   if (l === "exile target creature an opponent controls with greater power. legendary creatures you control gain protection from each of that creature's colors until end of turn") {
@@ -190,7 +190,7 @@ const cardPower = (game, c) => Number(definitionFor(game, c)?.power) || 0;
 const GY_FITS = {
   power2: (game, c) => { const d = definitionFor(game, c); return isType(d, 'Creature') && cardPower(game, c) <= 2; },
   nongod: (game, c) => { const d = definitionFor(game, c); return isType(d, 'Enchantment') && !hasSub(d, 'God'); },
-  'creature-this-turn': (game, c) => isType(definitionFor(game, c), 'Creature') && c.gyTurnB185A === game.turnNumber
+  'creature-this-turn': (game, c) => isType(definitionFor(game, c), 'Creature') && (c.gyTurnB185A === game.turnNumber || (game.gyAtTurnStartB185A?.turn === game.turnNumber && !(game.gyAtTurnStartB185A.ids || []).includes(c.instanceId)))
 };
 const stackMv = (game, x) => { const d = definitionFor(game, x.card); return mvOf(d) + (String(d?.manaCost || '').match(/\{X\}/g) || []).length * Number(x.xValue ?? x.effectBindings?.X ?? 0); };
 const isSpell = x => (x.kind === 'spell' || x.kind === 'spell-copy') && !!x.card;
@@ -389,7 +389,7 @@ export function applyB192C(game, controllerId, effect, bindings, notes, run, emi
     const h = got && locateCardInGame(game, got);
     if (h?.zone !== 'graveyard') { notes.push('No creature card returns.'); return true; }
     move(got, 'battlefield', { controllerId });
-    if (effect.zombie && onField(game, got)) run([{ kind: 'animate', bind: 'b192Cz', addTypes: [], subtypes: ['Zombie'], keywords: [], addColors: ['B'], colors: [], expires: null }], { b192Cz: got });
+    if (effect.zombie && onField(game, got)) run([{ kind: 'animate', bind: 'b192Cz', addTypes: [], subtypes: ['Zombie'], typeOnly: true, subtypeOnly: true, power: null, toughness: null, keywords: [], addColors: ['B'], colors: null, expires: null }], { b192Cz: got });
     notes.push(`${label(game, h.card)} enters the battlefield under ${me?.displayName}'s control.`);
     return true;
   }
@@ -410,7 +410,7 @@ export function applyB192C(game, controllerId, effect, bindings, notes, run, emi
     if (h?.zone !== 'graveyard') { notes.push('The target is no longer in a graveyard.'); return true; }
     const before = new Set((me.deck.battlefield || []).map(x => x.instanceId));
     move(id, 'exile');
-    run([{ kind: 'copy-of', bind: 'b192Cx', amount: 1 }, { kind: 'animate', bind: '__lastMade', addTypes: [], subtypes: ['Nightmare'], keywords: [], colors: [], expires: null }], { b192Cx: id });
+    run([{ kind: 'copy-of', bind: 'b192Cx', amount: 1 }, { kind: 'animate', bind: '__lastMade', addTypes: [], subtypes: ['Nightmare'], typeOnly: true, subtypeOnly: true, power: null, toughness: null, keywords: [], colors: null, expires: null }], { b192Cx: id });
     for (const { c, ctrl, d } of fieldOf(game)) if (ctrl === controllerId && c.token && before.has(c.instanceId) && hasSub(d, 'Nightmare')) move(c.instanceId, 'exile');
     return true;
   }
@@ -491,6 +491,10 @@ export function applyB192C(game, controllerId, effect, bindings, notes, run, emi
     if (!card) return true;
     if (thief) card.faceDownExile = true;
     const moved = move(card.instanceId, 'exile');
+    if (thief && q !== me) {   // another player's card: kept with your exiled cards so you can cast it (as b114-permit does)
+      const at = q.deck.exile.indexOf(moved.card);
+      if (at >= 0) { q.deck.exile.splice(at, 1); me.deck.exile.push(moved.card); }
+    }
     moved.card.playPermission = { playerId: controllerId, until: thief ? 'forever' : 'turn', grantedTurn: game.turnNumber, castOnly: thief, free: false, anyMana: thief };
     const rest = top.filter(x => x !== card);
     if (!thief) for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
@@ -566,4 +570,113 @@ export function canCopyB192C(game, player, playCheck) {
     const types = m[1].toLowerCase().split(/ or | /).filter(Boolean);
     return (!types.length || types.some(t => line.includes(t))) && playCheck(game, player, c).legal;
   });
+}
+
+// ---------------------------------------------------------------- rules.js: "You may cast … spells as though they had flash" on a permanent
+// Until now these lines were counted as read but nothing gave the permission (Leyline of Anticipation, Vedalken Orrery, Yeva …).
+const COLOR_OF = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+const spellFits = (def, group) => group.split(' ').filter(Boolean).every(w0 => {
+  const w = w0.toLowerCase(), line = head(def);
+  if (COLOR_OF[w]) return (def.colors || []).includes(COLOR_OF[w]);
+  if (w === 'colorless') return !(def.colors || []).length;
+  if (w === 'historic') return /\b(?:Artifact|Legendary)\b/.test(line) || /\bSaga\b/.test(subs(def));
+  if (/^non(?:creature|artifact|land)$/.test(w)) return !isType(def, w.slice(3));
+  if (/^(?:artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|battle)$/.test(w)) return isType(def, w);
+  return /^[A-Z][a-z]+$/.test(w0) && hasSub(def, w0);
+});
+export function staticFlashB192C(game, player, def) {
+  if (!def || !game?.players) return false;
+  for (const { c, d, ctrl } of fieldOf(game)) {
+    if (c.faceDownKind || !/as though (?:they|it) had flash/i.test(String(d?.oracleText || ''))) continue;
+    const mine = ctrl === player?.playerId;
+    for (const raw of String(d.oracleText).replace(/\([^()]*\)/g, '').split('\n')) {
+      const t = raw.trim().replace(/’/g, "'").replace(/^[A-Z][A-Za-z' ]* — /, '');
+      if (mine && (/^You may cast the first creature spell you cast each turn as though it had flash\.$/i.test(t) || /^The first creature spell you cast each turn costs \{\d+\} less to cast and can be cast as though it had flash\.$/i.test(t))) {
+        if (isType(def, 'Creature') && !(player.counters?.castThisTurn || []).some(x => /\bCreature\b/.test(String(x.typeLine || '')))) return true;
+        continue;
+      }
+      const m = t.match(/^(?:(As long as|During) (.+?), )?(you|any player|players) may cast (?:(.+?) )?spells( with enchant creature)? as though they had flash\.?$/i);
+      if (!m || (/^you$/i.test(m[3]) && !mine)) continue;
+      if (m[2]) {
+        const w = m[2].toLowerCase(), power = () => effectivePower(c, d, game);
+        const met = /^during$/i.test(m[1]) ? w === "each opponent's end step" && game.activePlayerId !== ctrl && game.phase === 'end-step'
+          : / is tapped$/.test(w) ? !!c.tapped : /'s power is even$/.test(w) ? power() % 2 === 0 : /'s power is odd$/.test(w) ? Math.abs(power() % 2) === 1
+            : w === 'an opponent has cast a spell this turn' ? living(game).some(p => p.playerId !== ctrl && (p.counters?.castThisTurn || []).length > 0) : false;
+        if (!met) continue;
+      }
+      if (m[5] && !/(?:^|\n)Enchant creature(?: |$|\n)/i.test(String(def.oracleText || ''))) continue;
+      if (!m[4] || m[4].replace(/ spells\b/g, '').split(/, and |, | and /).some(g => spellFits(def, g))) return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- triggers.js: "enters with counters" for lands, and "… you control enters with an additional counter"
+// These lines were counted as read, but a land played or put onto the battlefield got none of its counters (Gemstone Mine, the Vivid
+// lands, Diamond City) and no permanent gave its additional counter (Tromell, Renata, Oona's Blackguard, Metallic Mimic …).
+const HOW_MANY = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+const subjectFits = (words, def, card) => {
+  const w = words.trim();
+  if (!w) return isType(def, 'Creature');
+  return w.split(/\s+/).every(x0 => {
+    const x = x0.toLowerCase();
+    if (/^creatures?$/.test(x)) return isType(def, 'Creature');
+    if (/^planeswalkers?$/.test(x)) return isType(def, 'Planeswalker');
+    if (x === 'legendary') return isType(def, 'Legendary');
+    if (x === 'nontoken') return !card.token;
+    if (x === 'colorless') return !(def.colors || []).length;
+    if (/^non-/.test(x)) return !hasSub(def, x0.slice(4));
+    return hasSub(def, x0.replace(/^Faeries$/, 'Faerie').replace(/^Elves$/, 'Elf').replace(/s$/, ''));
+  });
+};
+const ENTRY_LINE = /^(?:As long as (an opponent lost life this turn), )?(?:each |other )?(?:other )?(.*?) ?you control( of the chosen type| that's a Wolf or a Werewolf)? enters? with (?:(an|two) additional|a number of additional) (\+1\/\+1|loyalty|vigilance|charge) counters? on (?:it|them)(?: for each (.+?)| equal to (.+?))?\.?$/i;
+export function entryCountersB192C(game, event) {
+  if (event?.type !== 'enters-battlefield' || !event.sourceId) return;
+  const h = onField(game, event.sourceId);
+  if (!h || h.card.faceDownKind) return;
+  const card = h.card, def = definitionFor(game, card), mine = ctrlOf(card, h.player);
+  const put = (k, n) => { if (n > 0) card.counters = { ...(card.counters || {}), [k]: Number(card.counters?.[k] || 0) + n }; };
+  if (isType(def, 'Land') && !card.wasCast && !Object.values(card.counters || {}).some(v => Number(v) > 0)) {
+    const m = String(def.oracleText || '').replace(/\([^()]*\)/g, '').match(/(?:^|\n)This land enters (?:tapped )?with (an?|one|two|three|four|five) ([a-z]+) counters? on it\./);
+    if (m) put(m[2], HOW_MANY[m[1]]);
+  }
+  for (const { c, d } of fieldOf(game).filter(x => x.ctrl === mine && x.c !== card && !x.c.faceDownKind)) {
+    if (!/ enters? with (?:an|two|a number of) additional /i.test(String(d?.oracleText || ''))) continue;
+    for (const raw of String(d.oracleText).replace(/\([^()]*\)/g, '').split('\n')) {
+      const m = raw.trim().replace(/’/g, "'").match(ENTRY_LINE);
+      if (!m || !subjectFits(m[2], def, card)) continue;
+      if (m[1] && !oppsOf(game, mine).some(p => lostThisTurn(game, p.playerId) > 0)) continue;
+      if (m[3] === ' of the chosen type' ? !(c.chosenCreatureType && hasSub(def, c.chosenCreatureType)) : m[3] && !(hasSub(def, 'Wolf') || hasSub(def, 'Werewolf'))) continue;
+      let n = m[4] ? HOW_MANY[m[4].toLowerCase()] : 1;
+      if (m[6]) {
+        const each = m[6].toLowerCase(), already = m[6].match(/^([A-Z][a-z]+) you already control$/);
+        n *= already ? fieldOf(game).filter(x => x.ctrl === mine && x.c !== card && hasSub(x.d, already[1])).length
+          : each === 'opponent who lost life this turn' ? oppsOf(game, mine).filter(p => lostThisTurn(game, p.playerId) > 0).length
+            : each === 'land that entered the battlefield under your control this turn' ? ((game.turnTally?.turn === game.turnNumber ? game.turnTally.entered : null) || []).filter(x => x.controllerId === mine && /\bLand\b/.test(String(x.typeLine).split('—')[0])).length
+              : each === 'creature that died under your control this turn' ? ((game.turnTally?.turn === game.turnNumber ? game.turnTally.died : null) || []).filter(x => x.controllerId === mine && /\bCreature\b/.test(x.typeLine)).length : 0;
+      } else if (m[7]) n = / toughness$/.test(m[7]) ? effectiveToughness(c, d, game) : 0;
+      put(m[5].toLowerCase(), n);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- casting.js: "… spells you cast cost {1} less to cast for each …" on a permanent
+/** How many times the reduction counts (1 when the line has no "for each", or one counted elsewhere). `src` is the permanent with the line. */
+export function lessForEachB192C(game, player, src, def, line) {
+  const m = String(line || '').replace(/’/g, "'").match(/less to cast for each (.+?)\.?\s*$/i);
+  if (!m) return 1;
+  const w = m[1].toLowerCase(), me = player.playerId, sd = definitionFor(game, src), mine = fieldOf(game).filter(x => x.ctrl === me);
+  const tally = game.turnTally?.turn === Number(game.turnNumber || 0) ? game.turnTally : null;
+  let r;
+  if (w === 'card your opponents have drawn this turn') return oppsOf(game, me).reduce((n, p) => n + Number(tally?.draws?.[p.playerId] || 0), 0);   // Heliod, the Warped Eclipse
+  if (w === '1 life your opponents have lost this turn') return bledTotal(game, me);   // Rakdos, Lord of Riots
+  if (w === 'experience counter you have') return Number(player.counters?.experience || 0);   // Mizzix of the Izmagnus
+  if (w === 'creature token you control') return mine.filter(x => x.c.token && isType(x.d, 'Creature')).length;   // Magnus the Red
+  if (w === 'ally you control') return mine.filter(x => hasSub(x.d, 'Ally')).length;   // Sokka, Swordmaster
+  if (w === 'creature you control with a +1/+1 counter on it') return mine.filter(x => isType(x.d, 'Creature') && Number(x.c.counters?.['+1/+1'] || 0) > 0).length;   // Hamza, Guardian of Arashin
+  if (w === 'creature you control with power 4 or greater') return mine.filter(x => isType(x.d, 'Creature') && effectivePower(x.c, x.d, game) >= 4).length;   // Temur Battlecrier
+  if (w === "time you've cast a commander from the command zone this game") return (player.commanders || []).reduce((n, x) => n + Number(x.castCount || 0), 0);   // Font of Magic
+  if (w === 'card with the same name as that spell in your graveyard') return (player.deck?.graveyard || []).filter(c => definitionFor(game, c)?.name === def?.name).length;   // Locket of Yesterdays
+  if ((r = w.match(/^(\+1\/\+1|oil) counter on (.+)$/)) && (/^this (?:creature|artifact)$/.test(r[2]) || String(sd?.name || '').toLowerCase().startsWith(r[2]))) return Number(src.counters?.[r[1]] || 0);   // Animar, Herald of War, Mindsplice Apparatus
+  return 1;
 }

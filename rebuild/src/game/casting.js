@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { lessForEachB192C } from '../engine/effects-b192C.js';   // b192C
 import { costLessB187A, corruptedFlashbackB187A } from '../engine/effects-b187A.js';   // b187A
 import { flashbackLifeB191A } from '../engine/effects-b191A.js';   // b191A
 import { cantPlayEntry, costEntry } from '../engine/entry.js';
@@ -181,7 +182,9 @@ export function costChanges(game, player, def, card) {
       }
       if ((r = line.match(/(other )?([^.,]*?)spells you cast cost \{(\d+)\} less to cast/i)) && p.playerId === player.playerId) {
         if (r[1] && card && c.definitionId === card.definitionId) continue;
-        if (spellMatches(def, r[2].replace(/^.*\b(?:other)\s+/i, ''))) { delta -= Number(r[3]); notes.push(`${srcName}: ${r[3]} less`); }
+        if (/^\s*During your turn, /i.test(line) && game.activePlayerId !== player.playerId) continue;   // b192C: Temur Battlecrier
+        const n = Number(r[3]) * lessForEachB192C(game, player, c, def, line);   // b192C: "… less to cast for each …" (the count was dropped: Animar, Hamza, Mizzix, Heliod)
+        if (n && spellMatches(def, r[2].replace(/^.*\b(?:other)\s+/i, ''))) { delta -= n; notes.push(`${srcName}: ${n} less`); }
       } else if ((r = line.match(/([^.,]*?)spells (your opponents cast |you cast )?cost \{(\d+)\} more to cast/i))) {
         const who = r[2] || '';
         if (/opponents/i.test(who) && p.playerId === player.playerId) continue;

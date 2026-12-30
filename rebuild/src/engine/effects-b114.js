@@ -487,7 +487,7 @@ const VERB_EVENTS = {
   destroyed: e => e.type === 'zone-change' && e.from === 'battlefield' && e.to === 'graveyard',
   died: e => e.type === 'dies',
   returned: e => e.type === 'zone-change' && e.to === 'hand' && e.from === 'battlefield',
-  graveyard: e => e.type === 'zone-change' && e.to === 'graveyard',
+  graveyard: e => (e.type === 'zone-change' && e.to === 'graveyard') || e.type === 'mill' || e.type === 'discard',   // b192C: milled and discarded cards too (Dread Summons)
 };
 export const VERB_EFFECTS_B114 = {
   milled: /^(?:mill|dig)$|mill/, discarded: /discard|twister|wheel/, drawn: /^draw$|draw/, exiled: /exile|impulse|zone-each/, sacrificed: /sacrific|edict/, destroyed: /destroy|wipe|zone-each/,
@@ -523,7 +523,7 @@ export function countLogB114(game, controllerId, expr, bindings = {}) {
   const f = VERB_EVENTS[expr.verb];
   if (!f) return 0;
   const seen = new Set();
-  return logOf(bindings).filter(e => f(e) && (!expr.card || !e.token) && evFits(game, e, expr.alts) && !seen.has(`${e.type}:${e.sourceId}`) && seen.add(`${e.type}:${e.sourceId}`)).length;
+  return logOf(bindings).filter(e => f(e) && (!expr.card || !e.token) && evFits(game, e, expr.alts) && !seen.has(`${expr.verb === 'graveyard' ? 'gy' : e.type}:${e.sourceId}`) && seen.add(`${expr.verb === 'graveyard' ? 'gy' : e.type}:${e.sourceId}`)).length;
 }
 
 // ---- "that many" / "that much" after an instruction of the same text: what that instruction did (its events) ----

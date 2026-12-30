@@ -1,6 +1,7 @@
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
 import { dueB190A } from './effects-b190A.js';   // b190A
 import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
+import { entryCountersB192C } from './effects-b192C.js';   // b192C
 import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effects-b190C.js';   // b190C
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
@@ -979,6 +980,7 @@ export function queueTriggers(game, event) {
     event.auraControllers = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => c.attachedTo === event.sourceId && /\bAura\b/.test(game.cardDefinitions?.[c.definitionId]?.typeLine || '')).map(c => c.controllerId || p.playerId));
   recordStat(game, event);
   tallyTurn(game, event);
+  entryCountersB192C(game, event);   // b192C: lands that enter with counters, "… you control enters with an additional +1/+1 counter"
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)
   noteB164C(game, event);   // b164C: players each source dealt damage to this turn (Wicked Akuba)
   noteB178A(game, event);   // b178A: creatures that dealt combat damage to a creature this turn (Thirsting Axe)

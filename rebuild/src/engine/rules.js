@@ -10,6 +10,7 @@ import { typeBlockedB137B } from './effects-b137B.js';   // b137B: "can't be blo
 import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { expandShortNameB125C } from './effects-b125C.js';   // b125C
+import { staticFlashB192C } from './effects-b192C.js';   // b192C
 import { selfFlashB177C, landwalkReasonB177C } from './effects-b177C.js';   // b177C
 import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
 import { activationOnlyReasonB64R } from './activation-b64r.js';   // batch 64 review: "Activate only if …" restrictions legal.js does not read
@@ -401,7 +402,7 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const selfFlash177C = selfFlashB177C(game, player, definition);   // b177C: "you may cast this spell as though it had flash if <state>" (null = another wording: old reading)
   // batch 67 review: only the Flash keyword counts; a sentence "… as though it/they had flash …" (Radagast, Elsha, Bard's Company, Timely Ward, offering reminders) is not this card's flash.
   const hasFlash = selfFlash177C === null ? (/\bFlash\b/i.test(String(definition?.oracleText || '').replace(/\([^()]*\)/g, '').replace(/[^.\n]*\bas though (?:it|they) had flash\b[^.\n]*\.?/gi, '')) || (definition?.keywords || []).some(k => String(k).toLowerCase() === 'flash')) : selfFlash177C;
-  const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
+  const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (kind !== 'land' && staticFlashB192C(game, player, definition)) /* b192C: Leyline of Anticipation, Yeva, Heliod */ || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
   // b175A: Flash Foliage "Cast this spell only during combat after blockers are declared."
