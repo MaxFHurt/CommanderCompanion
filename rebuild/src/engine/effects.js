@@ -211,6 +211,7 @@ import { wholeB194B, applyB194B } from './effects-b194B.js';   // b194B
 import { wholeB194C, applyB194C } from './effects-b194C.js';   // b194C
 import { wholeB195B, applyB195B, stripCastLineB195B } from './effects-b195B.js';   // b195B
 import { wholeB195C, applyB195C } from './effects-b195C.js';   // b195C
+import { wholeB196C, applyB196C } from './effects-b196C.js';   // b196C
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -1496,6 +1497,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b194C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB194C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b194C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b196C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB196C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b196C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
     if (effect.kind === 'b114-return-attached') { applyReturnAttachedB114(game, controllerId, bindings, notes, e => emit(bindings, e)); continue; }
@@ -3148,6 +3150,7 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
   { const c180 = compileB180A(c); if (c180) { effects.push(...c180.effects); requirements.push(...c180.requirements); return { effects, requirements, unsupported }; } }   // b180A
   { const mb = compileMoreB180B(c, requirements.length); if (mb) { effects.push(...mb.effects); requirements.push(...mb.requirements); return { effects, requirements, unsupported }; } }   // b180B
   { const c195 = wholeB195C(c, compileEffectText, sourceName); if (c195) { effects.push(...c195.effects); requirements.push(...c195.requirements); return { effects, requirements, unsupported }; } }   // b195C
+  { const c196 = wholeB196C(c, compileEffectText, sourceName); if (c196) { effects.push(...c196.effects); requirements.push(...c196.requirements); return { effects, requirements, unsupported }; } }   // b196C
   { const mo = /^(?:(?:shuffle|exile) all (?:creature )?cards from your graveyard|it deals \w+ damage to (?:each creature defending player controls|the player or planeswalker it's attacking)|each creature blocking it gets|this creature deals \w+ damage to any target and \w+ damage to itself|attach this aura to target creature\.?$|goad each creature (?:that player|target opponent|defending player) controls|return (?:a|an|one|two|three) [a-z ]*cards? at random from your graveyard to |move a \+1\/\+1 counter from|return this card from your graveyard to the battlefield attached|(?:it|this creature) deals \w+ damage to each creature blocking it)/i.test(c) ? compileMoreB114(c, requirements.length, sourceName) : null; if (mo) { effects.push(...mo.effects); requirements.push(...mo.requirements); return { effects, requirements, unsupported }; } }
   { const c186 = compileB186C(c, sourceName); if (c186) { effects.push(...c186.effects); requirements.push(...c186.requirements); return { effects, requirements, unsupported }; } }   // b186C
   { const c185 = compileB185C(c); if (c185) { effects.push(...c185.effects); requirements.push(...c185.requirements); return { effects, requirements, unsupported }; } }   // b185C
@@ -4435,6 +4438,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w94A = typeof text === 'string' ? wholeB194A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w94A) return w94A; }   // b194A
   { const w95A = typeof text === 'string' ? wholeB195A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95A) return w95A; }   // b195A
   { const w95C = typeof text === 'string' ? wholeB195C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95C) return w95C; }   // b195C
+  { const w96C = typeof text === 'string' ? wholeB196C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w96C) return w96C; }   // b196C
   { const w94C = typeof text === 'string' ? wholeB194C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w94C) return w94C; }   // b194C
   { const w93C = typeof text === 'string' ? wholeB193C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w93C) return w93C; }   // b193C
   { const w54 = typeof text === 'string' ? wholeB154A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w54) return w54; }   // b154A

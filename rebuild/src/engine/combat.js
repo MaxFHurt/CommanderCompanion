@@ -345,16 +345,22 @@ function honeBonus(game, card) {
   for (const p of game.players || []) for (const e of p.deck?.battlefield || []) if (e.attachedTo === card.instanceId && Number(e.counters?.hone || 0) > 0) n += Number(e.counters.hone);
   return n;
 }
+// b196C: base power/toughness set by Aven Mimeomancer (while the feather counter stays) and Ms. Marvel (cards in hand, this turn).
+const featherB196C = card => Number(card?.counters?.feather || 0) > 0 && (card.temporaryEffects || []).some(e => e?.kind === 'b196C-feather');
+function baseB196C(game, card, key) {
+  if (key === 'power' && (card?.temporaryEffects || []).some(e => e?.kind === 'b196C-base-hand')) { const p = controllerOf(game, card); if (p) return (p.deck?.hand || []).length; }
+  return featherB196C(card) ? (key === 'power' ? 3 : 1) : null;
+}
 function rawPower(card, def, game) {
   pruneWhileTapped(game);
   const hone = honeBonus(game, card);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return hone + numStat(def?.power) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
+  return hone + (baseB196C(game, card, 'power') ?? numStat(def?.power)) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power;
 }
 function rawToughness(card, def, game) {
   pruneWhileTapped(game);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return numStat(def?.toughness) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 1) + temporaryPt(card, 'toughness') + anthem.toughness + self.toughness + conditionalSelf(game, card, def).toughness;
+  return (baseB196C(game, card, 'toughness') ?? numStat(def?.toughness)) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 1) + temporaryPt(card, 'toughness') + anthem.toughness + self.toughness + conditionalSelf(game, card, def).toughness;
 }
 // "Switch target creature's power and toughness until end of turn": applied after every other change (an odd number of switches swaps).
 const switched = card => (card?.temporaryEffects || []).filter(e => e?.kind === 'switch-pt').length % 2 === 1;
@@ -414,6 +420,7 @@ export function cardHasKeyword(card, def, name, game = null) {
   if (Number(card?.counters?.[low] || 0) > 0 && /^(?:flying|first strike|double strike|deathtouch|haste|hexproof|indestructible|lifelink|menace|reach|shadow|trample|vigilance)$/.test(low)) return true;   // b116C: keyword counters (a flying counter)
   if (tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low))
     return true;
+  if (low === 'flying' && featherB196C(card)) return true;   // b196C: Aven Mimeomancer
   // b188A: Illusion Spinners "This creature has hexproof as long as it's untapped."
   if (low === 'hexproof' && card && !card.tapped && /(?:^|\n)This creature has hexproof as long as it[\u2019']s untapped\b/i.test(String(def?.oracleText || ''))) return true;
   // b185B: "During your turn, Cait has indestructible."

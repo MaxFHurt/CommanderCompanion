@@ -324,6 +324,8 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   // b176A: Teamwork N: the keyword line is only the extra cost (ops.js asks it); "If this spell was cast using teamwork, X." works like the gift sentences.
   if (/(?:^|\n)\s*Teamwork \d/i.test(t)) {
     const tw = teamwork || (gift && /(?:^|\n)\s*Teamwork \d/i.test(String(text || '')));   // the audit's gift:true pass also reads the teamwork wording
+    // b196C: Too Evil to Stay Dead: teamwork only lifts the mana value limit
+    t = t.replace(/Choose target creature card in your graveyard with mana value 4 or less\.\s*If this spell was cast using teamwork, instead choose target creature card in your graveyard\.\s*Return the chosen card to the battlefield\./i, tw ? 'Return target creature card from your graveyard to the battlefield.' : 'Return target creature card with mana value 4 or less from your graveyard to the battlefield.');
     t = t.replace(/(^|\n)[ \t]*Teamwork \d+[^\n]*/gi, '$1').replace(/^\s+/, '');
     t = t.replace(/\bChoose one\.\s*If this spell was cast using teamwork, choose both instead\./i, tw ? 'Choose two \u2014' : 'Choose one \u2014');
     // "X deals 2 damage to target …. If this spell was cast using teamwork, it deals 4 damage to that creature instead." (Helicarrier Strike): only the amount changes
