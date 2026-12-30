@@ -1,4 +1,5 @@
 import { preventedB195B } from './effects-b195B.js';   // b195B
+import { ptB196B } from './effects-b196B.js';   // b196B
 import { printedDef, withOverlay } from './overlay.js';
 import { selfPtB190A } from './effects-b190A.js';   // b190A
 import { powerB191B } from './effects-b191B.js';   // b191B
@@ -167,6 +168,7 @@ function selfScalingPt(game, card, def) {
   }
   { const c = cdaEntry(game, card, def); if (c) { power += c.power; toughness += c.toughness; } }   // Urborg Lhurgoyf, Monstrous War-Leech, Ixidron
   { const n = cdaB192C(game, card, text, controllerOf); power += n; toughness += n; }   // b192C: Hallowed Haunting's Spirits
+  { const c = ptB196B(game, card, def, controllerOf); if (c) { power += c.power; toughness += c.toughness; } }   // b196B: the Ooze tokens of Consuming Blob and Gutter Grime
   { const c = cdaCountB125C(game, card, def, controllerOf); if (c) { power += c.power; toughness += c.toughness; } }   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control"
   if (/(?:^|\n)Super-Adaptoid's power is equal to the number of legendary creatures you control\.?/.test(text)) power += (controllerOf(game, card)?.deck?.battlefield || []).filter(c => { const t = String(printedDef(game, c)?.typeLine || '').split('\u2014')[0]; return !c.phasedOut && /\bLegendary\b/.test(t) && /\bCreature\b/.test(t); }).length;   // b185B
   // Domain: "~'s power and toughness are each equal to the number of basic land types among lands you control" (Territorial Kavu; twice that: Territorial Maro; only power: Fblthp; only toughness: Aven Trailblazer)
