@@ -2,6 +2,7 @@ import { noteCorrection } from './corrections.js';
 // The game's "what happens next" loop. After every player input the controller calls settle(),
 // which keeps moving the game forward until a person has to decide something.
 
+import { renewHexproofB197C } from '../engine/effects-b197C.js';   // b197C
 import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { cleanupB189C } from '../engine/effects-b189C.js';   // b189C
 import { markBlockB191A } from '../engine/effects-b191A.js';   // b191A
@@ -144,6 +145,7 @@ export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   turnStartB190B(game, game.activePlayerId);   // b190B: Conjurer's Ban ends
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   noteTurnStartB185A(game);   // b185A: Myojin of Grim Betrayal
+  renewHexproofB197C(game);   // b197C: Blossoming Calm's hexproof until your next turn
   // b154C: Savor the Moment: this turn's untap step is skipped (nothing untaps, nothing phases).
   if (game.skipUntapTurn && game.skipUntapTurn === game.turnNumber) { log(game, `Turn ${game.turnNumber} — ${p.displayName} skips the untap step.`, { type: 'turn', playerId: p.playerId }); setPhase(game, 'upkeep'); return; }
   // b175C: Stasis / Sands of Time: "Players skip their untap steps." / "Each player skips their untap step." (a permanent on the battlefield says so)

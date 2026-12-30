@@ -149,7 +149,7 @@ function staticLines(definition) {
   // A triggered line may carry an ability word ("Landfall — Whenever …"): the trigger itself is checked as a trigger.
   const isTriggered = line => triggered.has(line) || [...triggered].some(t => line.endsWith(t) || t.startsWith(line.replace(/^[A-Z][A-Za-z ']+ — /, '')));
   // b116C: an activated line led by a condition word with reminder text ("Metalcraft — {T}: You get {E} (an energy counter). Activate only if …") is the same ability as the parsed one (its text has no reminder text).
-  const bare = x => x.replace(/\s*\([^()]*\)/g, '').trim(), isActivatedWord = line => /^(?:Metalcraft|Threshold|Delirium|Hellbent|Ferocious|Formidable|Revolt|Raid|Morbid|Spell mastery|Max speed) — /.test(line) && [...activated].some(a => bare(a) === bare(line));
+  const bare = x => x.replace(/\s*\([^()]*\)/g, '').trim(), isActivatedWord = line => /^(?:Metalcraft|Threshold|Delirium|Hellbent|Ferocious|Formidable|Revolt|Raid|Morbid|Spell mastery|Max speed|Descend \d+) — /.test(line) && [...activated].some(a => bare(a) === bare(line));
   return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line));
 }
 export function staticAbilitySupport(definition) {
