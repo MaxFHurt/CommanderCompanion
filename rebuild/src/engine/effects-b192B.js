@@ -94,7 +94,7 @@ export function wholeB192B(text, compileFn, sourceName = 'This card') {
   if (/^you may reveal the top card of your library\. if you do, you may cast that card without paying its mana cost if the two spells have the same mana value$/i.test(s))
     return done([{ kind: 'b192B-balance', bind: 'balance192B' }]);
   // Planetarium of Wan Shi Tong
-  if (/^look at the top card of your library\. you may cast that card without paying its mana cost(?:\. do this only once each turn)?$/i.test(s))
+  if (/^look at the top card of your library\. you may cast that card without paying its mana cost(?:\. do this only once each turn)?$/i.test(s) && sourceName === 'Planetarium of Wan Shi Tong')
     return done([{ kind: 'b192B-planet', bind: 'planet192B' }]);
   // The Key to the Vault
   if (/^look at that many cards from the top of your library\. you may exile a nonland card from among them\. put the rest on the bottom of your library in a random order\. you may cast the exiled card without paying its mana cost$/i.test(s))
