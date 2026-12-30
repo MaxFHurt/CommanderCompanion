@@ -35,7 +35,7 @@ function settle(t, pick) {
     if (d) {
       asked.push(d);
       const v = pick?.(d);
-      t.answer(v !== undefined ? v : d.kind === 'confirm' ? true : d.kind === 'number' ? d.max : d.kind === 'choose-many' ? d.options.slice(0, d.max).map(o => o.id) : d.kind === 'choose-one' ? d.options[0].id : d.kind === 'arrange' ? { top: d.cards.map(c => c.id), other: [] } : null);
+      t.answer(v !== undefined ? v : d.kind === 'confirm' ? true : d.kind === 'number' ? d.max : d.kind === 'choose-many' ? d.options.filter(o => !o.disabled).slice(0, d.max).map(o => o.id) : d.kind === 'choose-one' ? d.options[0].id : d.kind === 'arrange' ? { top: d.cards.map(c => c.id), other: [] } : null);
       continue;
     }
     if (!(t.game.stack || []).length && !(t.game.pendingTriggers || []).length) break;
@@ -294,6 +294,35 @@ section('Stream of Thought');
   cast(t, spell(t, 'Stream of Thought', 'Sorcery', 'Target player mills four cards. You shuffle up to four cards from your graveyard into your library.\nReplicate {2}{U}{U}'), d => (d.kind === 'choose-one' && d.options.some(o => o.id === t.P(1).playerId) ? t.P(1).playerId : d.kind === 'choose-many' ? [a.instanceId] : d.kind === 'number' ? 0 : undefined));
   check('the opponent mills four', t.P(1).deck.graveyard.length === opp + 4, t.P(1).deck.graveyard.length - opp);
   check('the chosen card goes back into your library', zoneOf(t, a) === 'library' && zoneOf(t, b) === 'graveyard', `${zoneOf(t, a)} ${zoneOf(t, b)}`);
+}
+
+section("Older lines on these cards (now counted automatic): Tazri's look, Death's Oasis' sacrifice, Stream of Thought's replicate");
+{
+  const t = base(); main(t);
+  const tz = mk(t, 0, 'battlefield', bear('Tazri, Beacon of Unity', 4, 6, { type: 'Legendary Creature — Human Warrior', text: 'This spell costs {1} less to cast for each creature in your party.\n{2/U}{2/B}{2/R}{2/G}: Look at the top six cards of your library. You may reveal up to two Cleric, Rogue, Warrior, Wizard, and/or Ally cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.' }));
+  const six = top(t, 0, [bear('Elf Cleric', 1, 1, { type: 'Creature — Elf Cleric' }), bear('Plain Bear'), bear('An Ally', 1, 1, { type: 'Creature — Ally' }), bear('A Wizard', 1, 1, { type: 'Creature — Wizard' }), SC('Zap', 'Instant'), SC('Rock', 'Artifact')]);
+  for (const c of 'UBRG') t.P(0).mana.available[c] = 2;
+  const row = analyzeDefinitionSupport(definitionFor(t.game, tz)).activated[0];
+  asked.length = 0;
+  const r = t.ctl.dispatch({ type: 'activate', instanceId: tz.instanceId, abilityId: row.ability.id }, t.as(0)); settle(t);
+  const d = asked.find(q => (q.options || q.cards || []).some(o => (o.id || o.instanceId) === six[0].instanceId));
+  check('activates, at most two, Cleric / Ally / Wizard only', r.ok && [0, 2, 3].filter(i => zoneOf(t, six[i]) === 'hand').length === 2 && [1, 4, 5].every(i => zoneOf(t, six[i]) === 'library'), `${r.error || ''} ${six.map(c => zoneOf(t, c))} ${JSON.stringify(d?.options?.map(o => o.label))}`);
+}
+{
+  const t = base(); main(t);
+  const o = mk(t, 0, 'battlefield', SC("Death's Oasis", 'Enchantment', "Whenever a nontoken creature you control dies, mill two cards. Then return a creature card with lesser mana value than the creature that died from your graveyard to your hand.\n{1}, Sacrifice this enchantment: You gain life equal to the greatest mana value among creatures you control."));
+  mk(t, 0, 'battlefield', bear('Five', 5, 5, { cmc: 5, cost: '{5}' }));
+  t.P(0).mana.available.G = 1; const life = t.P(0).life;
+  const row = analyzeDefinitionSupport(definitionFor(t.game, o)).activated[0];
+  const r = t.ctl.dispatch({ type: 'activate', instanceId: o.instanceId, abilityId: row.ability.id }, t.as(0)); settle(t);
+  check('sacrificed, 5 life', r.ok && zoneOf(t, o) === 'graveyard' && t.P(0).life === life + 5, `${r.error || ''} ${t.P(0).life - life}`);
+}
+{
+  const t = base(); main(t);
+  const opp = t.P(1).deck.graveyard.length;
+  t.P(0).mana.available.U = 7;
+  cast(t, spell(t, 'Stream of Thought', 'Sorcery', 'Target player mills four cards. You shuffle up to four cards from your graveyard into your library.\nReplicate {2}{U}{U}'), d => (d.kind === 'choose-one' && d.options.some(o => o.id === t.P(1).playerId) ? t.P(1).playerId : d.kind === 'choose-many' ? [] : d.kind === 'number' ? 1 : d.kind === 'confirm' ? false : undefined));
+  check('replicated once: eight cards', t.P(1).deck.graveyard.length === opp + 8, `${t.P(1).deck.graveyard.length - opp} ${asked.map(a => a.kind + ':' + a.title)}`);
 }
 
 done();
