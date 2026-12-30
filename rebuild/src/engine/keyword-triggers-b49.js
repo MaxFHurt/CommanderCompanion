@@ -1,6 +1,7 @@
 // Keyword triggers added in build 49 (they were marked "by hand" in the terms key): Bushido, Rampage, Afflict, Flanking,
 // Battle cry, Annihilator, Dethrone, Melee, Mentor, Training, Evolve, Fabricate, Renown, Soulshift, Living weapon, Extort,
 // Echo and Cumulative upkeep. Called from keyword-triggers.js with its `add(id, text, effectText, extra)`.
+import { firebendingB192C } from './effects-b192C.js';   // b192C
 import { grantedKeywordTextB190A } from './effects-b190A.js';   // b190A
 import { effectivePower, effectiveToughness } from './combat.js';
 import { compileEffectText } from './effects.js';
@@ -87,6 +88,7 @@ export function keywordTriggersB49(game, row, event, add, { defOf }) {
     const attackers = (game.combatState?.attackers || []).filter(a => a.instanceId !== card.instanceId).map(a => a.instanceId);
     if (count(text, 'Battle cry') && attackers.length)
       add('battle-cry', 'Battle cry — each other attacking creature gets +1/+0 until end of turn.', '', compiled(attackers.map(id => ({ kind: 'pump', targetId: id, power: 1, toughness: 0, expires: 'cleanup' }))));
+    for (const [k, f] of firebendingB192C(game, card, d, me).entries()) add(`firebending-${k}`, f.label, '', compiled(f.effects));   // b192C: Firebending (nothing read it)
     for (const [k, a] of amounts(text, 'Annihilator').entries()) {
       const defender = (game.players || []).find(p => p.playerId === event.defenderId);
       if (defender) add(`annihilator-${k}`, `Annihilator ${a} — the defending player sacrifices ${a} permanents.`, '', { compiled: { supported: true, unsupported: [], requirements: [{ kind: 'card-selection', bind: `annihilate${k}`, scope: 'target', filter: 'permanent', amount: a, playerBind: 'eventDefender', label: 'Choose permanents to sacrifice' }], effects: [{ kind: 'sacrifice-many', scope: 'you', amount: a, filter: 'permanent', playerBind: 'eventDefender', bind: `annihilate${k}` }] } });

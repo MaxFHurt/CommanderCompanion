@@ -77,6 +77,9 @@ export function wholeB192C(text, compileFn, sourceName = 'This card') {
   // Mutable Explorer
   if (l === 'create a tapped mutavault token')
     return done([{ kind: 'create-token', amount: 1, tapped: true, power: null, toughness: null, name: 'Mutavault', typeLine: 'Token Land', keywords: [], colors: [], oracleText: "{T}: Add {C}.\n{1}: This land becomes a 2/2 creature with all creature types until end of turn. It's still a land." }]);
+  // Sozin's Comet
+  if ((m = l.match(/^each creature you control gains firebending (\d+) until end of turn$/)))
+    return done([{ kind: 'grant-keyword-each', scope: 'you', filter: 'creature', keyword: `firebending ${m[1]}`, expires: 'cleanup' }]);
   // ---- second wave
   // Rain of Filth
   if (l === 'until end of turn, lands you control gain "sacrifice this land: add {b}."' || l === 'until end of turn, lands you control gain "sacrifice this land: add {b}"')
@@ -502,6 +505,15 @@ export function applyB192C(game, controllerId, effect, bindings, notes, run, emi
     notes.push(thief ? `${me.displayName} exiles a card face down from ${q.displayName}'s library.` : `${me.displayName} exiles ${label(game, card)} and may play it this turn.`);
     return true;
   }
+  if (k === 'b192C-firebend') {
+    const h = locateCardInGame(game, bindings.sourceId), n = typeof effect.amount === 'number' ? effect.amount : fireAmount(game, controllerId, effect.amount, h?.zone === 'battlefield' ? h.card : null, effect.power);
+    if (!me || n <= 0) return true;
+    run([{ kind: 'add-mana', amount: n, color: 'R' }]);
+    const kept = me.fireManaB192C?.turn === game.turnNumber ? Number(me.fireManaB192C.n || 0) : 0;
+    me.fireManaB192C = { turn: game.turnNumber, n: kept + n };
+    notes.push(`${me.displayName} adds ${'{R}'.repeat(Math.min(n, 10))}${n > 10 ? ` (${n})` : ''}; it lasts until end of combat.`);
+    return true;
+  }
   if (k === 'b192C-move-shield') {
     const from = onField(game, bindings.sourceId), to = onField(game, got);
     if (!from || !to || !Number(from.card.counters?.shield || 0)) { notes.push('There is no shield counter to move.'); return true; }
@@ -679,4 +691,46 @@ export function lessForEachB192C(game, player, src, def, line) {
   if (w === 'card with the same name as that spell in your graveyard') return (player.deck?.graveyard || []).filter(c => definitionFor(game, c)?.name === def?.name).length;   // Locket of Yesterdays
   if ((r = w.match(/^(\+1\/\+1|oil) counter on (.+)$/)) && (/^this (?:creature|artifact)$/.test(r[2]) || String(sd?.name || '').toLowerCase().startsWith(r[2]))) return Number(src.counters?.[r[1]] || 0);   // Animar, Herald of War, Mindsplice Apparatus
   return 1;
+}
+
+// ---------------------------------------------------------------- Firebending N: "Whenever this creature attacks, add N {R}. This mana lasts until end of combat."
+/** X of "Firebending X, where X is …", counted as the ability resolves; a creature that has left uses the power it attacked with. */
+function fireAmount(game, controllerId, what, card, lastPower) {
+  if (what === 'power') return Math.max(0, card ? effectivePower(card, definitionFor(game, card), game) : Number(lastPower || 0));
+  if (what === 'experience') return Number(playerOf(game, controllerId)?.counters?.experience || 0);
+  if (what === 'creatures') return fieldOf(game).filter(x => x.ctrl === controllerId && isType(x.d, 'Creature')).length;
+  return 0;
+}
+/** keyword-triggers-b49.js: every firebending ability of an attacking creature (each triggers separately). */
+export function firebendingB192C(game, card, def, controllerId) {
+  const out = [], name = String(def?.name || '').split(',')[0].toLowerCase();
+  for (const raw of String(def?.oracleText || '').replace(/\([^()]*\)/g, '').split('\n')) {
+    const t = raw.trim().replace(/’/g, "'");
+    let m = t.match(/^(?:[a-z ]+, )*firebending (\d+)(?:, [a-z ]+)*\.?$/i);
+    if (m) { out.push(Number(m[1])); continue; }
+    if ((m = t.match(/^firebending X, where X is (.+?)\.?$/i))) {
+      const w = m[1].toLowerCase();
+      if (w === 'the number of experience counters you have') out.push('experience');
+      else if (w === 'the number of creatures you control') out.push('creatures');
+      else if (w === "this creature's power" || w === `${name}'s power`) out.push('power');
+      continue;
+    }
+    if ((m = t.match(/^this creature has firebending (\d+) as long as there's a Lesson card in your graveyard\.?$/i)) && (playerOf(game, controllerId)?.deck.graveyard || []).some(c => hasSub(definitionFor(game, c), 'Lesson'))) out.push(Number(m[1]));
+  }
+  if (!out.length && card.token) for (const k of def?.keywords || []) { const m = String(k).match(/^firebending (\d+)$/i); if (m) out.push(Number(m[1])); }
+  for (const e of card.temporaryEffects || []) { const m = e?.kind === 'keyword' && e.enabled !== false && String(e.keyword || '').match(/^firebending (\d+)$/i); if (m) out.push(Number(m[1])); }
+  return out.map(amount => ({ label: typeof amount === 'number' ? `Firebending ${amount} — add ${'{R}'.repeat(Math.min(amount, 10))}. This mana lasts until end of combat.` : 'Firebending X — add X {R}. This mana lasts until end of combat.', effects: [{ kind: 'b192C-firebend', amount, power: effectivePower(card, def, game) }] }));
+}
+/** transactions.js resetManaAtBoundary: firebending mana stays through the steps of the same combat. Call before mana empties; the returned function puts it back. */
+export function keepFireManaB192C(game, nextPhase) {
+  const kept = (game.players || []).filter(p => p.fireManaB192C).map(p => ({ p, n: p.fireManaB192C.turn === game.turnNumber && p.keepManaTurn !== game.turnNumber ? Math.min(Number(p.fireManaB192C.n || 0), Number(p.mana?.floating?.R || 0)) : 0 }));
+  const same = ['combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'first-strike-damage', 'end-combat'].includes(nextPhase);
+  return () => {
+    for (const { p, n } of kept) {
+      if (!same || !n) { if (!same || p.keepManaTurn !== game.turnNumber) delete p.fireManaB192C; continue; }
+      p.fireManaB192C.n = n;
+      p.mana.floating.R = Number(p.mana.floating.R || 0) + n;
+      p.mana.available.R = Number(p.mana.available.R || 0) + n;
+    }
+  };
 }
