@@ -1515,6 +1515,8 @@ export function triggerBindings(game, trigger) {
   bindingsB167C(game, ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b167C: Varina / Honden / Shriekwood Devourer fix X
   if (ev.type === 'attacked-player') bindings.attackingPlayer192A = ev.controllerId;   // b192A: Breena "that attacking player"
   if (ev.type === 'attacked-player') bindings.eventAttackersB157B = /or a planeswalker they control/i.test(String(trigger.abilityText || trigger.effectText || '')) ? (ev.attackers || []) : (ev.directAttackers || []);   // b157B: Frenzied Gorespawn "those creatures gain menace"
+  // b195C: Archnemesis "Whenever you attack enchanted player, that player loses 2 life": "that player" is the enchanted one, not the attacker
+  if (ev.type === 'attackers-declared' && /^Whenever you attack enchanted player\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null;
   if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
   if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || ev.type === 'manifest-dread' /* b195C */ || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
   bindingsB127C(ev, bindings);   // b127C: the colours of mana spent on a cumulative upkeep (Balduvian Fallen)

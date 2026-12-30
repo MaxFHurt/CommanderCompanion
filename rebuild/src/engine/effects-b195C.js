@@ -90,12 +90,6 @@ export function wholeB195C(text, compileFn, sourceName = 'This card') {
   if (/^(?:if rip is tapped, )?reveal the top x cards of your library, where x is its power\. put any number of creature and\/or vehicle cards with different powers from among them into your hand\. put the rest on the bottom of your library in a random order$/.test(low))
     return done([{ kind: 'b195C-rip', bind: 'b195cRip' }]);
 
-  // Rhoda: every "becomes tapped" event that reaches this is not an attack (the trigger matcher leaves those out)
-  if ((m = low.match(/^if it isn't being declared as an attacker, put a \+1\/\+1 counter on rhoda$/))) {
-    const r = c('Put a +1/+1 counter on this creature.');
-    return ok(r) ? done(r.effects, r.requirements) : null;
-  }
-
   // Avatar Destiny
   if (low === "mill cards equal to its power. return this card to its owner's hand and up to one creature card milled this way to the battlefield under your control")
     return done([{ kind: 'b195C-destiny', pickBind: 'b195cDestiny' }]);
@@ -130,18 +124,12 @@ export function wholeB195C(text, compileFn, sourceName = 'This card') {
   // Archnemesis
   if (/^(?:you may )?attach this aura to that player$/.test(low)) return done([{ kind: 'b195C-attach-attacker' }]);
 
-  // Shield Broker
-  if (low === "put a shield counter on target noncommander creature you don't control. you gain control of that creature for as long as it has a shield counter on it") {
-    const r = c("Put a shield counter on target noncommander creature you don't control.");
-    if (!ok(r) || r.requirements.length !== 1) return null;
-    return done([...r.effects, { kind: 'b195C-shield-control', bind: r.requirements[0].bind }], r.requirements);
-  }
   return null;
 }
 
 // ---------------------------------------------------------------- triggers
 
-export const WORDING_B195C = /^(?:When|Whenever) (?:a creature an opponent controls becomes tapped|enchanted player loses the game|you discover|you manifest dread)$/i;
+export const WORDING_B195C = /^(?:When|Whenever) (?:enchanted player loses the game|you discover|you manifest dread)$/i;
 
 /** true / false for a wording (or a card's gate) handled here; undefined to fall back to the other readers. */
 export function triggerMatchB195C(game, row, t, event) {
@@ -150,15 +138,8 @@ export function triggerMatchB195C(game, row, t, event) {
   if (name === 'Rip, Spawn Hunter' && /second main phase/i.test(t) && game.flow && !card.tapped) return false;   // (the audit's probe game has no flow)
   if (name === 'Grave Scrabbler' && /enters/i.test(t) && event?.type === 'enters-battlefield' && event.sourceId === card.instanceId && game.flow && card.castMode !== 'madness') return false;
   if (!WORDING_B195C.test(t)) return undefined;
-  if (/becomes tapped/i.test(t)) {
-    if (event.type !== 'tapped' || event.forAttackB195C) return false;
-    const h = onField(game, event.sourceId);
-    if (!h) return false;
-    const d = definitionFor(game, h.card), ctrl = h.card.controllerId || h.player.playerId;
-    return ctrl !== me && (!!h.card.faceDownKind || /\bCreature\b/.test(headOf(d)) || (h.card.temporaryEffects || []).some(e => e?.kind === 'animate'));
-  }
   if (/loses the game/i.test(t)) {
-    if (event.type !== 'player-lost' || card.attachedToPlayer !== event.playerId) return false;
+    if (event.type !== 'player-lost' || card.attachedTo !== event.playerId) return false;
     (game.spiteB195C ||= {})[card.instanceId] = Number(card.counters?.spite || 0);
     return true;
   }
@@ -395,17 +376,8 @@ export function applyB195C(game, controllerId, effect, bindings, notes, run, emi
     case 'b195C-attach-attacker': {
       const h = onField(game, bindings.sourceId), who = playerOf(game, bindings.attackingPlayer192A);
       if (!h || !who || who.eliminated || who.playerId === (h.card.controllerId || h.player.playerId)) { notes.push('It can\u2019t be attached.'); return; }
-      h.card.attachedToPlayer = who.playerId;
+      h.card.attachedTo = who.playerId;
       notes.push(`${nameOf(game, h.card)} now enchants ${who.displayName}.`);
-      return;
-    }
-    case 'b195C-shield-control': {
-      const h = onField(game, bindings[effect.bind]);
-      if (!h || !(Number(h.card.counters?.shield || 0) > 0)) { notes.push('Nothing changes control.'); return; }
-      const prev = h.card.controllerId || h.player.playerId;
-      if (prev === controllerId) return;
-      run([{ kind: 'gain-control', bind: effect.bind, untilEndOfTurn: false }]);
-      game.controlWhile = [...(game.controlWhile || []), { targetId: h.card.instanceId, sourceId: bindings.sourceId || null, mode: 'shield-b195C', controllerId, previousControllerId: prev }];
       return;
     }
   }

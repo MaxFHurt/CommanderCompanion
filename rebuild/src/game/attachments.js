@@ -167,6 +167,8 @@ export function syncAttachments(game) {
     }
     const grants = attachmentGrants(def, { game, card });
     host.card.temporaryEffects = host.card.temporaryEffects || [];
+    // b195C: Avatar Destiny "… and is an Avatar in addition to its other types"
+    if (/(?:^|\n)Enchanted creature gets \+1\/\+1 for each creature card in your graveyard and is an Avatar in addition to its other types\b/.test(String(def?.oracleText || ''))) (host.card.temporaryEffects = host.card.temporaryEffects || []).push({ kind: 'animate', subtypes: ['Avatar'], source: 'attachment' });
     if (grants.power || grants.toughness) host.card.temporaryEffects.push({ kind: 'pt', power: grants.power, toughness: grants.toughness, source: 'attachment' });
     for (const keyword of grants.keywords) host.card.temporaryEffects.push({ kind: 'keyword', keyword, enabled: true, source: 'attachment' });
     for (const restriction of grants.restrictions) host.card.temporaryEffects.push({ kind: 'combat-restriction', restriction, source: 'attachment' });

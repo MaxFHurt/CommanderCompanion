@@ -1142,7 +1142,7 @@ export function createTransactionEngine(game) {
         if (action.tapped !== false && card.tapped)
           throw new Error('This permanent is already tapped.');
         setTappedWithCapacity(game, player, card, action.tapped !== false);
-        emit(game, { type: card.tapped ? 'tapped' : 'untapped', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: card.controllerId || player.playerId, forAttackB195C: !!action.forAttack /* b195C: Rhoda */ });
+        emit(game, { type: card.tapped ? 'tapped' : 'untapped', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: card.controllerId || player.playerId });
       }
       else if (action.type === 'activate-mana') {
         const hit = locate(deck, action.instanceId);

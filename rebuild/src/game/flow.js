@@ -363,7 +363,7 @@ export function declareAttack(game, playerId, attacks = [], { override = false }
   const attackers = [];
   for (const r of rows) {
     if (!cardHasKeyword(r.card, r.def, 'Vigilance', game) && !r.card.tapped) {
-      commit(game, { type: 'tap-card', playerId: p.playerId, instanceId: r.card.instanceId, tapped: true, silent: true, forAttack: true /* b195C */ });
+      commit(game, { type: 'tap-card', playerId: p.playerId, instanceId: r.card.instanceId, tapped: true, silent: true });
     }
     attackers.push({ playerId: p.playerId, instanceId: r.card.instanceId, defenderId: r.defender.playerId, targetId: r.target?.card.instanceId || null, blocksConfirmed: false });
     r.card.attackedTurn = game.turnNumber;

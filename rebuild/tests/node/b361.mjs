@@ -156,12 +156,12 @@ section('Curse of Vengeance');
 {
   const t = base();
   const curse = mk(t, 0, 'battlefield', SC('Curse of Vengeance', 'Enchantment — Aura Curse', 'Enchant player\nWhenever enchanted player casts a spell, put a spite counter on this Aura.\nWhen enchanted player loses the game, you gain X life and draw X cards, where X is the number of spite counters on this Aura.'));
-  curse.attachedToPlayer = t.P(1).playerId; curse.counters = { spite: 3 };
+  curse.attachedTo = t.P(1).playerId; curse.counters = { spite: 3 };
   const life = t.P(0).life, h = t.P(0).deck.hand.length;
   t.P(1).life = 0; drive(t);
   check('3 life and 3 cards', t.P(0).life === life + 3 && t.P(0).deck.hand.length === h + 3, `${t.P(0).life - life} ${t.P(0).deck.hand.length - h}`);
   const t2 = base(); const c2 = mk(t2, 0, 'battlefield', SC('Curse of Vengeance', 'Enchantment — Aura Curse', 'Enchant player\nWhen enchanted player loses the game, you gain X life and draw X cards, where X is the number of spite counters on this Aura.'));
-  c2.attachedToPlayer = t2.P(1).playerId; c2.counters = { spite: 2 }; const l2 = t2.P(0).life;
+  c2.attachedTo = t2.P(1).playerId; c2.counters = { spite: 2 }; const l2 = t2.P(0).life;
   t2.P(2).life = 0; drive(t2);
   check('another player losing does nothing', t2.P(0).life === l2);
 }
@@ -186,17 +186,6 @@ for (const tapped of [true, false]) {
   else check('untapped: nothing happens', t.P(0).deck.remainingLibrary[0].instanceId === a.instanceId);
 }
 
-section('Rhoda, Geist Avenger');
-{
-  const t = base(); const rhoda = mk(t, 0, 'battlefield', SC('Rhoda, Geist Avenger', 'Legendary Creature — Human Soldier', "Vigilance\nWhenever a creature an opponent controls becomes tapped, if it isn't being declared as an attacker, put a +1/+1 counter on Rhoda.", { p: '3', t: '3' }));
-  const theirs = creature(t, 1, 'Theirs'), mine = creature(t, 0, 'Mine');
-  fire(t, { type: 'tapped', sourceId: theirs.instanceId, controllerId: t.P(1).playerId });
-  check('their creature tapped: a counter', rhoda.counters?.['+1/+1'] === 1, JSON.stringify(rhoda.counters));
-  fire(t, { type: 'tapped', sourceId: mine.instanceId, controllerId: t.P(0).playerId });
-  fire(t, { type: 'tapped', sourceId: theirs.instanceId, controllerId: t.P(1).playerId, forAttackB195C: true });
-  check('not for mine, not for an attack', rhoda.counters?.['+1/+1'] === 1);
-}
-
 section('Avatar Destiny');
 {
   const t = base(); const host = creature(t, 0, 'Host');
@@ -204,9 +193,10 @@ section('Avatar Destiny');
   const aura = mk(t, 0, 'battlefield', SC('Avatar Destiny', 'Enchantment — Aura', "Enchant creature you control\nEnchanted creature gets +1/+1 for each creature card in your graveyard and is an Avatar in addition to its other types.\nWhen enchanted creature dies, mill cards equal to its power. Return this card to its owner's hand and up to one creature card milled this way to the battlefield under your control.")); aura.attachedTo = host.instanceId;
   flowSettle(t.game);
   check('the static: +1/+1 per creature card', effectivePower(host, definitionFor(t.game, host), t.game) === 3, `${effectivePower(host, definitionFor(t.game, host), t.game)}`);
+  check('and is an Avatar too', /Bear.*Avatar|Avatar.*Bear/.test(definitionFor(t.game, host).typeLine), definitionFor(t.game, host).typeLine);
   const [a, b, c, d] = top(t, 0, [SC('M1', 'Sorcery'), SC('M2', 'Creature — Bear', '', { p: '2', t: '2' }), SC('M3', 'Sorcery'), SC('M4', 'Creature — Bear', '', { p: '2', t: '2' })]);
   moveCard(t.game, host.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
-  const q = drive(t, { destiny: b.instanceId }); if (process.env.DBG) console.log(q.map(d=>[d.key,d.options?.map(o=>o.label)].join()), t.game.log.slice(0,4).map(x=>x.text), t.P(0).deck.graveyard.length);
+  drive(t, { destiny: b.instanceId });
   check('the Aura returned to hand', inZone(t, 0, 'hand', aura.instanceId));
   check('the chosen milled creature returned', on(t, 0, b.instanceId), '');
   check('the rest of the three milled stay', inZone(t, 0, 'graveyard', a.instanceId) && inZone(t, 0, 'graveyard', c.instanceId) && !inZone(t, 0, 'graveyard', d.instanceId));
@@ -264,23 +254,35 @@ section('Aziza');
 section('Archnemesis: moves to the player who attacks you');
 {
   const t = base(); const a = mk(t, 0, 'battlefield', SC('Archnemesis', 'Enchantment — Aura', 'Enchant opponent\nWhenever you attack enchanted player, that player loses 2 life. You draw a card and gain 2 life.\nWhenever a player attacks you, you may attach this Aura to that player.'));
-  a.attachedToPlayer = t.P(1).playerId;
+  a.attachedTo = t.P(1).playerId;
   fire(t, { type: 'attacked-player', controllerId: t.P(2).playerId, defenderId: t.P(0).playerId, attackers: ['z'], directAttackers: ['z'] }, { may: 'yes', optional: 'yes' });
-  check('now on the attacker', a.attachedToPlayer === t.P(2).playerId && on(t, 0, a.instanceId), `${a.attachedToPlayer}`);
+  check('now on the attacker', a.attachedTo === t.P(2).playerId && on(t, 0, a.instanceId), `${a.attachedTo}`);
 }
 
-section('Shield Broker');
+section('statics and other lines of the same cards');
 {
-  const t = base(); const bear = creature(t, 1, 'Theirs'); const br = creature(t, 0, 'Broker');
-  const r = comp("put a shield counter on target noncommander creature you don't control. You gain control of that creature for as long as it has a shield counter on it.");
-  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: br.instanceId, [r.requirements[0].bind]: bear.instanceId });
-  effectivePower(bear, definitionFor(t.game, bear), t.game);
-  check('you control it while it has the counter', on(t, 0, bear.instanceId) && bear.counters?.shield === 1);
-  moveCard(t.game, br.instanceId, 'graveyard', {});
-  effectivePower(bear, definitionFor(t.game, bear), t.game);
-  check('still yours after the Broker leaves', on(t, 0, bear.instanceId));
-  bear.counters.shield = 0; effectivePower(bear, definitionFor(t.game, bear), t.game);
-  check('counter gone: back to its owner', on(t, 1, bear.instanceId));
+  const t = base(); const a = mk(t, 0, 'battlefield', SC('Archnemesis', 'Enchantment — Aura', 'Enchant opponent\nWhenever you attack enchanted player, that player loses 2 life. You draw a card and gain 2 life.\nWhenever a player attacks you, you may attach this Aura to that player.'));
+  a.attachedTo = t.P(1).playerId; const me = t.P(0).life, them = t.P(1).life, h = t.P(0).deck.hand.length;
+  const atk = creature(t, 0, 'Atk');
+  fire(t, { type: 'attackers-declared', controllerId: t.P(0).playerId, attackers: [atk.instanceId], defenders: [t.P(1).playerId], attacks: [{ id: atk.instanceId, defenderId: t.P(1).playerId }] });
+  check('attacking the enchanted player: 2 life, a card, 2 life', t.P(1).life === them - 2 && t.P(0).life === me + 2 && t.P(0).deck.hand.length === h + 1, `${t.P(1).life - them} ${t.P(0).life - me}`);
+}
+{
+  const t = base(); const curse = mk(t, 0, 'battlefield', SC('Curse of Vengeance', 'Enchantment — Aura Curse', 'Enchant player\nWhenever enchanted player casts a spell, put a spite counter on this Aura.'));
+  curse.attachedTo = t.P(1).playerId;
+  const sp = mk(t, 1, 'hand', SC('Zip', 'Instant', 'Draw a card.'));
+  t.game.flow.freeCast = { playerId: t.P(1).playerId, instanceId: sp.instanceId };
+  drive(t);
+  check('a spite counter when they cast', curse.counters?.spite === 1, JSON.stringify(curse.counters));
+}
+section('Grave Scrabbler, cast through the real madness cast');
+{
+  const t = base();
+  const dead = mk(t, 1, 'graveyard', SC('Dead', 'Creature — Bear', '', { p: '2', t: '2' }));
+  const g = mk(t, 0, 'exile', SC('Grave Scrabbler', 'Creature — Zombie', "Madness {1}{B}\nWhen this creature enters, if its madness cost was paid, you may return target creature card from a graveyard to its owner's hand.", { p: '2', t: '2', cost: '{3}{B}', cmc: 4 }));
+  t.game.flow.freeCast = { playerId: t.P(0).playerId, instanceId: g.instanceId, cost: '{0}' };   // the madness path, at no mana
+  drive(t, { may: 'yes', optional: 'yes', target: dead.instanceId });
+  check('cast for madness and returned the card', on(t, 0, g.instanceId) && inZone(t, 1, 'hand', dead.instanceId), `${g.castMode}`);
 }
 
 done();
