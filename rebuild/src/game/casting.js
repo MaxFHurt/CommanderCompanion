@@ -29,6 +29,7 @@ import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB189A } from '../engine/effects-b189A.js';   // b115X: b189A
+import { colorLessB195B, flashModesB195B } from '../engine/effects-b195B.js';   // b195B
 import { beamCostB190B } from '../engine/effects-b190B.js';   // b190B
 import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
 import { costLessB171B } from '../engine/effects-b171B.js';   // b171B
@@ -412,7 +413,7 @@ export function castModes(game, player, card, def, base = null) {
     // Plot: cast it on a later turn without paying its mana cost, only as a sorcery.
     if (card.plotted && card.plottedTurn !== game.turnNumber) modes.push({ id: 'plot', cost: '', sorceryOnly: true });
   }
-  return modes.map(mode => ({ ...mode, label: mode.altLabel || MODE_LABEL[mode.id] || mode.id }));
+  return flashModesB195B(game, player, def, modes).map(mode => ({ ...mode, label: mode.altLabel || MODE_LABEL[mode.id] || mode.id }));   // b195B: Savage Summoning
 }
 
 /** Idea anymanacast (Phase 14): a cost payable with mana of any type. {R} and {C} become {1}, {2/R} becomes {2}, {R/G} becomes {1};
@@ -449,6 +450,7 @@ export function modeCost(game, player, card, def, mode, { tax = 0, extra = '' } 
   if (mode.faceDown) cost = mode.cost; // face-down spells have no other costs printed on them
   const changes = mode.faceDown ? { delta: 0, notes: [] } : costChanges(game, player, def, card);
   cost = adjustGeneric(cost, tax + changes.delta);
+  if (!mode.faceDown) cost = colorLessB195B(game, player, def, cost);   // b195B: Even the Score
   const improvise = hasImprovise(def) || nextSpellHas(player, def, 'improvise');   // Archway of Innovation
   const conv = hasConvoke(def) || nextSpellHas(player, def, 'convoke');   // b158B: Flockchaser Phantom "the next spell you cast this turn has convoke"
   return { cost, notes: changes.notes, convoke: mode.faceDown ? [] : [...(conv ? convokeSources(game, player, card) : []), ...(improvise ? improviseSources(game, player, card).filter(x => !(conv && convokeSources(game, player, card).some(y => y.instanceId === x.instanceId))) : [])], delve: !mode.faceDown && hasDelve(def) ? delveCards(player, card).length : 0 };

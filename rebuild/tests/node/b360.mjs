@@ -7,7 +7,7 @@ import { moveCard, definitionFor, locateCardInGame, applyEffects, compileEffectT
 import { syncAttachments } from '../../src/game/attachments.js';
 import { advanceTurn, cleanupEndCombatEffects } from '../../src/engine/phase.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
-import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword, resolveCombat } from '../../src/engine/combat.js';
 import { validateBlock, validateRequiredAttackers, validateForcedBlockAssignments } from '../../src/engine/rules.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
@@ -374,6 +374,101 @@ section('Baba Lysaga');
   const m1 = life(t2, 1);
   activate(t2, b2, /Sacrifice up to/, d => (d.kind === 'choose-many' ? [x.instanceId, y.instanceId] : undefined));
   check('one type: nothing', life(t2, 1) === m1 && has(gy(t2), x));
+}
+
+
+section('Show of Confidence');
+{
+  const text = "When you cast this spell, copy it for each other instant and sorcery spell you've cast this turn. You may choose new targets for the copies.\nPut a +1/+1 counter on target creature. It gains vigilance until end of turn.";
+  const t = base(); main(t);
+  const a = creature(t, 0, 'A');
+  cast(t, card('Spark', 'Instant', 'You gain 1 life.'));
+  cast(t, card('Spark', 'Instant', 'You gain 1 life.'));
+  cast(t, card('Show of Confidence', 'Instant', text), d => (d.options?.some(o => o.id === a.instanceId) ? a.instanceId : undefined));
+  check('two earlier instants: three counters', a.counters?.['+1/+1'] === 3, JSON.stringify(a.counters));
+}
+
+section('Even the Score');
+{
+  const text = 'This spell costs {U}{U}{U} less to cast if an opponent has drawn four or more cards this turn.\nDraw X cards.';
+  const t = base(); main(t);
+  const c = mk(t, 0, 'hand', card('Even the Score', 'Instant', text, { cost: '{X}{U}{U}{U}' }));
+  const price = () => castOptions(t.game, t.P(0), c, definitionFor(t.game, c))[0].cost ?? castOptions(t.game, t.P(0), c, definitionFor(t.game, c));
+  const islands = () => castOptions(t.game, t.P(0), c, definitionFor(t.game, c))[0].legal;
+  check('no lands, no reduction: cannot cast', !islands());
+  for (let i = 0; i < 4; i++) queueTriggers(t.game, { type: 'draw', playerId: pid(t, 1), controllerId: pid(t, 1) });
+  check('opponent drew four: {X} alone', islands(), JSON.stringify(t.game.turnTally));
+}
+
+section('Savage Summoning');
+{
+  const text = "This spell can't be countered.\nThe next creature spell you cast this turn can be cast as though it had flash. That spell can't be countered. That creature enters with an additional +1/+1 counter on it.";
+  const t = base(); main(t);
+  cast(t, card('Savage Summoning', 'Instant', text));
+  t.game.phase = 'end-combat';
+  const { c, r } = cast(t, BEAR('Summoned'));
+  const n = bf(t, 0).find(x => x.instanceId === c.instanceId);
+  check('cast at instant speed with a counter', r.ok && n?.counters?.['+1/+1'] === 1, `${r.error} ${JSON.stringify(n?.counters)}`);
+  main(t);
+  const { c: c2 } = cast(t, BEAR('Next'));
+  check('only the next creature', !bf(t, 0).find(x => x.instanceId === c2.instanceId)?.counters?.['+1/+1']);
+}
+
+section('Counterpoint and Reinterpret');
+for (const [name, from, text] of [['Counterpoint', 'graveyard', "Counter target spell. You may cast a creature, instant, sorcery, or planeswalker spell from your graveyard with mana value less than or equal to that spell's mana value without paying its mana cost."], ['Reinterpret', 'hand', 'Counter target spell. You may cast a spell with equal or lesser mana value from your hand without paying its mana cost.']]) {
+  const t = base(); main(t);
+  const small = mk(t, 0, from, card('Small', 'Sorcery', 'You gain 7 life.', { cmc: 2 })), big = mk(t, 0, from, card('Big', 'Sorcery', 'You gain 100 life.', { cmc: 5 }));
+  const counter = mk(t, 0, 'hand', card(name, 'Instant', text, { cost: '{1}' })); mana(t); mana(t, 1);
+  step(t, 1);
+  const victim = mk(t, 1, 'hand', card('Victim', 'Sorcery', 'You gain 30 life.', { cost: '{3}', cmc: 3 }));
+  const v = t.ctl.dispatch({ type: 'play', instanceId: victim.instanceId }, t.as(1));
+  check(`${name}: an opponent's spell is on the stack`, v.ok && (t.game.stack || []).length === 1, v.error);
+  const l0 = life(t, 0);
+  let offered = null;
+  const r = t.ctl.dispatch({ type: 'play', instanceId: counter.instanceId }, t.as(0));
+  check(`${name}: cast in response`, r.ok, r.error);
+  settle(t, d => (d.options?.some(o => o.id === 'no') ? (offered = d.options.map(o => o.id), small.instanceId) : undefined));
+  check(`${name}: only spells up to that mana value are offered`, !!offered && offered.includes(small.instanceId) && !offered.includes(big.instanceId), JSON.stringify(offered));
+  check(`${name}: countered, and the chosen card is cast free`, has(gy(t, 1), victim) && life(t, 0) === l0 + 7, `${l0} ${life(t, 0)}`);
+}
+
+section('Dire-Strain Rampage');
+{
+  const text = 'Destroy target artifact, enchantment, or land. If a land was destroyed this way, its controller may search their library for up to two basic land cards, put them onto the battlefield tapped, then shuffle. Otherwise, its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.';
+  for (const [what, type, n] of [['land', 'Land', 2], ['artifact', 'Artifact', 1]]) {
+    const t = base(); main(t);
+    const x = perm(t, 1, 'Victim', type, '');
+    top(t, 1, [card('Forest', 'Basic Land — Forest'), card('Forest', 'Basic Land — Forest'), card('Forest', 'Basic Land — Forest')]);
+    const before = bf(t, 1).length;
+    cast(t, card('Dire-Strain Rampage', 'Sorcery', text), d => (d.options?.some(o => o.id === x.instanceId) ? x.instanceId : d.kind === 'choose-many' ? d.options.slice(0, d.max).map(o => o.id) : undefined));
+    check(`${what}: its controller gets ${n} tapped land(s)`, has(gy(t, 1), x) && bf(t, 1).length === before - 1 + n && bf(t, 1).every(c => c.tapped), `${before} ${bf(t, 1).length}`);
+  }
+}
+
+section('Boreas Charger');
+{
+  const text = 'Flying\nWhen this creature leaves the battlefield, choose an opponent who controls more lands than you. Search your library for a number of Plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle.';
+  const t = base(); main(t);
+  for (let i = 0; i < 3; i++) mk(t, 1, 'battlefield', LAND());
+  const p = top(t, 0, [card('Plains', 'Basic Land — Plains'), card('Plains', 'Basic Land — Plains'), card('Plains', 'Basic Land — Plains'), card('Plains', 'Basic Land — Plains')]);
+  const b = perm(t, 0, 'Boreas Charger', 'Creature — Pegasus', text, { p: '2', t: '1' });
+  die(t, b, d => (d.kind === 'choose-many' ? d.options.slice(0, d.max).map(o => o.id) : undefined));
+  check('three Plains: one tapped, two to hand', bf(t, 0).length === 1 && bf(t, 0)[0].tapped && hand(t) === 2, `${bf(t, 0).length} ${hand(t)}`);
+}
+
+section('Ria Ivor');
+{
+  const text = 'Battle cry\nAt the beginning of combat on your turn, the next time target creature would deal combat damage to one or more players this combat, prevent that damage. If damage is prevented this way, create that many 1/1 colorless Phyrexian Mite artifact creature tokens with toxic 1 and "This token can\'t block."';
+  const t = base(); main(t);
+  perm(t, 0, 'Ria Ivor, Bane of Bladehold', 'Legendary Creature — Phyrexian Knight', text, { p: '3', t: '4' });
+  const a = creature(t, 0, 'Hitter', 3, 3);
+  fire(t, { type: 'begin-combat', playerId: pid(t, 0), controllerId: pid(t, 0) }, d => (d.options?.some(o => o.id === a.instanceId) ? a.instanceId : undefined));
+  check('a shield waits', (t.game.damagePrevention || []).length === 1);
+  t.game.phase = 'combat-damage';
+  const l1 = life(t, 1);
+  t.game.combatState = { attackers: [{ instanceId: a.instanceId, playerId: pid(t, 0), defenderId: pid(t, 1) }], blocks: {} };
+  resolveCombat(t.game, { attackerPlayerId: pid(t, 0), onEvent: e => queueTriggers(t.game, e) });
+  check('damage prevented, three Mites', life(t, 1) === l1 && named(t, 0, 'Mite').length === 3, `${l1} ${life(t, 1)} ${named(t, 0, 'Mite').length}`);
 }
 
 done();

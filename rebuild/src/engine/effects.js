@@ -208,7 +208,7 @@ import { wholeB194A, applyB194A, stripCastLineB194A } from './effects-b194A.js';
 import { wholeB193C, applyB193C } from './effects-b193C.js';   // b193C
 import { wholeB194B, applyB194B } from './effects-b194B.js';   // b194B
 import { wholeB194C, applyB194C } from './effects-b194C.js';   // b194C
-import { wholeB195B, applyB195B } from './effects-b195B.js';   // b195B
+import { wholeB195B, applyB195B, stripCastLineB195B } from './effects-b195B.js';   // b195B
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -4633,6 +4633,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w = wholeB127C(text); if (w) return w; }   // b127C: Heart of Bogardan (the generic "where X is" split reads its sum the wrong way round)
   text = stripCycleTriggersB121B(text);   // b121B: "When you cycle this card, …" is read as its own trigger
   text = stripCastLineB194A(text);   // b194A: Temporal Extortion's cast trigger
+  text = stripCastLineB195B(text);   // b195B: Show of Confidence's cast trigger
   if (String(text).includes('¦')) return compileDieTableB118C(String(text), (t, o) => compileEffectText(t, { ...opts, ...o }));   // b118C: die-roll result table
   const key = `${opts.sourceName || 'Effect'}\u0000${opts.allowGuidedFallback ? 1 : 0}\u0000${COMPILE_DEPTH > 0 ? 'n' : 't'}${NO_PERMIT_B114 ? 'p' : ''}${guardOnB124B() ? 'g' : ''}\u0000${text}`;
   let hit = COMPILE_CACHE.get(key);

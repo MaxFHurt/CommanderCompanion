@@ -1,7 +1,7 @@
 // Card rules batch 85 (agent B): popular cards still by hand (fifth pass). All code here; other files have only hook lines.
 // Every reader matches its whole wording, so none can take over another card's line. Choices made as the spell or ability
 // resolves are asked by gatherB195B (hooked in ops.js, before the effects run).
-import { definitionFor, locateCardInGame, moveCard, preventDamage } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, applyEffects } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { shuffleLibrary } from './deck.js';
 import { attach } from '../game/attachments.js';
@@ -28,6 +28,11 @@ const domainOf = (game, pid) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Fores
 const gy = p => p?.deck?.graveyard || [];
 const manaValueOf = d => Number(d?.manaValue ?? d?.cmc ?? 0);
 const lib = p => p?.deck?.remainingLibrary || [];
+
+/** effects.js: a cast trigger is read on its own; it is not part of what the spell does as it resolves. */
+export function stripCastLineB195B(text) {
+  return String(text ?? '').replace(/^When you cast this spell, copy it for each other instant and sorcery spell you've cast this turn\. You may choose new targets for the copies\.\n/, '');
+}
 
 // ---------------------------------------------------------------------------------------------
 /** Whole-text reader: returns a compiled result or null. */
@@ -88,6 +93,31 @@ export function wholeB195B(text, compileFn, sourceName = 'This card') {
     const d = c('At the beginning of the next end step, draw a card.');
     return ok(d) && d.effects[0]?.kind === 'delay' ? done([{ kind: 'b195B-flicker', delay: d.effects[0] }]) : null;
   }
+  // Show of Confidence (its cast trigger)
+  if (l === "copy it for each other instant and sorcery spell you've cast this turn. you may choose new targets for the copies") return one('b195B-confidence');
+  // Counterpoint, Reinterpret
+  if (l === "counter target spell. you may cast a creature, instant, sorcery, or planeswalker spell from your graveyard with mana value less than or equal to that spell's mana value without paying its mana cost" ||
+      l === 'counter target spell. you may cast a spell with equal or lesser mana value from your hand without paying its mana cost') {
+    const a = c('Counter target spell.');
+    return ok(a) && a.effects[0]?.kind === 'counter-spell' && a.requirements.length === 1
+      ? done([{ kind: 'b195B-pick-cast', bind: a.effects[0].bind, from: l.includes('graveyard') ? 'graveyard' : 'hand' }, a.effects[0], { kind: 'b195B-free-cast' }], a.requirements) : null;
+  }
+  // Dire-Strain Rampage
+  if (l === 'destroy target artifact, enchantment, or land. if a land was destroyed this way, its controller may search their library for up to two basic land cards, put them onto the battlefield tapped, then shuffle. otherwise, its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle') {
+    const a = c('Destroy target artifact, enchantment, or land.');
+    return ok(a) && a.effects.length === 1 && a.effects[0].kind === 'destroy' && a.requirements.length === 1 ? done([{ kind: 'b195B-rampage', bind: a.effects[0].bind, destroy: a.effects[0] }], a.requirements) : null;
+  }
+  // Boreas Charger
+  if (l === 'choose an opponent who controls more lands than you. search your library for a number of plains cards equal to the difference, reveal those cards, put one of them onto the battlefield tapped and the rest into your hand, then shuffle') return one('b195B-boreas');
+  // Ria Ivor, Bane of Bladehold
+  if ((m = s.match(/^the next time target creature would deal combat damage to one or more players this combat, prevent that damage\. if damage is prevented this way, create that many (1\/1 colorless phyrexian mite artifact creature tokens with toxic 1 and "this token can't block\.?")$/i))) {
+    const t = c('Create a 1/1 colorless Phyrexian Mite artifact creature token with toxic 1 and "This token can\'t block."');
+    return ok(t) && t.effects[0]?.kind === 'create-token' ? done([{ kind: 'b195B-ria', bind: 'target0', token: t.effects[0] }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }]) : null;
+  }
+  // Savage Summoning (its own "can't be countered" is read by the engine from the card)
+  if (l.replace(/^this spell can't be countered\. /, '') === "the next creature spell you cast this turn can be cast as though it had flash. that spell can't be countered. that creature enters with an additional +1/+1 counter on it") return one('b195B-summoning');
+  // Even the Score (the cost line is applied by casting.js)
+  if (/^this spell costs \{u\}\{u\}\{u\} less to cast if an opponent has drawn four or more cards this turn\. draw x cards$/.test(l)) return c('Draw X cards.');
   // Tayam, Luminous Enigma
   if (l === 'mill three cards, then return a permanent card with mana value 3 or less from your graveyard to the battlefield') return one('b195B-tayam');
   // Baba Lysaga, Night Witch
@@ -216,6 +246,38 @@ export function gatherB195B(game, top, you, bindings, ask, util = {}) {
       case 'b195B-tayam': {
         const cards = [...gy(you), ...lib(you).slice(0, 3)].filter(x => { const d = definitionFor(game, x); return isPermanentCard(d) && manaValueOf(d) <= 3; });
         if (cards.length) bindings.b195Btayam = cards.length === 1 ? cards[0].instanceId : one('tayam', you, 'Mill three cards, then return which permanent card with mana value 3 or less to the battlefield?', cards.map(x => opt(game, x)));
+        break;
+      }
+      case 'b195B-pick-cast': {
+        const spell = (game.stack || []).find(x => x.id === bindings[e.bind]);
+        if (!spell) break;
+        const d0 = definitionFor(game, spell.card) || {};
+        const max = manaValueOf(d0) + Number(spell.effectBindings?.X || 0) * (String(d0.manaCost || '').match(/\{X\}/g) || []).length;
+        const pool = e.from === 'graveyard' ? gy(you).filter(x => /\b(?:Creature|Instant|Sorcery|Planeswalker)\b/.test(head(definitionFor(game, x)))) : (you.deck.hand || []).filter(x => !isType(definitionFor(game, x), 'Land'));
+        const rows = pool.filter(x => manaValueOf(definitionFor(game, x)) <= max && x.instanceId !== top.card?.instanceId);
+        if (!rows.length) break;
+        const v = one('pick-cast', you, `You may cast a spell with mana value ${max} or less from your ${e.from} without paying its mana cost.`, [{ id: 'no', label: 'Don\u2019t cast' }, ...rows.map(x => opt(game, x))], { private: true });
+        if (v && v !== 'no') bindings.b195Bfree = v;
+        break;
+      }
+      case 'b195B-rampage': {
+        const hit = onField(game, bindings[e.bind]);
+        if (!hit) break;
+        const q = playerOf(game, hit.card.controllerId || hit.player.playerId), n = isType(definitionFor(game, hit.card), 'Land') ? 2 : 1;
+        const rows = lib(q).filter(x => { const d = definitionFor(game, x); return isType(d, 'Basic') && isType(d, 'Land'); });
+        bindings.b195Bsearch = rows.length ? many('rampage', q, `Search your library for ${n === 2 ? 'up to two basic land cards' : 'a basic land card'} (choose none to skip).`, rows.map(x => opt(game, x)), 0, Math.min(n, rows.length), { private: true }) : [];
+        break;
+      }
+      case 'b195B-boreas': {
+        const mineLands = fieldOf(game).filter(x => x.ctrl === you.playerId && isType(x.d, 'Land')).length;
+        const behind = inOrder(game, you.playerId).map(q => ({ q, diff: fieldOf(game).filter(x => x.ctrl === q.playerId && isType(x.d, 'Land')).length - mineLands })).filter(x => x.q.playerId !== you.playerId && x.diff > 0);
+        if (!behind.length) break;
+        const whoId = behind.length === 1 ? behind[0].q.playerId : one('boreas-who', you, 'Choose an opponent who controls more lands than you.', behind.map(x => ({ id: x.q.playerId, label: `${x.q.displayName} (${x.diff} more)`, playerId: x.q.playerId })));
+        const diff = (behind.find(x => x.q.playerId === whoId) || behind[0]).diff;
+        const rows = lib(you).filter(x => hasSub(definitionFor(game, x), 'Plains'));
+        const got = rows.length ? many('boreas', you, `Search for up to ${diff} Plains card${diff === 1 ? '' : 's'}.`, rows.map(x => opt(game, x)), 0, Math.min(diff, rows.length), { private: true }) : [];
+        const put = got.length > 1 ? one('boreas-put', you, 'Which one goes onto the battlefield tapped? The rest go to your hand.', got.map(id => opt(game, rows.find(x => x.instanceId === id)))) : got[0] || null;
+        bindings.b195Bboreas = { got, put };
         break;
       }
       default: break;
@@ -362,6 +424,42 @@ export function applyB195B(game, controllerId, effect, bindings, notes, run, emi
   } else if (k === 'b195B-baba') {
     if (Number(bindings.b195Btypes || 0) < 3) { notes.push('Fewer than three card types were sacrificed.'); return true; }
     run([{ kind: 'life', scope: 'opponents', amount: 3, deltaSign: -1 }, { kind: 'life', scope: 'you', amount: 3, deltaSign: 1 }, { kind: 'draw', scope: 'you', amount: 3 }]);
+  } else if (k === 'b195B-confidence') {
+    const obj = (game.stack || []).find(x => x.id === bindings.eventStackId);
+    if (!obj) { notes.push('That spell is no longer on the stack.'); return true; }
+    const n = (me.counters?.castThisTurn || []).filter(x => /\b(?:Instant|Sorcery)\b/.test(String(x.typeLine || ''))).length - 1;
+    if (n < 1) { notes.push('You cast no other instant or sorcery this turn: no copies.'); return true; }
+    run([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, times: n, retarget: true }]);
+  } else if (k === 'b195B-pick-cast') {
+    // chosen in gatherB195B, cast after the counter (b195B-free-cast)
+  } else if (k === 'b195B-free-cast') {
+    const id = bindings.b195Bfree, hit = id && locateCardInGame(game, id);
+    if (hit && (hit.zone === 'hand' || hit.zone === 'graveyard') && game.flow) game.flow.freeCastQueue = [...(game.flow.freeCastQueue || []), { playerId: controllerId, instanceId: id }];
+  } else if (k === 'b195B-rampage') {
+    const hit = onField(game, bindings[effect.bind]);
+    if (!hit) return true;
+    const q = playerOf(game, hit.card.controllerId || hit.player.playerId), land = isType(definitionFor(game, hit.card), 'Land');
+    run([effect.destroy]);
+    const destroyed = !onField(game, hit.card.instanceId);
+    const ids = [].concat(bindings.b195Bsearch || []).filter(id => lib(q).some(x => x.instanceId === id)).slice(0, land && destroyed ? 2 : 1);
+    for (const id of ids) { enterFor(id, q.playerId); const h = onField(game, id); if (h) h.card.tapped = true; }
+    if (ids.length) { shuffleLibrary(q.deck); emit({ type: 'library-shuffled', playerId: q.playerId, controllerId: q.playerId }); notes.push(`${q.displayName} searches for ${ids.length} basic land${ids.length === 1 ? '' : 's'}.`); }
+  } else if (k === 'b195B-boreas') {
+    const b = bindings.b195Bboreas;
+    if (!b) return true;
+    for (const id of b.got.filter(x => lib(me).some(c => c.instanceId === x))) {
+      if (id === b.put) { enterFor(id, controllerId); const h = onField(game, id); if (h) h.card.tapped = true; }
+      else move(id, 'hand');
+    }
+    shuffleLibrary(me.deck); emit({ type: 'library-shuffled', playerId: controllerId, controllerId });
+    notes.push(`${me.displayName} searches for ${b.got.length} Plains.`);
+  } else if (k === 'b195B-ria') {
+    const h = onField(game, bindings[effect.bind]);
+    if (!h) return true;
+    game.damagePrevention = [...(game.damagePrevention || []), { anyTarget: true, sourceId: h.card.instanceId, amount: 999999, oneShot: true, expires: 'cleanup', b195B: { controllerId, token: effect.token } }];
+  } else if (k === 'b195B-summoning') {
+    me.summonB195B = [...(me.summonB195B || []).filter(x => x.turn === game.turnNumber), { turn: game.turnNumber }];
+    notes.push('Your next creature spell this turn has flash, can\u2019t be countered and enters with a +1/+1 counter.');
   } else if (k === 'b195B-bounty') {
     const h = onField(game, bindings[effect.bind]);
     if (!h) return true;
@@ -403,11 +501,14 @@ export function costB195B(game, player, card, ability, { costMoveIds, costRemove
 
 /** triggers.js: Zameck Guildmage's "this turn, each creature you control enters with an additional +1/+1 counter". */
 export function entryCountersB195B(game, event) {
-  if (event?.type !== 'enters-battlefield' || !event.sourceId || !(game.entryB195B || []).length) return;
+  if (event?.type !== 'enters-battlefield' || !event.sourceId) return;
   const h = onField(game, event.sourceId);
-  if (!h || !isType(definitionFor(game, h.card), 'Creature')) return;
+  if (!h) return;
   const ctrl = h.card.controllerId || h.player.playerId;
-  const n = game.entryB195B.filter(x => x.turn === game.turnNumber && x.playerId === ctrl).length;
+  const summoned = Number(h.card.summonedB195B || 0);   // Savage Summoning: stamped as the spell was cast
+  delete h.card.summonedB195B;
+  if (!isType(definitionFor(game, h.card), 'Creature')) return;
+  const n = summoned + (game.entryB195B || []).filter(x => x.turn === game.turnNumber && x.playerId === ctrl).length;
   if (n) h.card.counters = { ...(h.card.counters || {}), '+1/+1': Number(h.card.counters?.['+1/+1'] || 0) + n };
 }
 
@@ -428,4 +529,35 @@ export function triggerMatchB195B(game, row, t, event) {
 export function cleanupEndCombatB195B(game) {
   for (const p of game.players || []) for (const c of p.deck?.battlefield || [])
     if (c.temporaryEffects?.length) c.temporaryEffects = c.temporaryEffects.filter(e => !(e?.expires === 'b195B-combat' && e.b195Bof === game.activePlayerId));
+  if (game.damagePrevention?.length) game.damagePrevention = game.damagePrevention.filter(s => !s.b195B);   // Ria Ivor: "this combat"
+}
+
+/** combat.js / effects.js: Ria Ivor's shield prevented damage: that many Mite tokens. */
+export function preventedB195B(game, shield, used) {
+  if (!shield.b195B || used <= 0) return;
+  applyEffects(game, shield.b195B.controllerId, [{ ...shield.b195B.token, amount: used }], { sourceId: null });
+}
+
+/** casting.js: Savage Summoning gives the next creature spell flash. */
+export function flashModesB195B(game, player, def, modes) {
+  if (!(player?.summonB195B || []).some(x => x.turn === game.turnNumber) || !isType(def, 'Creature')) return modes;
+  return modes.map(m => ({ ...m, flash: true }));
+}
+
+/** transactions.js: the creature spell that uses Savage Summoning up. */
+export function spellCastB195B(game, player, card, def, stackObject) {
+  const n = (player.summonB195B || []).filter(x => x.turn === game.turnNumber).length;
+  if (!n || !isType(def, 'Creature')) return;
+  delete player.summonB195B;
+  stackObject.cantBeCountered = true;
+  card.summonedB195B = n;
+}
+
+/** casting.js: "This spell costs {U}{U}{U} less to cast if an opponent has drawn four or more cards this turn." (Even the Score) */
+export function colorLessB195B(game, player, def, cost) {
+  if (!/(?:^|\n)This spell costs \{U\}\{U\}\{U\} less to cast if an opponent has drawn four or more cards this turn\./.test(String(def?.oracleText || ''))) return cost;
+  const draws = game.turnTally?.turn === Number(game.turnNumber || 0) ? game.turnTally.draws || {} : {};
+  if (!(game.players || []).some(q => q.playerId !== player.playerId && !q.eliminated && Number(draws[q.playerId] || 0) >= 4)) return cost;
+  let left = 3;
+  return String(cost).replace(/\{U\}/g, s => (left-- > 0 ? '' : s));
 }
