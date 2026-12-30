@@ -1046,18 +1046,20 @@ function barRecheck(d, R, G) {
   if (!R || !G || !R.paths) return R;
   const strWhy = n => planWhy(n, d),
     MIN = upMinOf(d),
-    minOf = n => (askedFor(find(n), d) ? SCORE_MIN : MIN); // as strengthPaths
+    minOf = n => (askedFor(find(n), d) ? SCORE_MIN : MIN), // as strengthPaths
+    JA = analyze(d),
+    jobOk = (cut, n) => !find(cut) || !find(n) || !cutLosesJob(find(cut), find(n), JA); // a swap made since may have used up the spare
   for (const L of R.paths) {
     for (const t of Object.keys(L.opts)) {
       const o = L.opts[t];
       if (!o || !o.add || !o.bar) continue;
       const g = G(o.cut || L.cut, o.add, o.q || 1);
-      if (g != null && g >= (o.held ? SCORE_MIN : o.lv ? UP.lvMin : minOf(o.add))) {
+      if (g != null && g >= (o.held ? SCORE_MIN : o.lv ? UP.lvMin : minOf(o.add)) && (o.held || jobOk(o.cut || L.cut, o.add))) {
         o.dScore = o.gain = g;
         continue;
       }
       const m = ((L.alts && L.alts[t]) || [])
-        .filter(a => !hasCard(d, a.n))
+        .filter(a => !hasCard(d, a.n) && jobOk(o.cut || L.cut, a.n))
         .map(a => ({a, g: G(o.cut || L.cut, a.n, 1)}))
         .filter(x => x.g != null && x.g >= minOf(x.a.n));
       if (UP.oneM === 2 || UP.oneBest === 1 || (UP.oneBest === 3 && t === 'apex')) m.sort((x, y) => y.g - x.g);
@@ -1121,7 +1123,7 @@ function strengthPaths0(d, R) {
     if (!cutC || !c || !!tags(cutC).land !== !!tags(c).land) return false;
     if (tags(c).land) return false;
     if (!planSwapOk(cutC, c, d)) return false;
-    return !STR_ROLES.some(r => tags(cutC).roles.has(r) && !tags(c).roles.has(r) && A0.roles[r] - 1 < Math.min(A0.T[r], A0.roles[r]));
+    return !cutLosesJob(cutC, c, A0);
   };
   const pick = (cut, add, t, held) => {
     const g = gain(cut, add);
@@ -1311,7 +1313,9 @@ function strengthPaths0(d, R) {
     const bg = (cut, add) => BG(cut, add, 1),
       taken = new Map(); // card -> its row, as the picks stand after this pass
     rows.forEach(L => Object.values(L.opts).forEach(p => p.held && taken.set(p.add, L)));
-    const free = (L, n) => !taken.has(n) || taken.get(n) === L;
+    const free = (L, n) => !taken.has(n) || taken.get(n) === L,
+      // a build's own swap can cut a job another of its swaps made up for; on its row it would leave the deck short
+      jobOk = (cut, n) => !find(cut) || !cutLosesJob(find(cut), find(n), A0);
     // UP.oneBest (owner, 23 Nov: "Apex = biggest gain"): each tier's shortlist (its pick, its alternatives and the next UP.oneK
     // strongest cards for the slot at its price) is taken before any tier is re-picked; a tier chooses among its own and every
     // cheaper tier's shortlist (the price ranges nest), so Apex >= Mid >= Budget in bar gain on every row
@@ -1357,7 +1361,7 @@ function strengthPaths0(d, R) {
         let names = [p.add].concat(UP.oneSub === 0 && UP.oneM === 1 ? [] : (L.alts[t] || []).map(a => a.n));
         if (UP.oneM === 2) names = names.concat(C.filter(x => priceOk(x.c, t)).slice(0, UP.oneK || 6).map(x => x.c.n));
         if (bestT(t)) names = [].concat(...tierS.slice(tierS.indexOf(t)).map(x => L._S[x]));
-        names = [...new Set(names)].filter(n => free(L, n) && find(n) && priceOk(find(n), t));
+        names = [...new Set(names)].filter(n => free(L, n) && find(n) && priceOk(find(n), t) && jobOk(L.cut, n));
         const m = names.map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)})).filter(x => x.g != null && x.g >= minOf(x.n));
         if (UP.oneM === 2 || bestT(t)) m.sort((a, b) => b.g - a.g);
         const b = m[0];
@@ -1384,7 +1388,7 @@ function strengthPaths0(d, R) {
           bp = L.opts.budget;
         if (bp && (!mp || !mp.held) && priceOk(find(bp.add), 'mid') && (!mp || bp.dScore > mp.dScore)) L.opts.mid = Object.assign({}, bp, {t: 'mid'});
         const own = new Set(Object.values(L.opts).map(p => p.add)),
-          names = [...new Set([...own].concat(...tierS.map(x => (L._S && L._S[x]) || [])))].filter(n => (own.has(n) || free(L, n)) && find(n) && priceOk(find(n), 'apex')),
+          names = [...new Set([...own].concat(...tierS.map(x => (L._S && L._S[x]) || [])))].filter(n => (own.has(n) || free(L, n)) && find(n) && priceOk(find(n), 'apex') && jobOk(L.cut, n)),
           m = names
             .map(n => ({n, g: bg(L.cut, n), s: gain(L.cut, n)}))
             .filter(x => x.g != null && x.g >= minOf(x.n))

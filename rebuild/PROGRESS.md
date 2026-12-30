@@ -5,7 +5,7 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
-## Card rules long tail, Phase 14 batch 81 (30 Dec, branch claude/project-thread-049nky, not live; queued with 70-80)
+## Card rules long tail, Phase 14 batch 81 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43, batches 70-80 are live in 1.0.42)
 
 The last 147 ranked cards of the fourth-pass list (ranks after 30,691; src/engine/effects-b191A-C.js, tests b347-b349): about 77 more
 cards read automatically, every one's compiled effects read (the Invasion Battlemages, the Surging Ripple cards, Haunting Echoes,
@@ -23,6 +23,15 @@ never set; Surging Flame's Ripple did nothing.
 Leads: the other Opals keep the Enchantment type when they become creatures; game.combatState stays set after combat; "target
 face-down creature" and "nonattacking, nonblocking creature" are not filtered; mechanics.js still calls Ripple manual; Magnetic
 Mountain can reuse the Thelon's Curse reader. The fourth-pass by-hand list is finished; the next pass needs a fresh audit.
+
+## Version 1.0.42 live (30 Dec, build 1.0.0-rebuild.171, Deck Builder 273)
+
+Midnight ET batch (Aaron 29 Dec 03:01Z: batches, one test run each). On 1.0.41: card batches 70-80 (claude/project-thread-049nky 2d246fd;
+audit of 70-73 = 28,473 automatic, 74-80 about 510 more by quick checks) with their live rules fixes (entries below), and suggested cuts
+follow a card's job first, then power (claude/project-thread-5solgq 4f15a8c). plan-facts.js kept at main's table.
+Tests (30 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 213/216 (UI-B97-01, B103-01,
+B122-01 pass alone); try_ui 20/20; offline 5/5; saves 49/49; twodev 72/72; devices_ui 1854/1854; soak 0 problems; quick 13/13. Gate gameplay
+S21-a (freeze-check) and v4/health.js (5/24, no deck without Sol Ring) read the same on live 1.0.41: old tools, not this batch.
 
 ## Card rules long tail, Phase 14 batch 80 (29-30 Dec, branch claude/project-thread-049nky, not live; queued with 70-79)
 
@@ -167,6 +176,14 @@ any power; "the greatest power among …" always read your own creatures (Szat's
 Archfiend, Discerning Taste and Skanos Dragonheart back to by hand); "other creatures you control" counted the card itself (Bighorner
 Rancher, Flourishing Hunter). 19 cards take over 40 seconds each in the card checker (Karmic Justice, Shelob; also on 22 Dec code,
 not in games), so audits run long.
+## Waiting for the next batch (1.0.42)
+- Aaron, 29 Dec: "Suggestions for removal should consider a cards role." In the card window a card's job now decides before power (engine/mana.js cutTier, bestCuts): same job first; then a job Health says there is too much of, or a card with no job and no part in the plan; then other spare cards. A card doing a job the deck still needs is never offered. Only the first group with cards in it is shown, with the reason on each. When the deck is short of the incoming card's own job, cuts come from outside that job. Ramp counts together with lands, as in Health (jobNeeded, jobTooMany).
+- The same "still needed" rule (cutLosesJob) holds in Upgrades with its alternatives, Money to spend (it reads the Upgrades rows), the Health and Fix swaps, and the cards to pull for lands. Upgrades already kept jobs at their target: its rows are the same as before on the 3 sample decks. 24 generated test decks are identical.
+- Tests: new UI-CUTROLE-01; UI-B89, B94, B97, B100, B101, B138, CW, SWAP, AGREE, TWO, SPEND, LANDFIX, FIXCAR-01 and UI-BUNDLE, planup 13/13, improve 23/23, carduse pass. No full run.
+- Card window, putting a card in a full deck (ui/cards.js wantHtml): spare lands are ranked by the power change their chip shows, like every other card. They were ranked by the plain deck score, so for Jet Medallion in Wakanda Forever Path of Ancestry (+0.35) and Evolving Wilds (+0.41) came ahead of Fleecemane Lion (+0.72).
+- UI-B97-01 (open since 1.0.38) compared the window with the plain deck score, which no swap shows any more; for Stroke of Midnight the window was right (Palace Jailer -0.08 power, Hatut Zeraze Strike Force -0.34). It now checks all three cuts against the shown number, and the spare land case.
+- Not changed: when the card going IN is a land, cuts stay ranked by the practice games' deck score (landRank, shared with the Mana fix), so their power chips can read out of order. Ranking them by power was tried on 3 decks and dropped: the Mana fix went from 3 swaps to none on Doom Prevails and Wakanda Forever (3 to 5 on Lathril), because barGainFn reuses the old practice games when a land replaces a land and so misses the mana gain. The first cut alone differed for 7 of 15 lands, and there the power order was slightly better each time (0.03 to 0.12 deck score over 2,000 games).
+- Tests (quick check only): UI-B89, B94, B97, B100, B133, B138, CW, SWAP, POP-01 and UI-BUNDLE pass.
 
 ## Version 1.0.41 live (29 Dec, build 1.0.0-rebuild.170, Deck Builder 272)
 
@@ -1369,7 +1386,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-81 (29-30 Dec, branch) add about 830 more (audit r51: batches 70-73 make 28,473). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-80 (live in 1.0.42) and 81 (30 Dec, branch) add about 830 more (audit r51: batches 70-73 make 28,473). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

@@ -712,7 +712,7 @@ function landRank(d, addName, ar) {
     fd = freshDelta(d, ar);
   const all = bestCuts(d, addName, 999, {starved}),
     lands = all.filter(x => !x.spell && landCovers(find(x.n), add, id)).slice(0, LAND_CUTS),
-    spells = offPlanFirst(all.filter(x => x.spell).map(x => Object.assign(x, {c: find(x.n)})), d).slice(0, LAND_SPELLS); // a card of the deck's plan last
+    spells = offPlanFirst(all.filter(x => x.spell && !x.shortJob).map(x => Object.assign(x, {c: find(x.n)})), d).slice(0, LAND_SPELLS); // a card of the deck's plan last
   const out = lands
     .concat(spells)
     .map(x => Object.assign({}, x, {dScore: fd(x.n, addName)}))
@@ -797,18 +797,20 @@ function wantHtml(d, c) {
     cuts = r.slice(0, 3);
     cuts.starved = r.starved;
   } else if (e && e.exact != null) {
-    const ls = cuts.some(x => x.land) ? freshDelta(d, ar) : null,
-      GB = UP.oneM ? upGainFn(d) : null; // UP.oneM: the card it replaces is chosen by the power bar, the measure its chip shows
+    // UP.oneM: the card it replaces is chosen by the power bar, the measure its chip shows; spare lands too (29 Dec: they were
+    // ranked by the deck score, so the list could disagree with its own numbers)
+    const GB = UP.oneM ? upGainFn(d) : null,
+      ls = !GB && cuts.some(x => x.land) ? freshDelta(d, ar) : null;
     cuts.forEach(x => {
-      x.dScore = GB && !x.land ? GB(x.n, c.n, 1) : x.land ? ls(x.n, c.n) : swapScore(d, e, ar, x.n, c.n, 1);
+      x.dScore = GB ? GB(x.n, c.n, 1) : x.land ? ls(x.n, c.n) : swapScore(d, e, ar, x.n, c.n, 1);
     });
     const key = x => (x.s <= -80 ? 1e6 : 0) + (x.dScore ?? -1e9); // a card that is illegal or outside the colours always goes first
-    // by function (owner, 1 Nov): never a card doing a job the deck is short of; the best of the cards sharing the incoming
-    // card's job when there are any (unless the deck is short of that job: then the swap may fix the shortage from elsewhere)
+    // by job first, power second (owner, 1 Nov and 29 Dec; bestCuts' tiers, engine/mana.js cutTier): the best of the cards doing the
+    // incoming card's job, else of what the deck has too much of or no use for; never a card doing a job the deck still needs
     const forced = cuts.filter(x => x.s <= -80),
       ok = cuts.filter(x => x.s > -80 && !x.shortJob),
-      same = cuts.addShort ? [] : ok.filter(x => x.same && x.same.length);
-    if (ok.length) cuts = forced.concat(same.length ? same : ok);
+      first = Math.min(...ok.map(x => x.tier));
+    cuts = forced.concat(ok.filter(x => x.tier === first));
     cuts = cuts
       .map((x, i) => [x, i])
       .sort((a, b) => key(b[0]) - key(a[0]) || a[1] - b[1])
@@ -826,7 +828,7 @@ function wantHtml(d, c) {
   if (!cuts.length)
     return (
       lab +
-      '<p class="note" style="margin:0">Every card it could replace is locked.</p><div class="row"><button class="btn" data-act="add-to-deck" data-n="' +
+      '<p class="note" style="margin:0">Every card it could replace is locked or does a job the deck still needs.</p><div class="row"><button class="btn" data-act="add-to-deck" data-n="' +
       esc(c.n) +
       '">Add anyway</button></div>' +
       tipHtml(d, c) +
