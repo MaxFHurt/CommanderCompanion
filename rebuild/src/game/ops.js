@@ -41,6 +41,7 @@ import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirem
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
+import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter } from './library-search.js';
@@ -406,16 +407,17 @@ function runPlay(game, op, ask) {
   const extras = faceDown ? {} : extraCosts(def);
   const affordable = extra => free || force || modeAffordable(game, player, card, def, mode, { tax, extra });
   let extraCost = '', kickCount = 0, buyback = false;
+  const kickedWith = [];   // b191B: which kickers were paid
   if (extras.kicker) {
     const kick = ask('kicker', () => ({
       playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — kicker`,
       prompt: `Pay the kicker cost ${extras.kicker}?`,
       options: [{ id: 'kick', label: `Kick it (${extras.kicker} more)`, disabled: !affordable(extras.kicker) }, { id: 'no', label: 'Don’t kick' }]
     }));
-    if (kick === 'kick') { extraCost += extras.kicker; kickCount = 1; }
+    if (kick === 'kick') { extraCost += extras.kicker; kickCount = 1; kickedWith.push(extras.kicker); }
     if (extras.kicker2) {   // "Kicker {U} and/or {B}": each once
       const more = ask('kicker2', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — kicker`, prompt: `Pay the other kicker cost ${extras.kicker2} too?`, options: [{ id: 'kick', label: `Kick it (${extras.kicker2} more)`, disabled: !affordable(extraCost + extras.kicker2) }, { id: 'no', label: 'Don’t kick' }] }));
-      if (more === 'kick') { extraCost += extras.kicker2; kickCount++; }
+      if (more === 'kick') { extraCost += extras.kicker2; kickCount++; kickedWith.push(extras.kicker2); }
     }
   }
   if (extras.multikicker) {
@@ -506,7 +508,7 @@ function runPlay(game, op, ask) {
 
   // "As an additional cost to cast this spell, sacrifice a creature / discard a card / pay X life."
   const addCost = faceDown ? null : additionalCost(def);
-  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null;
+  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null, revealedB191B = null;
   // Force of Will / Force of Negation: exile a blue card from your hand instead of paying mana.
   if (mode.exileColor) {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && (defOf(game, c)?.colors || []).includes(mode.exileColor))
@@ -572,6 +574,14 @@ function runPlay(game, op, ask) {
         costChosenPower = Math.max(0, row.zone === 'battlefield' ? effectivePower(row.card, defOf(game, row.card), game) : (Number(defOf(game, row.card)?.power) || 0));
         if (row.zone === 'hand') log(game, `${player.displayName} reveals ${defOf(game, row.card)?.name || 'a creature card'} from their hand.`, { type: 'cast' });
       }
+    }
+  } else if (addCost?.kind === 'reveal-creature') {   // b191B: Living Destiny. The card stays in hand; its mana value is what the spell uses.
+    const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]));
+    if (!rows.length && !force) throw new GameError('You need a creature card in your hand to reveal.');
+    if (rows.length) {
+      const picked = ask('cost:reveal-creature', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 additional cost`, prompt: `${addCost.label}.`, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `Mana value ${Number(defOf(game, c)?.manaValue ?? defOf(game, c)?.cmc ?? 0)}`, instanceId: c.instanceId, definitionId: c.definitionId })) }));
+      const row = rows.find(c => c.instanceId === picked);
+      if (row) { revealedB191B = Number(defOf(game, row)?.manaValue ?? defOf(game, row)?.cmc ?? 0); log(game, `${player.displayName} reveals ${defOf(game, row)?.name || 'a creature card'} from their hand.`, { type: 'cast' }); }
     }
   } else if (addCost?.kind === 'discard') {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId)
@@ -818,6 +828,7 @@ function runPlay(game, op, ask) {
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
+  if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
   if (costChosenPower !== null) bindings.costChosenPower = costChosenPower;   // Monstrous Emergence: the chosen creature's (or revealed card's) power
   const stackId = newId('stack');
   const where = commander ? ' from the command zone' : card.zone === 'graveyard' ? ' from the graveyard' : card.zone === 'exile' ? ' from exile' : '';
@@ -826,7 +837,7 @@ function runPlay(game, op, ask) {
     playerId: player.playerId, stackId, activeFaceIndex: faceDown ? null : activeFaceIndex, payment, effects: compiled.effects || [],
     effectBindings: { ...bindings, sourceId: card.instanceId }, asEntersChoices: asEnters, guidedResolution: guided,
     manaCapacityColor: fixed.length === 1 ? fixed[0] : null,
-    castMode: free ? 'free' : mode.id, kicked: kickCount > 0, kickCount, faceDown, turnUpCost: mode.turnUpCost || null, megamorph: !!mode.megamorph,
+    castMode: free ? 'free' : mode.id, kicked: kickCount > 0, kickCount, ...(kickedWith.length ? { kickedWith } : {}) /* b191B */, faceDown, turnUpCost: mode.turnUpCost || null, megamorph: !!mode.megamorph,
     exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps: beamB190B ? [...altPayOps, { op: 'return', id: beamB190B }] : altPayOps, exileOnLeave: !!mode.exileAfter || !!card.playPermission?.exileInstead /* b151A: "If that spell would be put into a graveyard, exile it instead" (Dire Fleet Daredevil) */, adventure,
     offspring, squadCount, bargained: !!bargainId, teamwork: !!teamworkIds, disturbed: mode.id === 'disturb',
     bestowed: mode.id === 'bestow',
@@ -1474,6 +1485,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'dies' && ev.damagedByIds) bindings.eventDamagedByB179C = [...ev.damagedByIds];   // b179C: Brine Hag "each creature that dealt damage to it this turn"
   if (ev.type === 'dies' && ev.definitionId) bindings.eventDefinitionIdB161B = ev.definitionId;   // b161B: Verdant Succession "a card with the same name as that creature"
   if (ev.type === 'scry') bindings.eventLooked = Number(ev.looked ?? ev.amount ?? 0);   // b155A: Celeborn "for each card looked at while scrying this way"
+  if (ev.type === 'spell-cast' && ev.kickCount) bindings.eventKickCountB191B = Number(ev.kickCount);   // b191B: Rumbling Aftershocks "the number of times that spell was kicked"
   bindings.eventWon = ev.won === true; bindings.eventOwner = ev.ownerId || null;   // b116C: "if you won" (clash), "its owner" (the creature that died)
   // b115: counters put on a card: "it"/"that creature" is the card that got them, not whoever put them.
   if (ev.type === 'counter-added' && ev.targetId) bindings.eventCard = ev.targetId;
@@ -1774,6 +1786,7 @@ function runResolve(game, op, ask) {
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
+  gatherB191B(game, top, player, bindings, ask);   // b191B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it

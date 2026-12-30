@@ -382,6 +382,7 @@ function putSpellOnStack(game, player, action, deck) {
   if (action.kicked) {
     card.kicked = true;
     card.kickCount = Number(action.kickCount || 1);
+    if (action.kickedWith) card.kickedWith = [...action.kickedWith];   // b191B
   }
   // Offspring / squad (token copies as it enters) and bargain ("if it was bargained").
   if (action.offspring) card.offspring = true;
@@ -446,7 +447,7 @@ function putSpellOnStack(game, player, action, deck) {
   stackObject.manaFrom = [...new Set(player.mana.spentTags || [])];   // the kinds of source the mana came from (Treasure)
   stackObject.manaSpentCount = manaSpent;   // "the amount of mana spent to cast this spell"
   stackObject.convokedB158C = [...new Set((action.payment?.__sourceAssignments || []).filter(a => a.cvkB158C && a.instanceId).map(a => a.instanceId))];   // b158C: the creatures tapped for convoke ("each creature that convoked it")
-  emit(game, { type: 'spell-cast', priorCastB135B: priorIsB135B, sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, fromZone: from, ...(card.preparedOf ? { prepared: true } : {}), stackId: stackObject.id, castMode: stackObject.castMode, kicked: !!action.kicked, manaSpent, manaFrom: stackObject.manaFrom, typeLine: defFor(game, card)?.typeLine || '', manaValue: Number(defFor(game, card)?.manaValue ?? defFor(game, card)?.cmc ?? 0) });
+  emit(game, { type: 'spell-cast', priorCastB135B: priorIsB135B, sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, fromZone: from, ...(card.preparedOf ? { prepared: true } : {}), stackId: stackObject.id, castMode: stackObject.castMode, kicked: !!action.kicked, ...(action.kickCount ? { kickCount: Number(action.kickCount) } : {}) /* b191B */, manaSpent, manaFrom: stackObject.manaFrom, typeLine: defFor(game, card)?.typeLine || '', manaValue: Number(defFor(game, card)?.manaValue ?? defFor(game, card)?.cmc ?? 0) });
   return stackObject;
 }
 function payAbilityCosts(game, player, action, deck) {
