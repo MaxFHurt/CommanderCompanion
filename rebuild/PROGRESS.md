@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 83 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-82)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 361-720, ranks 3,863 to 6,300). src/engine/effects-b193A-C.js, tests b353-b355:
+about 83 more cards read automatically, every one's compiled effects read (Replenish, Exhume, Open the Vaults, Compulsive Research,
+Birthing Ritual, Scavenger's Talent, Vraska Golgari Queen, Ob Nixilis Reignited, Kaito Cunning Infiltrator, Sylvan Offering,
+Smallpox, Cataclysmic Gearhulk, Reflector Mage, Heartless Act, Magma Opus, Prismari Charm, Akroma Vision of Ixidor, Norin the Wary,
+Wheel and Deal, Sadistic Shell Game, Killing Wave, Rush of Dread, Mirrorform, Horde of Notions, Reconstruct History …).
+LIVE FIXES. Review: "Other Goblins you control get +1/+1" and about 120 other lords that name the type without the word "creatures"
+(Goblin Trashmaster, Imperious Perfect, Tomb Tyrant, Pack Leader, Lord of the Accursed, Magda …) gave nothing (combat.js
+continuousPtBonus; plurals read as Elves → Elf, Mice → Mouse). Agents: an emblem ability that names a target was refused (rules.js);
+Deep-Sea Kraken's suspend trigger never ticked; Norin could come back as the wrong card.
+Leads: noncombat damage ignores lifelink (Sorin, Vengeful Bloodlord's lifelink grant unapplied); Cases' "To solve" not tracked;
+suspended cards' other printed triggers ignored in exile; "Exile this … Return it at the beginning of the next end step" can return
+the event card instead (fixed for Norin only); Hithlain Rope's "can't be sacrificed" unenforced; "target Dinosaur you control"
+offered nothing in one test; Maddening Hex takes ~45 s in analyzeDefinitionSupport (old); "and have hexproof/haste" parts of
+type lords (Devil Dinosaur, Gallia) not checked.
+
 ## Card rules long tail, Phase 14 batch 82 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81)
 
 FIFTH PASS, from the top again: the most popular cards still by hand (list /tmp/p14/rest5.txt = audit r51's by-hand cards minus those
