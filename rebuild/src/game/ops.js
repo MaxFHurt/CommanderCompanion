@@ -1839,7 +1839,7 @@ function runResolve(game, op, ask) {
     };
   }
   top.effectBindings = bindings;
-  const card = top.kind === 'spell' ? top.card : null;
+  const card = top.kind === 'spell' || (top.kind === 'spell-copy' && !/Instant|Sorcery/i.test(defOf(game, top.card)?.typeLine || '')) /* b192C: a copied permanent spell enters as a token */ ? top.card : null;
   const cardDef = card ? defOf(game, card) : null;
   try {
     commit(game, { type: 'resolve-stack', playerId: player.playerId });

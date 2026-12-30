@@ -3,6 +3,7 @@ import { selfPtB190A } from './effects-b190A.js';   // b190A
 import { powerB191B } from './effects-b191B.js';   // b191B
 import { selfPowerB191C } from './effects-b191C.js';   // b191C
 import { anthemB192B } from './effects-b192B.js';   // b192B
+import { cdaB192C } from './effects-b192C.js';   // b192C
 import { combatPreventsB188C } from './effects-b188C.js';   // b188C
 import { cdaEntry, damageStopped, loyaltyAfterDamage } from './entry.js';
 import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
@@ -154,6 +155,7 @@ function selfScalingPt(game, card, def) {
     power += n; toughness += n;
   }
   { const c = cdaEntry(game, card, def); if (c) { power += c.power; toughness += c.toughness; } }   // Urborg Lhurgoyf, Monstrous War-Leech, Ixidron
+  { const n = cdaB192C(game, card, text, controllerOf); power += n; toughness += n; }   // b192C: Hallowed Haunting's Spirits
   { const c = cdaCountB125C(game, card, def, controllerOf); if (c) { power += c.power; toughness += c.toughness; } }   // b125C: "Battle Squadron's power and toughness are each equal to the number of creatures you control"
   if (/(?:^|\n)Super-Adaptoid's power is equal to the number of legendary creatures you control\.?/.test(text)) power += (controllerOf(game, card)?.deck?.battlefield || []).filter(c => { const t = String(printedDef(game, c)?.typeLine || '').split('\u2014')[0]; return !c.phasedOut && /\bLegendary\b/.test(t) && /\bCreature\b/.test(t); }).length;   // b185B
   // Domain: "~'s power and toughness are each equal to the number of basic land types among lands you control" (Territorial Kavu; twice that: Territorial Maro; only power: Fblthp; only toughness: Aven Trailblazer)

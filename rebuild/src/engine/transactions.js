@@ -1,3 +1,4 @@
+import { keepFireManaB192C } from './effects-b192C.js';   // b192C
 import { manaExtras } from './mana-extras.js';
 import { useNextLessB135C } from './effects-b135C.js';   // b135C
 import { withOverlay } from './overlay.js';
@@ -681,7 +682,10 @@ function resolveStackTop(game) {
         return { obj, notes: [`${defFor(game, card)?.name} mutates ${obj.mutateUnder ? 'under' : 'onto'} ${hd.name}.`] };
       }
     }
-    let to = isCopy ? 'none' : (obj.to || (/Instant|Sorcery/i.test(def?.typeLine || '') ? 'graveyard' : 'battlefield'));
+    // b192C: a copy of a permanent spell becomes a token as it resolves (608.3f); it used to vanish.
+    const tokenCopy = isCopy && !!card && /\b(?:Creature|Artifact|Enchantment|Planeswalker|Battle)\b/i.test(String(def?.typeLine || '').split('\u2014')[0]) && !/Instant|Sorcery/i.test(def?.typeLine || '');
+    if (tokenCopy) { card.token = true; card.ownerId = player.playerId; }
+    let to = tokenCopy ? 'battlefield' : isCopy ? 'none' : (obj.to || (/Instant|Sorcery/i.test(def?.typeLine || '') ? 'graveyard' : 'battlefield'));
     if (to === 'graveyard' && graveyardDestination(game, card) === 'exile')
       obj.to = to = 'exile';
     delete card.exileInsteadOfGraveyard;
@@ -705,7 +709,7 @@ function resolveStackTop(game) {
       if (nth && to === 'library') target.splice(Math.min(target.length, nth - 1), 0, card);   // "seventh from the top"
       else target.push(card);
     };
-    if (!isCopy && to === 'battlefield')
+    if ((!isCopy || tokenCopy) && to === 'battlefield')
       place();
     applySearchResult(game, player, obj);
     game.resolvingSpellId = isCopy ? null : card.instanceId;
@@ -724,15 +728,15 @@ function resolveStackTop(game) {
       place();
     if (!isCopy && to === 'library' && !nth)
       shuffleArray(ownerFor(game, card, player).deck.remainingLibrary);
-    if (!isCopy && to === 'battlefield')
-      emit(game, { type: 'enters-battlefield', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, ownerId: card.ownerId, typeLine: def?.typeLine || '' });
+    if ((!isCopy || tokenCopy) && to === 'battlefield')
+      emit(game, { type: 'enters-battlefield', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, ownerId: card.ownerId, typeLine: def?.typeLine || '', ...(tokenCopy ? { token: true } : {}) });
     if (!isCopy && to !== 'battlefield') {
       card.activeFaceIndex = null;
       clearCastState(card, to);
       if (to === 'exile' && obj.adventure)
         card.onAdventure = true;
     }
-    if (obj.commanderId) {
+    if (obj.commanderId && !isCopy) {   // b192C: a copy of a commander spell is not the commander
       const cmd = player.commanders.find(c => c.id === obj.commanderId);
       if (cmd) {
         cmd.zone = to;
@@ -782,8 +786,8 @@ function rebuildAvailableFromSources(game, player) {
   player.mana.available = fixed;
   if (!(player.keepManaTurn === game.turnNumber)) { player.mana.floating = { W: 0, U: 0, B: 0, R: 0, G: 0, C: 0 }; player.mana.tags = []; }   // Birgi: kept until end of turn
 }
-function resetManaAtBoundary(game) { for (const p of game.players || [])
-  rebuildAvailableFromSources(game, p); }
+function resetManaAtBoundary(game, nextPhase = null) { const back = keepFireManaB192C(game, nextPhase); for (const p of game.players || [])
+  rebuildAvailableFromSources(game, p); back(); }   // b192C: firebending mana lasts until end of combat
 export function createTransactionEngine(game) {
   function commit(action) {
     const player = game.players.find(p => p.playerId === action.playerId);
@@ -1305,7 +1309,7 @@ export function createTransactionEngine(game) {
           player.confirmations.attackers = true;
           game.combatState = { attackers: [], defenders: [], blocks: {}, damage: [], waitingFor: null, resolved: true };
         }
-        resetManaAtBoundary(game);
+        resetManaAtBoundary(game, action.phase);
         if (action.phase === 'postcombat-main')
           cleanupEndCombatEffects(game);
         game.phase = action.phase;

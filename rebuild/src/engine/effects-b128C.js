@@ -13,6 +13,7 @@ import { locateCardInGame } from './effects.js';
 import { fitsB153A } from './effects-b153A.js';   // b153A
 import { fitsB159C } from './effects-b159C.js';   // b159C
 import { fitsB175C } from './effects-b175C.js';   // b175C
+import { fitsB192C } from './effects-b192C.js';   // b192C
 
 export const QUICK_B128C = /^(?:When|Whenever) .+? this turn, /i;
 
@@ -99,6 +100,7 @@ export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
 function fits(w, ev, controllerId, game) {
   { const h = fitsB153A(w, ev, controllerId, game); if (h !== undefined) return h; }   // b153A: Theoretical Duplication
   { const h = fitsB159C(w, ev); if (h !== undefined) return h; }   // b159C: Melira, the Living Cure
+  { const h = fitsB192C(w, ev, controllerId); if (h !== undefined) return h; }   // b192C: Dalkovan Encampment, All-Out Assault
   { const h = fitsB175C(w, ev, game); if (h !== undefined) return h; }   // b175C: Touch of Moonglove
   if (w.ev === 'combat-damage-player' && w.pw && ev?.type === 'combat-damage-creature') {   // b134A: combat damage dealt to a planeswalker
     const t = ev.targetId && locateCardInGame(game, ev.targetId);
