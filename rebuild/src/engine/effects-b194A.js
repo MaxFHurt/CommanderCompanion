@@ -239,7 +239,9 @@ export function gatherB194A(game, top, you, bindings, ask) {
       case 'b194A-levy': {
         // The third counter sacrifices it, then a card is drawn, and only then is the library searched (so the top card is not offered).
         const src = onField(game, bindings.sourceId);
-        if (!src || Number(src.card.counters?.collection || 0) + 1 < 3) break;
+        // A counter doubler (Doubling Season, Vorinclex) can reach three from one: ask then too.
+        const doubled = controlled(game, you.playerId).some(c => /twice that many[^.\n]*counters|counters?[^.\n]*plus one|that many plus one[^.\n]*counters/i.test(String(definitionFor(game, c)?.oracleText || '')));
+        if (!src || Number(src.card.counters?.collection || 0) + (doubled ? 2 : 1) < 3) break;
         const rows = you.deck.remainingLibrary.slice(1).filter(c => /\bPlains\b/.test(subLine(definitionFor(game, c))));
         if (choose('levy', you, 'Search your library for a Plains card (it enters tapped)?', yesNo) !== 'yes') break;
         bindings[e.pickBind] = { id: rows.length ? choose('levy-card', you, 'Choose a Plains card.', [...rows.map(opt), { id: 'none', label: 'Find no card' }]) : 'none' };
