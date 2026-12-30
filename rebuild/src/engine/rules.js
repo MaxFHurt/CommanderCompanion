@@ -1,6 +1,7 @@
 import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
 import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
 import { blockReasonB190C, tauntedB190C } from './effects-b190C.js';   // b190C
+import { luredB197A } from './effects-b197A.js';   // b197A
 import { blockExceptReasonB163A } from './effects-b163A.js';   // b163A
 import { moveRollOutOfCostB137C } from './effects-b137C.js';   // b137C
 import { manaExtras, ANY_COLORS } from './mana-extras.js';
@@ -1089,6 +1090,10 @@ export function validateRequiredAttackers({ game, player, draft = [] } = {}) {
   for (const c of player.deck?.battlefield || []) {
     const goaded = goadersOf(game, c, player.playerId).size > 0;
     // b190C: Taunt, "creatures that player controls attack you if able" (only when it can attack that player).
+    // b197A: Silver Surfer's lure: that player, whenever this creature can attack them.
+    for (const who of luredB197A(game, c)) { const d1 = printedDef(game, c), p1 = (draft || []).find(x => x.instanceId === c.instanceId);
+      if (p1?.defenderId !== who && opponents.some(o => o.playerId === who) && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: who, instance: c, definition: d1 }).legal)
+        reasons.push(`${d1?.name || 'A creature'} must attack ${opponents.find(o => o.playerId === who).displayName} this combat if able.`); }
     { const by = tauntedB190C(player), d0 = by && printedDef(game, c), pick0 = by && (draft || []).find(x => x.instanceId === c.instanceId);
       if (by && pick0?.defenderId !== by && opponents.some(o => o.playerId === by) && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: by, instance: c, definition: d0 }).legal)
         reasons.push(`${d0?.name || 'A creature'} must attack ${opponents.find(o => o.playerId === by).displayName} this turn if able.`); }

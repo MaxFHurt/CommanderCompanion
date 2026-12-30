@@ -38,6 +38,8 @@ const WHOLE = [
     const r = compileFn('Target player reveals their hand. You may choose a nonland card from it. That player discards that card.', { sourceName: name });
     return r?.supported && r.effects[0]?.kind === 'hand-pick-move' ? r : null;
   }],
+  // "destroy it" read as the damage source (old misread): the creature dealt the damage is the one destroyed.
+  ['Cracked Skull', /^destroy it$/i, () => one('b197A-crack')],
   ['Lagrella, the Magpie', /^exile any number of other target creatures controlled by different players until Lagrella(?:, the Magpie)? leaves the battlefield\. When an exiled card enters under your control this way, put two \+1\/\+1 counters on it$/i, () => one('b197A-lagrella', { bind: 'multi0' },
     [{ kind: 'multi-target', bind: 'multi0', scope: 'target creature controlled by different players', min: 0, max: 99, excludeBind: 'sourceId', label: 'Exile any number of other creatures (at most one for each player)' }])],
   ['Corrosive Ooze', /^destroy all Equipment attached to that creature at end of combat$/i, () => done([{ kind: 'delay', when: { event: 'end-combat', whose: 'any' }, effects: [{ kind: 'b197A-unequip', bind: 'thatCard' }], requirements: [] }])],
@@ -74,6 +76,17 @@ const WHOLE = [
   }],
   ['Taj-Nar Swordsmith', /^you may pay \{X\}\. If you do, search your library for an Equipment card with mana value X or less, put that card onto the battlefield, then shuffle$/i, () => one('b197A-swordsmith', { pickBind: 'sword197A' })],
   ['Isareth the Awakener', /^you may pay \{X\}\. When you do, return target creature card with mana value X from your graveyard to the battlefield with a corpse counter on it\. If that creature would leave the battlefield, exile it instead of putting it anywhere else$/i, () => one('b197A-isareth', { pickBind: 'isareth197A' })],
+  ['Silver Surfer, Galactus\'s Herald', /^until the end of your next turn, target creature attacks that player each combat if able$/i, () => one('b197A-lure', { bind: 'target0' }, [target('target creature')])],
+  ['Spawning Pool', /^This land becomes a 1\/1 black Skeleton creature with "\{B\}: Regenerate this creature" until end of turn\. It's still a land$/i, (compileFn, name) => {
+    const fx = plain(compileFn, 'This land becomes a 1/1 black Skeleton creature until end of turn.', name);
+    return fx && done([...fx, { kind: 'grant-text', bind: 'sourceId', texts: ['{B}: Regenerate this creature.'], until: 'turn' }]);
+  }],
+  ['Human Torch', /^until end of turn, whenever he deals combat damage to an opponent, he deals that much damage to each other opponent$/i, () => done([{ kind: 'grant-text', bind: 'sourceId', texts: ['Whenever this creature deals combat damage to an opponent, it deals that much damage to each other opponent.'], until: 'turn' }])],
+  ['Human Torch', /^it deals that much damage to each other opponent$/i, () => one('b197A-torch')],
+  ['Haunting Imitation', /^Each player reveals the top card of their library\. For each creature card revealed this way, create a token that's a copy of that card, except it's 1\/1, it's a Spirit in addition to its other types, and it has flying\. If no creature cards were revealed this way, return Haunting Imitation to its owner's hand$/i, (compileFn, name) => {
+    const back = plain(compileFn, `Return ${name} to its owner's hand.`, name);
+    return back && done([{ kind: 'b197A-imitate', back }]);
+  }],
 ];
 
 export function wholeB197A(text, compileFn, sourceName = '') {
@@ -111,6 +124,7 @@ export function returnedB197A(game, cardId, sourceId, exilerControllerId, emit) 
 
 /** ops.js triggerBindings: what "that Archer … that much damage … that creature's controller" point at. */
 export function bindB197A(game, ev, text, bindings) {
+  if (/^When enchanted creature is dealt damage, destroy it\.?$/i.test(String(text || '').trim()) && ev?.targetId) bindings.hit197A = ev.targetId;
   if (!/that Archer deals that much damage/i.test(String(text || '')) || !ev?.targetId) return;
   bindings.doyen197A = { archer: ev.sourceId, victim: ev.targetControllerId || controllerOf(game, ev.targetId), amount: Number(ev.amount || 0) };
 }
@@ -132,6 +146,14 @@ export function gimliIndestructibleB197A(game, card, def) {
   if (!/Gimli has indestructible as long as two or more creatures died under your control this turn/i.test(String(def.oracleText || ''))) return false;
   const me = card.controllerId || card.ownerId;
   return game.turnTally?.turn === game.turnNumber && (game.turnTally.died || []).filter(x => x.controllerId === me && /\bCreature\b/.test(x.typeLine)).length >= 2;
+}
+
+/** rules.js validateRequiredAttackers: Silver Surfer's "attacks that player each combat if able" until the end of your next turn. */
+export function luredB197A(game, card) {
+  return (card?.temporaryEffects || []).filter(e => e?.kind === 'b197A-lure').filter(e => {
+    const by = playerOf(game, e.by), began = game.activePlayerId === e.by ? Number(game.turnNumber) : Number(by?.lastTurnB189A ?? -1);
+    return !(began > e.turn && Number(game.turnNumber) > began);
+  }).map(e => e.playerId);
 }
 
 /** activation-b64r.js: Cavernous Maw. */
@@ -208,6 +230,11 @@ export function applyB197A(game, controllerId, effect, bindings, notes, run, emi
       const powers = (me.deck.graveyard || []).filter(c => !before.has(c.instanceId) && isType(definitionFor(game, c), 'Creature')).map(c => Number(effectivePower(c, definitionFor(game, c), game)) || 0);
       const n = Math.max(0, ...powers);
       if (n) run([{ kind: 'life', scope: 'you', amount: n, deltaSign: 1 }]); else notes.push('No creature power to gain life from.');
+      return;
+    }
+    case 'b197A-crack': {
+      const id = bindings.hit197A;
+      if (onField(game, id)) run([{ kind: 'destroy', bind: 'crack197A' }], { crack197A: id });
       return;
     }
     case 'b197A-lagrella': {
@@ -305,6 +332,29 @@ export function applyB197A(game, controllerId, effect, bindings, notes, run, emi
       if (!got) return;
       got.card.temporaryEffects = [...(got.card.temporaryEffects || []), { kind: 'exile-if-leaves' }];
       run([{ kind: 'counter', bind: 'corpse197A', counter: 'corpse', amount: 1 }], { corpse197A: id });
+      return;
+    }
+    case 'b197A-lure': {
+      const hit = onField(game, bindings[effect.bind]), who = bindings.eventPlayer;
+      if (!hit || !who) return;
+      hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []), { kind: 'b197A-lure', playerId: who, by: controllerId, turn: game.turnNumber }];
+      notes.push(`${nameOf(game, hit.card)} attacks ${playerOf(game, who)?.displayName} each combat if able until the end of ${me.displayName}'s next turn.`);
+      return;
+    }
+    case 'b197A-torch': {
+      const amount = Number(bindings.eventAmount || 0);
+      if (!(amount > 0)) return;
+      for (const p of living(game).filter(q => q.playerId !== controllerId && q.playerId !== bindings.eventPlayer)) run([{ kind: 'damage', amount, bind: 'torch197A' }], { torch197A: p.playerId });
+      return;
+    }
+    case 'b197A-imitate': {
+      const at = Math.max(0, (game.players || []).findIndex(p => p.playerId === controllerId));
+      const seats = [...game.players.slice(at), ...game.players.slice(0, at)].filter(p => !p.eliminated);
+      const shown = seats.map(p => ({ p, c: p.deck.remainingLibrary[0] })).filter(x => x.c);
+      for (const { p, c } of shown) notes.push(`${p.displayName} reveals ${nameOf(game, c)}.`);
+      const creatures = shown.filter(x => isType(definitionFor(game, x.c), 'Creature'));
+      if (!creatures.length) { run(effect.back); return; }
+      for (const { c } of creatures) run([{ kind: 'copy-token', bind: 'imitate197A', anyZone: true, setPower: '1', setToughness: '1', except: { b180Csubtype: 'Spirit', extraText: 'Flying' } }], { imitate197A: c.instanceId });
       return;
     }
     default: return;

@@ -3,9 +3,10 @@
 import { newGame, check, section, done, seedRandom } from './harness.mjs';
 seedRandom(365);
 import { scryfallToDefinition } from '../../src/data/card-api.js';
-import { moveCard, definitionFor, locateCardInGame } from '../../src/engine/effects.js';
+import { moveCard, definitionFor, locateCardInGame, applyEffects } from '../../src/engine/effects.js';
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { effectivePower, effectiveToughness, cardHasKeyword, resolveCombat } from '../../src/engine/combat.js';
+import { validateRequiredAttackers } from '../../src/engine/rules.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 
@@ -96,6 +97,10 @@ section('Cracked Skull');
   const land2 = mk(t2, 1, 'hand', card('Isle', 'Land')); mk(t2, 1, 'hand', card('Zap', 'Instant', 'Draw a card.'));
   try { fire(t2, ev(t2, 'enters-battlefield', skull2), d => d.options?.some(o => o.id === pid(t2, 1)) ? pid(t2, 1) : d.kind === 'choose-many' ? [land2.instanceId] : undefined); } catch {}
   check('a land cannot be picked', has(hand(t2, 1), land2));
+  const t3 = base();
+  const host3 = creature(t3, 1, 'Host', 2, 9), other3 = creature(t3, 1, 'Other', 2, 9), skull3 = perm(t3, 0, 'Cracked Skull', 'Enchantment — Aura', text); skull3.attachedTo = host3.instanceId;
+  fire(t3, { type: 'damage-permanent', sourceId: other3.instanceId, controllerId: pid(t3, 1), targetId: host3.instanceId, amount: 1 });
+  check('damaged: the enchanted creature is destroyed, not the damage source', has(gy(t3, 1), host3) && has(bf(t3, 1), other3));
 }
 
 section('Lagrella, the Magpie');
@@ -333,6 +338,70 @@ section('Isareth the Awakener');
   check('only mana value 2 offered, returned with a corpse counter', offered.length === 1 && offered[0] === two.instanceId && back?.counters?.corpse === 1 && !has(bf(t, 0), three), `${offered.length}`);
   moveCard(t.game, two.instanceId, 'graveyard', { onEvent: () => {} });
   check('it would leave: exiled instead', has(exile(t), two));
+}
+
+section("Silver Surfer: the lure");
+{
+  const text = 'Flying\nWhenever Silver Surfer deals combat damage to a player, until the end of your next turn, target creature attacks that player each combat if able.';
+  auto("Silver Surfer, Galactus's Herald", 'Legendary Creature — Alien Hero', text, { p: '4', t: '5', keywords: ['Flying'] });
+  const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false; t.game.activePlayerId = pid(t, 0); t.game.turnNumber = 4;
+  const S = creature(t, 0, "Silver Surfer, Galactus's Herald", 4, 5, 'Legendary Creature — Alien Hero', text), pawn = creature(t, 2, 'Pawn');
+  fire(t, ev(t, 'combat-damage-player', S, { playerId: pid(t, 1), amount: 4 }), pickId(pawn));
+  t.game.turnNumber = 5; t.game.activePlayerId = pid(t, 2); t.game.phase = 'declare-attackers';
+  const need = who => validateRequiredAttackers({ game: t.game, player: t.P(2), draft: who === null ? [] : [{ instanceId: pawn.instanceId, defenderId: pid(t, who) }] }).legal;
+  check('must attack the damaged player', !need(null) && !need(0) && need(1));
+  t.P(0).lastTurnB189A = 4; t.game.turnNumber = 7; t.game.activePlayerId = pid(t, 0);
+  t.P(0).lastTurnB189A = 7; t.game.turnNumber = 8; t.game.activePlayerId = pid(t, 2);
+  check('over after the end of your next turn', need(null));
+}
+
+section('Spawning Pool');
+{
+  const text = 'This land enters tapped.\n{T}: Add {B}.\n{1}{B}: This land becomes a 1/1 black Skeleton creature with "{B}: Regenerate this creature" until end of turn. It\'s still a land.';
+  auto('Spawning Pool', 'Land', text);
+  const t = base(); mana(t);
+  const L = perm(t, 0, 'Spawning Pool', 'Land', text);
+  check('activated', activate(t, L, /becomes a 1\/1/).ok);
+  const now = () => bf(t, 0).find(c => c.instanceId === L.instanceId);
+  check('a 1/1 creature', Number(effectivePower(now(), definitionFor(t.game, now()), t.game)) === 1);
+  const r = activate(t, now(), /^\{B\}: Regenerate/);
+  check('has the regenerate ability', r.ok, r.error);
+  applyEffects(t.game, pid(t, 0), [{ kind: 'destroy', bind: 'x' }], { x: L.instanceId });
+  check('regenerates instead of dying', has(bf(t, 0), L));
+}
+
+section('Human Torch');
+{
+  const text = 'Whenever Human Torch attacks, you may pay {R}{G}{W}{U}. If you do, until end of turn, whenever he deals combat damage to an opponent, he deals that much damage to each other opponent.';
+  auto('Human Torch', 'Legendary Creature — Human Hero', text, { p: '3', t: '2' });
+  for (const paid of [true, false]) {
+    const t = newGame(['simic', 'simic', 'simic']); t.keepAll(); t.autoPass = false; t.game.activePlayerId = pid(t, 0); t.game.phase = 'declare-attackers';
+    mana(t, 4);
+    const H = creature(t, 0, 'Human Torch', 3, 2, 'Legendary Creature — Human Hero', text);
+    fire(t, ev(t, 'attacks', H, { attackerId: H.instanceId, defenderId: pid(t, 1) }), d => (paid ? undefined : d.kind === 'confirm' ? false : d.options?.find(o => /don|no|skip/i.test(o.label))?.id));
+    const l = [life(t, 0), life(t, 1), life(t, 2)];
+    fire(t, ev(t, 'combat-damage-player', H, { playerId: pid(t, 1), amount: 3 }));
+    check(paid ? 'paid: the other opponent takes 3 too, nobody else' : 'not paid: nothing', life(t, 2) === l[2] - (paid ? 3 : 0) && life(t, 1) === l[1] && life(t, 0) === l[0], `${[l[0] - life(t, 0), l[1] - life(t, 1), l[2] - life(t, 2)]}`);
+  }
+}
+
+section('Haunting Imitation');
+{
+  const text = "Each player reveals the top card of their library. For each creature card revealed this way, create a token that's a copy of that card, except it's 1/1, it's a Spirit in addition to its other types, and it has flying. If no creature cards were revealed this way, return Haunting Imitation to its owner's hand.";
+  auto('Haunting Imitation', 'Sorcery', text);
+  const t = base(); mana(t);
+  top(t, 0, [BEAR('Giant', { p: '6', t: '6' })]); top(t, 1, [card('Isle', 'Land')]);
+  const s = mk(t, 0, 'hand', card('Haunting Imitation', 'Sorcery', text, { cost: '{2}{U}', cmc: 3 }));
+  check('cast', cast(t, s).ok);
+  const tok = bf(t, 0).find(c => c.token && definitionFor(t.game, c).name === 'Giant');
+  const d = tok && definitionFor(t.game, tok);
+  check('a 1/1 flying Spirit Bear copy', !!tok && Number(effectivePower(tok, d, t.game)) === 1 && /Spirit/.test(d.typeLine) && /Bear/.test(d.typeLine) && cardHasKeyword(tok, d, 'Flying', t.game), d?.typeLine);
+  check('the card goes to the graveyard', has(gy(t), s));
+  const t2 = base(); mana(t2);
+  top(t2, 0, [card('Isle', 'Land')]); top(t2, 1, [card('Isle', 'Land')]);
+  const s2 = mk(t2, 0, 'hand', card('Haunting Imitation', 'Sorcery', text, { cost: '{2}{U}', cmc: 3 }));
+  cast(t2, s2);
+  check('no creature: back to hand', has(hand(t2), s2), `${has(gy(t2), s2)}`);
 }
 
 done();
