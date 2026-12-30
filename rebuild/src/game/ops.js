@@ -1,3 +1,4 @@
+import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { COLOR_CREATURE_B191C, colorFitsB191C } from '../engine/rules.js';   // b191C
 import { noTargetsB186B } from '../engine/effects-b186B.js';   // b186B
@@ -1183,7 +1184,7 @@ function runActivate(game, op, ask) {
   if (/\bnumber of [a-z+\/0-9-]+ counters on (?:this|SELFNAME)\b/i.test(ability.effect || '') && ability.sacrificesSelf) bindings.b179ACounters = { ...(card.counters || {}) };   // b179A: Discordant Dirge, "X is the number of verse counters on this enchantment": the source is sacrificed as a cost, so keep its counters as it was activated
   // "Remove all charge counters from this artifact: It deals that much damage" (Relic Amulet): "that much" is what the cost counted.
   if (bindings.costCount != null && bindings.eventAmount == null && /\bthat (?:many|much)\b/i.test(ability.effect || '')) bindings.eventAmount = bindings.costCount;
-  const moreCost = activationMoreEntry(game, def, ability);   // Anointed Peacekeeper
+  const moreCost = activationMoreEntry(game, def, ability) + activationIncreaseB198C(game, card);   /* b198C */   // Anointed Peacekeeper
   let manaText = adjustGeneric((ability.cost.match(/\{(?:\d+|X|[WUBRGC](?:\/[WUBRGC])?(?:\/P)?|2\/[WUBRG])\}/gi) || []).join(''), -activationReduction(game, player, ability, def)) + (moreCost ? `{${moreCost}}` : '');   // b174A: def = the source (Arm-Mounted Anchor's conditional equip discount)
   // Throne of Eldraine: "Spend only mana of the chosen color to activate this ability."
   const onlyColor = /Spend only mana of the chosen color to activate this ability/i.test(ability.text || '') ? card.chosenColor : null;

@@ -1,3 +1,4 @@
+import { staticB198C } from './effects-b198C.js';   // b198C
 import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review: trigger texts use the expanded short name, so static lines must too
 // Commander Companion V0.7.27 capability classifier.
 // No supported player-facing action may resolve as a no-op.
@@ -184,6 +185,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });
       continue;
     }
+    if (staticB198C(line)) { rows.push({ text: line, supported: true, family: 'attack-tax' }); continue; }   // b198C: effects-b198C.js
     // Rules text that changes permissions/restrictions may still require rule-specific support.
     rows.push({ text: line, supported: false, family: 'static/permission', guidedFallback: true });
   }

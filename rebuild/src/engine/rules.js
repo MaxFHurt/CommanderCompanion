@@ -1,3 +1,5 @@
+import { attackablePermanents } from '../game/helpers.js';   // b198C
+import { attackBanB198C, freeAttackB198C, freeAnyB198C, blockTaxB198C, hasTax, activationIncreaseB198C } from './effects-b198C.js';   // b198C
 import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
 import { advocateB197C } from './effects-b197C.js';   // b197C
 import { blockExceptReasonB135B, withoutExceptLinesB135B } from './effects-b135B.js';   // b135B
@@ -530,9 +532,10 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
     reasons.push('A creature with defender cannot attack.');
   // Goaded: it attacks a player other than the goading player(s) if it can.
   const goaders = goadersOf(game, instance, attackerId);
-  if (goaders.has(defenderId) && (game.players || []).some(p => !p.eliminated && p.playerId !== attackerId && !goaders.has(p.playerId)))
+  if (goaders.has(defenderId) && (game.players || []).some(p => !p.eliminated && p.playerId !== attackerId && !goaders.has(p.playerId) && freeAttackB198C(game, instance, p.playerId)))   /* b198C: never forced to pay a tax */
     reasons.push('This creature is goaded: it must attack a player who did not goad it.');
   { const why = attackDirectionBlock(game, attackerId, defenderId); if (why) reasons.push(why); }   // Pramikon
+  if (instance && defender && !attackablePermanents(game, defender).length) { const why = attackBanB198C(game, instance, defenderId); if (why) reasons.push(why); }   // b198C: Elephant Grass
   { const why = cantAttackBlockB141A(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b117C: "can't attack (or block) unless there are four or more card types among cards in your graveyard"
   const haste = instanceKeyword(instance, definition, 'Haste') || cardHasKeyword(instance, definition, 'Haste', game);   // b116C: haste from a Max speed line
@@ -554,7 +557,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (game && attacker && protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
-  if (/can'?t block/i.test(bt) || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
+  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '')) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
     reasons.push('This creature cannot block.');
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   if (/can'?t be blocked/i.test(withoutExceptLinesB135B(at)) || combatRestriction(attacker, 'cant-be-blocked'))
@@ -610,7 +613,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
       const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack.instanceId));
       const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack.instanceId);
       const bdef = printedDef(game, blocker), adef = attacker && printedDef(game, attacker);
-      if (!attacker || !validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker, game }).legal)
+      if (!attacker || hasTax(blockTaxB198C(game, blocker)) /* b198C */ || !validateBlock({ blocker, definition: bdef, attackerDefinition: adef, attacker, game }).legal)
         continue;
       const assigned = assignments.some(x => x.blockerId === blocker.instanceId && x.attackerId === attack.instanceId);
       if (!assigned)
@@ -620,7 +623,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
   // Build 102: "Target creature blocks this turn if able" (any attacker), "It must be blocked this turn if able", and
   // "All creatures able to block target creature this turn do so" (Lure for one turn).
   const findCard = id => { for (const q of game.players || []) { const c = (q.deck?.battlefield || []).find(x => x.instanceId === id); if (c) return c; } return null; };
-  const canBlock = (b, a) => !!a && validateBlock({ blocker: b, definition: printedDef(game, b), attackerDefinition: printedDef(game, a), attacker: a, game }).legal;
+  const canBlock = (b, a) => !!a && !hasTax(blockTaxB198C(game, b)) /* b198C: never forced to pay */ && validateBlock({ blocker: b, definition: printedDef(game, b), attackerDefinition: printedDef(game, a), attacker: a, game }).legal;
   const mine = defender.deck?.battlefield || [];
   for (const blocker of mine) {
     if (!(blocker.temporaryEffects || []).some(e => e?.kind === 'must-block-any')) continue;
@@ -915,8 +918,8 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     // life or mana, whichever the player can pay
     const lifeOk = Number(player.life || 0) >= ability.costChoice.life, manaOk = planMana(playerManaAvailability(player, game), ability.costChoice.mana, 0, { lifeAvailable: 0 }).ok;
     if (!lifeOk && !manaOk) reasons.push(`Pay ${ability.costChoice.life} life or ${ability.costChoice.mana}: you can pay neither.`);
-  } else if ((manaCost || activationMoreEntry(game, definition, ability)) && player) {
-    const red = activationReduction(game, player, ability, definition), more = activationMoreEntry(game, definition, ability);   // Anointed Peacekeeper
+  } else if ((manaCost || activationMoreEntry(game, definition, ability) + activationIncreaseB198C(game, instance)) && player) {
+    const red = activationReduction(game, player, ability, definition), more = activationMoreEntry(game, definition, ability) + activationIncreaseB198C(game, instance);   // Anointed Peacekeeper, b198C: Oppressive Rays
     const reduced = (more ? `{${more}}` : '') + (red ? manaCost.replace(/\{(\d+)\}/, (_, n) => `{${Math.max(0, Number(n) - red)}}`).replace(/\{0\}/, '') : manaCost);
     const payment = planMana(playerManaAvailability(player, game), reduced, 0, { lifeAvailable: Math.max(0, Number(player?.life || 0) - Number(ability?.lifeCost || 0)) });
     if (!payment.ok)
@@ -1094,21 +1097,21 @@ export function validateRequiredAttackers({ game, player, draft = [] } = {}) {
     // b190C: Taunt, "creatures that player controls attack you if able" (only when it can attack that player).
     // b197A: Silver Surfer's lure: that player, whenever this creature can attack them.
     for (const who of luredB197A(game, c)) { const d1 = printedDef(game, c), p1 = (draft || []).find(x => x.instanceId === c.instanceId);
-      if (p1?.defenderId !== who && opponents.some(o => o.playerId === who) && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: who, instance: c, definition: d1 }).legal)
+      if (p1?.defenderId !== who && opponents.some(o => o.playerId === who) && freeAnyB198C(game, c, who) /* b198C */ && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: who, instance: c, definition: d1 }).legal)
         reasons.push(`${d1?.name || 'A creature'} must attack ${opponents.find(o => o.playerId === who).displayName} this combat if able.`); }
     { const by = tauntedB190C(player), d0 = by && printedDef(game, c), pick0 = by && (draft || []).find(x => x.instanceId === c.instanceId);
-      if (by && pick0?.defenderId !== by && opponents.some(o => o.playerId === by) && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: by, instance: c, definition: d0 }).legal)
+      if (by && pick0?.defenderId !== by && opponents.some(o => o.playerId === by) && freeAnyB198C(game, c, by) /* b198C */ && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: by, instance: c, definition: d0 }).legal)
         reasons.push(`${d0?.name || 'A creature'} must attack ${opponents.find(o => o.playerId === by).displayName} this turn if able.`); }
     if (!combatRestriction(c, 'must-attack') && !goaded)
       continue;
     const d = printedDef(game, c);
-    const able = opponents.some(o => validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: o.playerId, instance: c, definition: d }).legal);
+    const able = opponents.some(o => freeAnyB198C(game, c, o.playerId) /* b198C */ && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: o.playerId, instance: c, definition: d }).legal);
     if (able && !chosen.has(c.instanceId))
       reasons.push(`${d?.name || 'A creature'} ${goaded ? 'is goaded and ' : ''}must attack this combat if able.`);
     // "attacks that opponent this turn if able" (Encore): that player, when it can attack them.
     const must = (c.temporaryEffects || []).find(e => e?.kind === 'combat-restriction' && e.restriction === 'must-attack' && e.playerId);
     const pick = (draft || []).find(x => x.instanceId === c.instanceId);
-    if (must && pick && pick.defenderId !== must.playerId && opponents.some(o => o.playerId === must.playerId && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: o.playerId, instance: c, definition: d }).legal))
+    if (must && pick && pick.defenderId !== must.playerId && opponents.some(o => o.playerId === must.playerId && freeAnyB198C(game, c, o.playerId) /* b198C */ && validateAttack({ game: { ...game, phase: 'declare-attackers' }, attackerId: player.playerId, defenderId: o.playerId, instance: c, definition: d }).legal))
       reasons.push(`${d?.name || 'A creature'} must attack ${opponents.find(o => o.playerId === must.playerId)?.displayName || 'that player'} this turn if able.`);
   }
   return { legal: reasons.length === 0, reasons };
