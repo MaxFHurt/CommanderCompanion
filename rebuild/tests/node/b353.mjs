@@ -156,7 +156,7 @@ section('Exhume / Afterlife from the Loam / Another Round');
   const s = sorcery('Afterlife from the Loam', "Delve\nFor each player, choose up to one target creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're Zombies in addition to their other types.");
   good(s);
   const a = mk(t, 0, 'graveyard', BEAR('A')), c = mk(t, 1, 'graveyard', BEAR('C'));
-  cast(t, s);
+  cast(t, s, d => (/delve/i.test(`${d.title} ${d.prompt}`) ? [] : undefined));
   check('both come under your control', zoneOf(t, a) === 'battlefield' && zoneOf(t, c) === 'battlefield' && live(t, c).controllerId === pid(t, 0), `${zoneOf(t, c)} ${live(t, c)?.controllerId}`);
   check('they are Zombies and still Bears', /Bear/.test(definitionFor(W(t), live(t, c)).typeLine) && /Zombie/.test(definitionFor(W(t), live(t, c)).typeLine), definitionFor(W(t), live(t, c)).typeLine);
 }
@@ -221,7 +221,7 @@ section('Maddening Hex / Tinybones / Sword of Sinew and Steel / Turnabout');
 {
   const t = base(); main(t);
   const txt = 'Enchant player\nWhenever enchanted player casts a noncreature spell, roll a d6. This Aura deals damage to that player equal to the result. Then attach this Aura to another one of your opponents chosen at random.';
-  check('Maddening Hex is read', compileEffectText(txt.split('cast a noncreature spell, ')[1], { sourceName: 'Maddening Hex' }).supported);
+  check('Maddening Hex is read', compileEffectText(txt.split('noncreature spell, ')[1], { sourceName: 'Maddening Hex' }).supported);
   const hx = perm(t, 0, 'Maddening Hex', 'Enchantment — Aura Curse', txt); attach(t.game, hx.instanceId, pid(t, 1));
   const spell = mk(t, 1, 'graveyard', card('Zap', 'Instant')); const l = life(t, 1), mine = life(t);
   fire(t, { type: 'spell-cast', controllerId: pid(t, 1), playerId: pid(t, 1), sourceId: spell.instanceId, definitionId: spell.definitionId, typeLine: 'Instant' });
