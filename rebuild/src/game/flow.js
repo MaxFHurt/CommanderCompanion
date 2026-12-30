@@ -8,6 +8,7 @@ import { markBlockB191A } from '../engine/effects-b191A.js';   // b191A
 import { turnStartB190B, leashB190B } from '../engine/effects-b190B.js';   // b190B
 import { blockedEventsB190C } from '../engine/effects-b190C.js';   // b190C
 import { noteBlocksB191C, staticNoUntapB191C } from '../engine/effects-b191C.js';   // b191C
+import { lateCombatB192C, canCopyB192C } from '../engine/effects-b192C.js';   // b192C
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
@@ -16,7 +17,7 @@ import { queueTriggers } from '../engine/triggers.js';
 import { GameError, activePlayer, alivePlayers, attackablePermanents, defOf, log, playerById, plural, turnOrderFrom } from './helpers.js';
 import { Need, makeAsk, validateAnswer } from './requirements.js';
 import { OPS, commit, addLore, dredgeOptions, legendRuleViolation } from './ops.js';
-import { attackOptions, blockOptions, hasResponse, stackTop } from './legal.js';
+import { attackOptions, blockOptions, hasResponse, playCheck, stackTop } from './legal.js';
 import { syncAttachments } from './attachments.js';
 import { stateBasedActions } from './sba.js';
 import { stateTriggersB121C } from '../engine/effects-b121C.js';   // b121C
@@ -105,7 +106,7 @@ function stepPriority(game) {
     if (pr.passed.includes(id)) continue;
     const holder = playerById(game, id);
     if (!holder || holder.eliminated) { pr.passed.push(id); continue; }
-    if (autoSkip && !hasResponse(game, holder)) { pr.passed.push(id); continue; }
+    if (autoSkip && !hasResponse(game, holder) && !canCopyB192C(game, holder, playCheck) /* b192C: Double Major */) { pr.passed.push(id); continue; }
     if (pr.holderId !== id) { pr.holderId = id; pr.since = Date.now(); }
     return true;
   }
@@ -310,6 +311,7 @@ export function nextPhase(game, playerId, { override = false, endTurn: toEnd = f
       // "After this phase, there is an additional combat phase" (Aurelia, Relentless Assault).
       if (Number(game.extraCombats || 0) > 0 && p.skipNextCombatB183A) { game.extraCombats -= 1; delete p.skipNextCombatB183A; log(game, `${p.displayName} skips the additional combat phase.`); }   // b183A
       if (Number(game.extraCombats || 0) > 0 && !combatSkippedB142C(game)) {
+        lateCombatB192C(game, Number(game.extraCombats));   // b192C: World at War, "at the beginning of that combat, …"
         game.extraCombats -= 1;
         game.combatNumber = Number(game.combatNumber || 1) + 1;
         p.confirmations = { ...(p.confirmations || {}), attackers: false };
@@ -597,7 +599,7 @@ export function settle(game) {
     }
     const top = stackTop(game);
     if (top) {
-      if (!f.priority || f.priority.stackId !== top.id) openPriority(game, { stackId: top.id, reason: top.name || top.label, exclude: top.controllerId, startAfter: top.controllerId });
+      if (!f.priority || f.priority.stackId !== top.id) openPriority(game, { stackId: top.id, reason: top.name || top.label, exclude: canCopyB192C(game, playerById(game, top.controllerId), playCheck) ? null : top.controllerId, startAfter: top.controllerId });   // b192C: Double Major, See Double: a player holding a "copy target … spell" card may answer their own spell
       if (stepPriority(game)) return;
       f.priority = null;
       applyOwnerRuling(game, top);

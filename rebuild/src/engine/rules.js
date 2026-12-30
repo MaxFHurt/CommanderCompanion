@@ -409,6 +409,8 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
     reasons.push('This spell can be cast only during combat after blockers are declared.');
   if (kind !== 'land' && /Cast this spell only during combat on an opponent'?s turn/i.test(String(definition?.oracleText || '')) && game?.activePlayerId === player?.playerId)
     reasons.push('This spell can be cast only during an opponent\'s turn.');
+  if (kind !== 'land' && /Cast this spell only during combat on an opponent'?s turn/i.test(String(definition?.oracleText || '')) && ['untap', 'upkeep', 'draw', 'precombat-main', 'postcombat-main', 'end-step', 'cleanup'].includes(game?.phase))
+    reasons.push('This spell can be cast only during combat.');   // b192C: Take the Bait (the phase was not checked)
   if (kind === 'land') {
     if (!active || !main || !stackEmpty)
       reasons.push('A land can normally be played only during your own main phase while the stack is empty.');
