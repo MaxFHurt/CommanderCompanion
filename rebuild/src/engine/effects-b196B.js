@@ -4,6 +4,7 @@
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { effectivePower } from './combat.js';
 import { shuffleLibrary } from './deck.js';
+import { counterCount } from './replacements.js';
 import { candidatesFor, protectedFrom } from '../game/requirements.js';
 import { attach, enchantTarget } from '../game/attachments.js';
 
@@ -341,7 +342,7 @@ export function gatherB196B(game, top, you, bindings, ask) {
       }
       case 'b196B-durin': {
         const src = onField(game, bindings.sourceId);
-        if (!src || Number(src.card.counters?.quest || 0) + 1 < 6) break;   // the counter from this resolution is added first
+        if (!src || Number(src.card.counters?.quest || 0) + counterCount(game, you.playerId, 'quest', 1, { creature: false }) < 6) break;   // this resolution's counter is added first
         const rows = [...hand(you), ...lib(you)].filter(x => hasSub(definitionFor(game, x), 'Dragon'));
         const v = rows.length ? one('durin', you, 'Search your hand and/or library for a Dragon card to put onto the battlefield.', [{ id: 'none', label: 'Find nothing' }, ...rows.map(x => opt(game, x, hand(you).includes(x) ? 'in your hand' : 'in your library'))], { private: true }) : 'none';
         bindings.b196Bdurin = v;
@@ -412,6 +413,8 @@ export function applyB196B(game, controllerId, effect, bindings, notes, run, emi
       h.card.counters[c] = Number(h.card.counters[c]) - 1;
       if (!h.card.counters[c]) delete h.card.counters[c];
       notes.push(`A ${c} counter is removed from ${nameOf(game, h.card)}.`);
+      // A planeswalker with no loyalty left goes to its owner's graveyard.
+      if (c === 'loyalty' && !h.card.counters.loyalty && isType(definitionFor(game, h.card), 'Planeswalker')) move(h.card.instanceId, 'graveyard');
     }
   } else if (k === 'b196B-cataclysm') {
     const keep = bindings.b196Bkeep || {};
@@ -448,7 +451,7 @@ export function applyB196B(game, controllerId, effect, bindings, notes, run, emi
     const grime = effect.linked ? bindings.sourceId : null;
     bindings.lastCreated = [];
     run([{ kind: 'create-token', amount: 1, power: 0, toughness: 0, name: 'Ooze', typeLine: 'Token Creature \u2014 Ooze', keywords: [], colors: ['G'], oracleText: effect.rules }]);
-    for (const id of bindings.lastCreated || []) { const h = onField(game, id); if (h && grime) h.card.b196Bgrime = grime; }
+    for (const id of bindings.lastCreated || []) { const h = onField(game, id); const g = grime && onField(game, grime); if (h && g) { h.card.b196Bgrime = grime; h.card.b196BgrimeSince = g.card.enteredTurn; } }
   } else if (k === 'b196B-mark-hurt') {
     bindings.b196Bbefore = Object.fromEntries([].concat(bindings[effect.bind] || []).map(id => [id, Number(onField(game, id)?.card.damageMarked || 0)]));
   } else if (k === 'b196B-hurt-cant-block') {
@@ -556,7 +559,8 @@ export function ptB196B(game, card, def, controllerOf) {
   if (!card.token) return null;
   if (/This token's power is equal to the number of card types among cards in your graveyard/.test(text)) { const n = types(); return { power: n, toughness: n + 1 }; }
   if (/This token's power and toughness are each equal to the number of slime counters on /.test(text)) {
-    const n = Number(onField(game, card.b196Bgrime)?.card.counters?.slime || 0);
+    const g = onField(game, card.b196Bgrime);
+    const n = g && g.card.enteredTurn === card.b196BgrimeSince ? Number(g.card.counters?.slime || 0) : 0;
     return { power: n, toughness: n };
   }
   return null;

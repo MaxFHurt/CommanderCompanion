@@ -167,7 +167,7 @@ section('Chandra, Heart of Fire');
   const t = base(); main(t);
   const ch = perm(t, 0, 'Chandra, Heart of Fire', 'Legendary Planeswalker — Chandra', "+1: Discard your hand, then exile the top three cards of your library. Until end of turn, you may play cards exiled this way.\n+1: Chandra deals 2 damage to any target.\n−9: Search your graveyard and library for any number of red instant and/or sorcery cards, exile them, then shuffle. You may cast them this turn. Add six {R}.", { loyalty: '5' });
   ch.counters = { loyalty: 9 };
-  const g = mk(t, 0, 'graveyard', card('Red Shock', 'Instant', 'Draw a card.', { colors: ['R'], cost: '{R}' }));
+  const g = mk(t, 0, 'graveyard', { ...card('Red Shock', 'Instant', 'Draw a card.', { colors: ['R'], cost: '{1}' }), color_identity: [] });
   const l = mk(t, 0, 'library', card('Red Rite', 'Sorcery', 'Draw a card.', { colors: ['R'] }));
   const blue = mk(t, 0, 'graveyard', card('Blue Rite', 'Sorcery', 'Draw a card.', { colors: ['U'] }));
   const r = activate(t, ch, /Search your graveyard/);
@@ -201,6 +201,16 @@ section('Ferropede');
   const v = creature(t, 1, 'Counter Bear'); v.counters = { '+1/+1': 2, shield: 1 };
   fire(t, eventOf(t, 'combat-damage-player', f, 0, { playerId: pid(t, 1), amount: 1 }), say({ uncounter: '+1/+1', '.': d => d.options?.some(o => o.id === v.instanceId) ? v.instanceId : undefined }));
   check('one +1/+1 counter removed, shield kept', v.counters['+1/+1'] === 1 && v.counters.shield === 1, JSON.stringify(v.counters));
+}
+
+{
+  const t = base(); main(t);
+  const f = perm(t, 0, 'Ferropede', 'Artifact Creature — Insect', "Whenever this creature deals combat damage to a player, you may remove a counter from target permanent.", { p: '1', t: '1' });
+  const z = perm(t, 1, 'Zero Hydra', 'Creature — Hydra', '', { p: '0', t: '0' }); z.counters = { '+1/+1': 1 };
+  const pw = perm(t, 1, 'Thin Walker', 'Legendary Planeswalker — Test', '', { loyalty: '1' }); pw.counters = { loyalty: 1 };
+  for (const v of [z, pw]) fire(t, eventOf(t, 'combat-damage-player', f, 0, { playerId: pid(t, 1), amount: 1 }), say({ uncounter: d => d.options[1].id, '.': d => d.options?.some(o => o.id === v.instanceId) ? v.instanceId : undefined }));
+  check('a 0/0 that loses its counter dies', has(gy(t, 1), z), z.zone);
+  check('a planeswalker that loses its last loyalty leaves', has(gy(t, 1), pw), pw.zone);
 }
 
 section('Cataclysm');
@@ -478,6 +488,15 @@ section("Last Light of Durin's Day");
     if (had === 5) check('sixth counter: sacrificed, the Dragon enters', has(gy(t), e) && has(bf(t, 0), drake));
     else check('third counter: only the counter', e.counters.quest === 3 && inLib(t, 0, drake), JSON.stringify(e.counters));
   }
+}
+
+{
+  const t = base(); main(t);
+  const e = perm(t, 0, "Last Light of Durin's Day", 'Enchantment', 'Whenever a Mountain you control enters, put a quest counter on this enchantment. If it has six or more quest counters on it, sacrifice it. If you do, search your hand and/or library for a Dragon card and put it onto the battlefield. If you search your library this way, shuffle.'); e.counters = { quest: 4 };
+  perm(t, 0, 'Doubling Season', 'Enchantment', 'If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.\nIf an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.');
+  const drake = mk(t, 0, 'library', card('Test Dragon', 'Creature — Dragon', '', { p: '5', t: '5' }));
+  fire(t, eventOf(t, 'enters-battlefield', perm(t, 0, 'Mountain', 'Basic Land — Mountain', ''), 0), say({ durin: () => drake.instanceId }));
+  check('with doubled counters (4+2) the Dragon is still found', has(gy(t), e) && has(bf(t, 0), drake), `${e.zone} ${drake.zone}`);
 }
 
 section('Custodi Squire');
