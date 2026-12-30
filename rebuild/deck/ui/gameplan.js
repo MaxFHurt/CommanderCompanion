@@ -29,6 +29,28 @@ function gpFound(d, n) {
   }
   return out;
 }
+// The plans a pasted deck starts with (owner, 30 Dec, idea "Read a pasted deck's plan from its own cards"): up to three its cards show, as whole
+// plans (or a single mechanic the deck is clearly full of), a creature type first when the deck is built on one. [] when the cards show none: then the commander's popular themes, as before.
+// Qualities good cards share: never what a pasted deck starts on (the Game plan window still offers them)
+const GP_TRAIT = new Set(['indestructible', 'haste', 'deathtouch', 'selfdamage', 'upkeep', 'smalls']);
+function ownPlans(d) {
+  const cs = d.cards.map(e => find(e.n)).filter(c => c && !tags(c).land), cr = cs.filter(c => /Creature/.test(frontType(c))), cnt = {}, out = [];
+  if (cs.length < 15) return {aims: out, tribe: ''};
+  cr.forEach(c => subtypes(c).forEach(t => { if (TRIBE_SET.has(t) && t !== 'Human') cnt[t] = (cnt[t] || 0) + 1; }));
+  const [tribe, n] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0] || ['', 0], kin = n >= 10 && n >= cr.length * 0.4;
+  if (kin) out.push('tribal');
+  gpFound(d, 12).filter(x => x.z >= (packOf(x.k) ? 2 : 6) && !GP_TRAIT.has(x.k)).forEach(x => { const a = packOf(x.k) || x.k; if (out.length < 3 && !out.includes(a) && !packCovers(out, a)) out.push(a); });
+  return {aims: out, tribe: kin ? tribe : ''};
+}
+// Put them on the deck. d.aimOwn: the app read them from the cards, so the commander's popular themes do not replace them (themeDefaults)
+function setOwnPlans(d) {
+  const p = d.format === 'commander' && !d.aimLocked && d.aimAuto !== false ? ownPlans(d) : {aims: []};
+  if (!p.aims.length) return false;
+  d.aims = p.aims;
+  if (p.tribe) d.tribe = p.tribe;
+  d.aimAuto = d.aimOwn = true;
+  return true;
+}
 const gpLabel = (a, tribe) => (a === 'tribal' ? (tribe || 'Creature type') + ' tribal' : aimLabel(a, tribe));
 // the plans in one line: all of them up to five, else the first four and how many more
 const gpShort = (L, tribe) => { const s = L.map(a => gpLabel(a, tribe).replace(/ \(.*/, '')); return s.length > 5 ? s.slice(0, 4).concat(s.length - 4 + ' more') : s; };

@@ -1301,7 +1301,7 @@ async function openUpgradeAsk() {
   const c = find(d.commander),
     ctx = ctxOf(d),
     lab = a => (a === 'tribal' ? (ctx.tribe || 'Tribal') + ' tribal' : aimLabel(a, ctx.tribe));
-  if (c && EDH.key !== c.n) {
+  if (c && (EDH.key !== c.n || EDH.state === 'loading')) {
     setModal(
       '<div class="panel"><p class="note" style="margin:0">Reading what ' + esc(c.n.split(',')[0]) + ' players build…</p></div>');
     $('#modal').hidden = false;
@@ -1341,7 +1341,7 @@ async function openUpgradeAsk() {
     '?</h2><button class="ico" data-act="ua-done" aria-label="Close">×</button></div>' +
     '<p class="note" style="margin:0">Your deck stays exactly as it is. These choices only steer what Upgrades suggests, the same way they steer a generated deck.</p>' +
     '<div class="grp"><span class="lab">The plan to upgrade toward</span><div class="tiles">' +
-    opt('keep', 'Keep the deck’s own plan', d.aims.length ? d.aims.map(lab).join(' › ') : 'What the cards already do') +
+    opt('keep', 'Keep the deck’s own plan', d.aims.length && mode !== 'edh' ? d.aims.map(lab).join(' › ') : 'What the cards already do') +
     (edh.length
       ? opt('edh', 'What players build ' + esc(c.n.split(',')[0]) + ' around', edh.map(t => esc(tagLabel(t))).join(' › '))
       : '') +
@@ -1610,7 +1610,8 @@ async function regenBuild(d) {
       sets: (d.sets || []).slice(),
       setsMust: !!d.setsMust,
       custom: true,
-      aimAuto: d.aimAuto
+      aimAuto: d.aimAuto,
+      aimOwn: d.aimOwn
     },
     true
   );

@@ -697,7 +697,7 @@ function aimsChanged(d) {
   }
 }
 function themeDefaults(d) {
-  if (!d || d.aimLocked || d.aimAuto === false || !EDH.tags || !EDH.tags.length || EDH.key !== (find(d.commander) || {}).n)
+  if (!d || d.aimLocked || d.aimAuto === false || (d.aimOwn && d.aims.length) || !EDH.tags || !EDH.tags.length || EDH.key !== (find(d.commander) || {}).n)
     return false;
   const auto =
     d.aimAuto === true ||
