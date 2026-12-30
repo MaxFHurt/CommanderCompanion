@@ -102,7 +102,7 @@ function fits(w, ev, controllerId, game) {
   { const h = fitsB175C(w, ev, game); if (h !== undefined) return h; }   // b175C: Touch of Moonglove
   if (w.ev === 'combat-damage-player' && w.pw && ev?.type === 'combat-damage-creature') {   // b134A: combat damage dealt to a planeswalker
     const t = ev.targetId && locateCardInGame(game, ev.targetId);
-    return !!t && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
+    return !!t && (!w.self || ev.sourceId === w.selfId) /* b192A */ && /\bPlaneswalker\b/.test(String(game.cardDefinitions?.[t.card.definitionId]?.typeLine || '')) && (w.anyController || ev.controllerId === controllerId) && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);
   }
   if (w.ev === 'b140B-life-gained-any') return ev?.type === 'life-gained' && Number(ev.amount || 0) > 0 && !!ev.playerId;   // b140B: False Cure (any player's life gain; eventPlayer is that player)
   if (w.ev === 'b139A-deals') {   // b139A: Niko Aris "whenever that creature deals damage this turn" (any damage, to anything; the creature is the event's source)
@@ -139,7 +139,7 @@ function fits(w, ev, controllerId, game) {
     case 'enters-battlefield':
       if (ev.controllerId !== controllerId) return false;
       return w.types.some(x => new RegExp(`\\b${x}\\b`, 'i').test(FRONT(ev.typeLine)));
-    case 'combat-damage-player': return (!w.self || (!!w.selfId && ev.sourceId === w.selfId)) && ev.controllerId === controllerId && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);   // b134A
+    case 'combat-damage-player': return (!w.self || (!!w.selfId && ev.sourceId === w.selfId)) && (w.anyController /* b192A */ || ev.controllerId === controllerId) && Number(ev.amount || 0) > 0 && (w.maxPower == null || Number(ev.power) <= w.maxPower);   // b134A
     case 'life-gained': return ev.playerId === controllerId && Number(ev.amount || 0) > 0;
     case 'put-into-graveyard': {
       const owner = ev.ownerId || ev.playerId;

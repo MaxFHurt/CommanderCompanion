@@ -61,6 +61,7 @@ import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
 import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
 import { triggerMatchB189B } from './effects-b189B.js';   // b189B
+import { triggerMatchB192A, WORDING_B192A } from './effects-b192A.js';   // b192A
 function defFor(game, card) { return withOverlay(card, plainDefFor(game, card)); }
 function plainDefFor(game, card) { if (!card)
   return null; const base = game.cardDefinitions?.[card.definitionId] || null, i = Number.isInteger(card?.activeFaceIndex) ? card.activeFaceIndex : null, face = i === null ? null : base?.cardFaces?.[i]; return face ? { ...base, ...face, definitionId: base.definitionId, colorIdentity: base.colorIdentity, cardFaces: base.cardFaces, set: base.set, collectorNumber: base.collectorNumber, printing: base.printing, legalities: base.legalities, hydrationStatus: base.hydrationStatus } : base; }
@@ -281,6 +282,7 @@ function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
+  { const c = triggerMatchB192A(game, t, event); if (c !== undefined) return c; }   // b192A: Vengeful Ancestor
   { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
   { const c = b166cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b166C: Soaring Lightbringer "Whenever you attack a player"
   { const c = b177bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b177B: No Quarter (lesser power), "Whenever you collect evidence"
@@ -1089,6 +1091,7 @@ const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
+  if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)
   if (isDiscardCauseB190B(ability?.trigger)) return true;   // b190B: the cause is checked in triggers.js (played in tests/node/b345.mjs)
   if (WORDING_B127C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B127C, [{}, ...PROBE_VARIANTS_B127C])) return true;   // b127C: a short probe first

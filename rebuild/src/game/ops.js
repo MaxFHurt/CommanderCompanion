@@ -42,6 +42,7 @@ import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirem
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
+import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
@@ -1789,6 +1790,7 @@ function runResolve(game, op, ask) {
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
+  gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
   gatherB191B(game, top, player, bindings, ask);   // b191B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
@@ -2041,6 +2043,7 @@ function runConnive(game, op, ask) {
   const player = playerById(game, op.playerId);
   const hit = creatureId ? (game.players || []).map(p => ({ p, c: (p.deck.battlefield || []).find(c => c.instanceId === creatureId) })).find(x => x.c) : null;
   const cname = hit ? defOf(game, hit.c)?.name : 'It';
+  if (op.args.drawFirst) commit(game, { type: 'draw', playerId: player.playerId, label: `${player.displayName} draws a card.` });   // b192A: Lethal Scheme, each convoker draws then discards in turn
   const hand = player.deck.hand, need = Math.min(amount, hand.length);
   const ids = need === 0 ? [] : need === hand.length ? hand.map(c => c.instanceId)
     : [].concat(ask('connive', () => ({ playerId: player.playerId, cancellable: false, kind: 'choose-many', private: true, source: cname, title: `${cname} — Connive`,
