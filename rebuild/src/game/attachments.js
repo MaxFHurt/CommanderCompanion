@@ -33,7 +33,7 @@ export function attachmentGrants(def, ctx = null) {
     const n = e ? Math.max(0, Number(resolveAmount(ctx.game, ctx.card.controllerId, e, { sourceId: ctx.card.instanceId })) || 0) : 0;
     out.power = Number(pt[1]) * n; out.toughness = Number(pt[2]) * n;
   }
-  for (const m of text.matchAll(/(?:Equipped|Enchanted) (?:creature|permanent) (?:gets [+-]\d+\/[+-]\d+ and )?(?:has|gains) ([^.\n]+)/ig)) {
+  for (const m of text.matchAll(/(?:Equipped|Enchanted) (?:creature|permanent) (?:gets [+-]\d+\/[+-]\d+(?: and |, (?=has [^.\n]*, and is goaded)))?(?:has|gains) ([^.\n]+)/ig)   /* b192B: "gets +1/+1, has deathtouch, and is goaded" (the Impetus Auras) */) {
     for (const part of m[1].toLowerCase().split(/,| and /)) {
       const k = KEYWORDS.find(x => part.trim().startsWith(x));
       if (k) out.keywords.push(k.replace(/\b\w/g, c => c.toUpperCase()).replace(/ S/, ' s'));

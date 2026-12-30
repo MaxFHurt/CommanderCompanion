@@ -1,7 +1,7 @@
 // Card rules batch 82 (agent B, fifth pass): the most popular cards still by hand. All code here; other files have only hook lines.
 // Every reader matches its whole wording, so none of them can take over another card's line.
-import { definitionFor, locateCardInGame, moveCard, enterAttackingB130C } from './effects.js';
-import { effectivePower } from './combat.js';
+import { definitionFor, locateCardInGame, moveCard, enterAttackingB130C, exiledWith, copyableDef } from './effects.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from './combat.js';
 import { shuffleLibrary } from './deck.js';
 import { attach } from '../game/attachments.js';
 
@@ -120,6 +120,34 @@ export function wholeB192B(text, compileFn, sourceName = 'This card') {
   // Ghoulish Impetus
   if (/^return this card to the battlefield at the beginning of the next end step$/i.test(s) && /^ghoulish impetus$/i.test(String(sourceName || '')))
     return done([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b192B-reaura', bind: 'reaura192B' }], requirements: [] }]);
+  // Cloudstone Curio
+  if (/^you may return another permanent you control that shares a permanent type with it to its owner's hand$/i.test(s))
+    return done([{ kind: 'b192B-curio', bind: 'curio192B' }]);
+  // Starfall Invocation (the gift sentence is added by ops.js when the gift was promised)
+  if (/^destroy all creatures\. return a creature card put into your graveyard this way to the battlefield under your control$/i.test(s)) {
+    const a = c('Destroy all creatures.');
+    return ok(a) && !a.requirements.length ? done([{ kind: 'b192B-starfall-pick', bind: 'star192B' }, ...a.effects, { kind: 'b192B-starfall', bind: 'star192B' }]) : null;
+  }
+  // Court of Cunning
+  if (/^any number of target players each mill two cards\. if you're the monarch, each of those players mills ten cards instead$/i.test(s))
+    return done([{ kind: 'b192B-cunning', bind: 'cunning192B' }]);
+  // Mimic Vat (the imprint: the dead card is in a graveyard, not on the battlefield)
+  if (/^you may exile that card\. if you do, return each other card exiled with this artifact to its owner's graveyard$/i.test(s))
+    return done([{ kind: 'b192B-imprint', bind: 'imprint192B' }]);
+  if (/^create a token that's a copy of a card exiled with this artifact\. it gains haste\. exile it at the beginning of the next end step$/i.test(s))
+    return done([{ kind: 'b192B-vat', bind: 'vat192B' }]);
+  // Pantlaza, Sun-Favored
+  if (/^you may discover x, where x is that creature's toughness(?:\. do this only once each turn)?$/i.test(s) && sourceName === 'Pantlaza, Sun-Favored')
+    return done([{ kind: 'b192B-pantlaza', bind: 'pantlaza192B' }]);
+  // Aerial Extortionist
+  if (/^exile up to one target nonland permanent\. for as long as that card remains exiled, its owner may cast it$/i.test(s)) {
+    const a = c('Exile up to one target nonland permanent.');
+    return ok(a) && a.effects.length === 1 && a.requirements.length === 1
+      ? done([a.effects[0], { kind: 'b192B-owner-casts', bind: a.requirements[0].bind }], a.requirements) : null;
+  }
+  // Thunderclap Drake
+  if (/^when you next cast an instant or sorcery spell this turn, copy it for each time you've cast your commander from the command zone this game\. you may choose new targets for the copies$/i.test(s))
+    return done([{ kind: 'b192B-thunderclap' }]);
   // Redoubled Stormsinger
   if (/^for each creature token you control that entered this turn, create a tapped and attacking token that's a copy of that token\. at the beginning of the next end step, sacrifice those tokens$/i.test(s))
     return done([{ kind: 'b192B-redouble' }]);
@@ -245,6 +273,54 @@ export function gatherB192B(game, top, you, bindings, ask) {
         if (src?.zone !== 'graveyard') break;
         const rows = alive(game).flatMap(p => creatures(p).filter(c => !/protection from (?:black|everything|all colors|each colou?r)/i.test(definitionFor(game, c)?.oracleText || '')).map(c => opt(game, c, p.displayName)));
         bindings[e.bind] = rows.length ? (rows.length === 1 ? rows[0].id : one('reaura', you, `Choose a creature for ${nameOf(game, src.card)} to enchant.`, rows)) : null;
+        break;
+      }
+      case 'b192B-curio': {
+        const here = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
+        const line = String(here?.zone === 'battlefield' ? headOf(definitionFor(game, here.card)) : bindings.eventTypeLine || '');
+        const types = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Land', 'Planeswalker'].filter(t => new RegExp(`\\b${t}\\b`).test(line));
+        const rows = (you.deck.battlefield || []).filter(c => !c.phasedOut && c.instanceId !== bindings.eventCard && !c.faceDownKind && types.some(t => isType(definitionFor(game, c), t))).map(c => opt(game, c));
+        bindings[e.bind] = rows.length ? one('curio', you, 'You may return another permanent that shares a type with it to its owner\u2019s hand.', rows, { allowNone: true, noneLabel: 'Don\u2019t return' }) : null;
+        break;
+      }
+      case 'b192B-starfall-pick': {
+        const rows = creatures(you).filter(c => !c.token && !cardHasKeyword(c, definitionFor(game, c), 'Indestructible', game)).map(c => opt(game, c));
+        bindings[e.bind] = rows.length ? (rows.length === 1 ? rows[0].id : one('star', you, 'Which of your creatures returns after it is destroyed?', rows)) : null;
+        break;
+      }
+      case 'b192B-cunning': {
+        const rows = fromPlayer(game, you.playerId, true).map(p => ({ id: p.playerId, label: p.displayName }));
+        bindings[e.bind] = many('cunning', you, `Choose any number of players to mill ${(you.statuses || []).includes('Monarch') ? 'ten' : 'two'} cards.`, rows, 0, rows.length);
+        break;
+      }
+      case 'b192B-imprint': {
+        const at = bindings.eventCard && locateCardInGame(game, bindings.eventCard);
+        if (at?.zone !== 'graveyard') break;
+        bindings[e.bind] = one('imprint', you, `Exile ${nameOf(game, at.card)} with this artifact? Any other card exiled with it goes to its owner\u2019s graveyard.`, [{ id: 'yes', label: 'Exile it' }, { id: 'no', label: 'No' }]) === 'yes';
+        break;
+      }
+      case 'b192B-imprint': {
+      const id = bindings.eventCard;
+      if (!bindings[effect.bind] || !id || locateCardInGame(game, id)?.zone !== 'graveyard') return;
+      const others = exiledWith(game, bindings.sourceId).map(c => c.instanceId);
+      notes.push(`${nameOf(game, locateCardInGame(game, id).card)} is exiled with it.`);
+      move(id, 'exile');
+      for (const other of others) if (other !== id && locateCardInGame(game, other)?.zone === 'exile') move(other, 'graveyard');
+      return;
+    }
+    case 'b192B-vat': {
+        const rows = exiledWith(game, bindings.sourceId).map(c => opt(game, c, 'Exiled with this'));
+        bindings[e.bind] = rows.length ? (rows.length === 1 ? rows[0].id : one('vat', you, 'Which exiled card do you copy?', rows)) : null;
+        break;
+      }
+      case 'b192B-pantlaza': {
+        const src = onField(game, bindings.sourceId);
+        if (src?.card.b192Bpant === game.turnNumber) break;
+        const here = bindings.eventCard && onField(game, bindings.eventCard);
+        const x = here ? effectiveToughness(here.card, definitionFor(game, here.card), game) : null;
+        if (x === null) break;
+        const yes = one('pant', you, `Discover ${x}?`, [{ id: 'yes', label: `Discover ${x}` }, { id: 'no', label: 'Not now' }]) === 'yes';
+        bindings[e.bind] = yes ? { x } : null;
         break;
       }
       case 'b192B-ant': {
@@ -457,6 +533,64 @@ export function applyB192B(game, controllerId, effect, bindings, notes, run, emi
         if (at && id !== c.instanceId && !made.includes(id)) { made.push(id); enterAttackingB130C(game, controllerId, at.card, bindings); }
       }
       if (made.length) run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'sacrifice-ids', ids: made }], requirements: [] }]);
+      return;
+    }
+    case 'b192B-curio': {
+      const id = bindings[effect.bind], h = id && onField(game, id);
+      if (h) { notes.push(`${nameOf(game, h.card)} returns to its owner's hand.`); move(id, 'hand'); }
+      return;
+    }
+    case 'b192B-starfall-pick': return;
+    case 'b192B-starfall': {
+      const id = bindings[effect.bind], at = id && locateCardInGame(game, id);
+      if (at?.zone !== 'graveyard') return;
+      move(id, 'battlefield', { controllerId });
+      notes.push(`${nameOf(game, at.card)} returns to the battlefield.`);
+      return;
+    }
+    case 'b192B-cunning': {
+      const n = (me.statuses || []).includes('Monarch') ? 10 : 2;
+      for (const id of bindings[effect.bind] || []) if (playerOf(game, id)) run([{ kind: 'mill', scope: 'you', amount: n }], null, id);
+      return;
+    }
+    case 'b192B-imprint': {
+      const id = bindings.eventCard;
+      if (!bindings[effect.bind] || !id || locateCardInGame(game, id)?.zone !== 'graveyard') return;
+      const others = exiledWith(game, bindings.sourceId).map(c => c.instanceId);
+      notes.push(`${nameOf(game, locateCardInGame(game, id).card)} is exiled with it.`);
+      move(id, 'exile');
+      for (const other of others) if (other !== id && locateCardInGame(game, other)?.zone === 'exile') move(other, 'graveyard');
+      return;
+    }
+    case 'b192B-vat': {
+      const id = bindings[effect.bind], at = id && locateCardInGame(game, id);
+      const d = at?.zone === 'exile' ? copyableDef(game, at.card) : null;
+      if (!d) { notes.push('There is no card exiled with it to copy.'); return; }
+      run([{ kind: 'create-token', amount: 1, name: d.name, typeLine: `Token ${d.typeLine}`, oracleText: d.oracleText || '', power: d.power, toughness: d.toughness, keywords: d.keywords || [], colors: d.colors || [] }]);
+      const made = (bindings.lastCreated || []).slice(-1)[0], t = made && onField(game, made);
+      if (!t) return;
+      t.card.temporaryEffects = [...(t.card.temporaryEffects || []), { kind: 'keyword', keyword: 'Haste', enabled: true }];
+      run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'exile-ids', ids: [made] }], requirements: [] }]);
+      return;
+    }
+    case 'b192B-pantlaza': {
+      const a = bindings[effect.bind], src = onField(game, bindings.sourceId);
+      if (!a) return;
+      if (src) src.card.b192Bpant = game.turnNumber;
+      run([{ kind: 'request-special', special: 'discover', amount: a.x }]);
+      return;
+    }
+    case 'b192B-owner-casts': {
+      const id = bindings[effect.bind], at = id && locateCardInGame(game, id);
+      if (at?.zone !== 'exile') return;
+      at.card.playPermission = { playerId: at.card.ownerId || at.player.playerId, until: 'forever', grantedTurn: game.turnNumber, castOnly: true, free: false };
+      return;
+    }
+    case 'b192B-thunderclap': {
+      const x = (me.commanders || []).reduce((n, k) => n + Number(k.castCount || 0), 0);
+      if (!x) { notes.push('You have not cast your commander: no copies.'); return; }
+      me.temporaryPermissions = [...(me.temporaryPermissions || []), { kind: 'b159A-next-copy', types: 'Instant|Sorcery', copies: x, expires: 'cleanup' }];
+      notes.push(`The next instant or sorcery you cast this turn is copied ${x} time${x === 1 ? '' : 's'}.`);
       return;
     }
     case 'b192B-ant': {

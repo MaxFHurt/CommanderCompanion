@@ -9,6 +9,8 @@ import { effectivePower, effectiveToughness, cardHasKeyword, resolveCombat } fro
 import { abilityRows } from '../../src/game/legal.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { collectTriggers } from '../../src/engine/triggers.js';
+import { attach } from '../../src/game/attachments.js';
+import { goadersOf } from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, loyalty: x.loyalty ?? null, cmc: x.cmc || 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -358,6 +360,119 @@ section('Redoubled Stormsinger');
   check('the older token is not copied', named(t, 0, 'Old Token').length === 1);
   endStep(t, 0);
   check('the copy is sacrificed at the end step', named(t, 0, 'Beast').length === 1);
+}
+
+section('Cloudstone Curio');
+const CURIO = 'Whenever a nonartifact permanent you control enters, you may return another permanent you control that shares a permanent type with it to its owner\'s hand.';
+{
+  const t = base(); perm(t, 0, 'Cloudstone Curio', 'Artifact', CURIO); main(t);
+  const old = creature(t, 0, 'Old Bear'), rock = perm(t, 0, 'Rock', 'Artifact', ''), isle = perm(t, 0, 'Test Isle', 'Land', '');
+  const nu = creature(t, 0, 'New Bear');
+  enter(t, nu);
+  check('returns another creature, not the entering one', !has(bf(t, 0), old) && has(bf(t, 0), nu) && has(bf(t, 0), rock) && has(bf(t, 0), isle), bf(t, 0).map(c => def(t, c)).join(','));
+  check('only creatures were offered for the creature', asked[asked.length - 1].options.every(o => /Bear/.test(o.label)), JSON.stringify(asked.map(d => d.options.map(o => o.label))));
+}
+
+section('Starfall Invocation');
+const STAR = 'Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nDestroy all creatures. If the gift was promised, return a creature card put into your graveyard this way to the battlefield under your control.';
+for (const gift of [true, false]) {
+  const t = base(); main(t);
+  const a = creature(t, 0, 'Mine'), b = creature(t, 1, 'Theirs');
+  cast(t, card('Starfall Invocation', 'Sorcery', STAR), d => (/gift|promise/i.test(`${d.title} ${d.prompt}`) ? (d.options ? d.options[gift ? d.options.findIndex(o => !/^no|don/i.test(o.label)) : d.options.findIndex(o => /^no|don/i.test(o.label))]?.id : gift) : undefined));
+  if (gift) check('gift promised: your creature returns, theirs stays dead', has(bf(t, 0), a) && has(gy(t, 1), b), `${bf(t, 0).map(c => def(t, c))} ${JSON.stringify(asked.map(d => d.title))}`);
+  else check('no gift: nothing returns', has(gy(t, 0), a) && has(gy(t, 1), b));
+}
+
+section('Court of Cunning');
+const CUN = 'When this enchantment enters, you become the monarch.\nAt the beginning of your upkeep, any number of target players each mill two cards. If you\'re the monarch, each of those players mills ten cards instead.';
+{
+  const t = base(); perm(t, 0, 'Court of Cunning', 'Enchantment', CUN);
+  const n = lib(t, 1).length, m = lib(t, 0).length;
+  upkeep(t, 0, d => (d.kind === 'choose-many' ? [pid(t, 1)] : undefined));
+  check('only the chosen player mills two', lib(t, 1).length === n - 2 && lib(t, 0).length === m, `${n} ${lib(t, 1).length}`);
+  t.P(0).statuses = ['Monarch'];
+  upkeep(t, 0, d => (d.kind === 'choose-many' ? [pid(t, 1)] : undefined));
+  check('monarch: ten', lib(t, 1).length === n - 12, `${lib(t, 1).length}`);
+}
+
+section('Mimic Vat');
+const VAT = 'Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner\'s graveyard.\n{3}, {T}: Create a token that\'s a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step.';
+{
+  const t = base(); const vat = perm(t, 0, 'Mimic Vat', 'Artifact', VAT); main(t);
+  const a = creature(t, 1, 'First'), b = creature(t, 1, 'Second', 3, 3);
+  die(t, a, ans(/^Exile/));
+  check('the dead creature is exiled with the Vat', t.P(1).deck.exile.some(c => c.instanceId === a.instanceId), t.P(1).deck.exile.map(c => def(t, c)).join() + '|' + gy(t, 1).map(c => def(t, c)).join());
+  die(t, b, ans(/^Exile/));
+  check('the newer card stays, the other one goes to the graveyard', t.P(1).deck.exile.length === 1 && t.P(1).deck.exile[0].instanceId === b.instanceId && has(gy(t, 1), a), t.P(1).deck.exile.map(c => def(t, c)).join() + '|' + gy(t, 1).map(c => def(t, c)).join());
+  mana(t);
+  const r = activate(t, vat, /copy/);
+  const tok = named(t, 0, 'Second')[0];
+  check('token copy of the exiled card with haste', r.ok && tok?.token && cardHasKeyword(tok, definitionFor(t.game, tok), 'Haste', t.game), r.error);
+  endStep(t, 0);
+  check('the token is exiled at the next end step', named(t, 0, 'Second').length === 0);
+}
+
+section('Pantlaza, Sun-Favored');
+const PANT = 'Whenever Pantlaza or another Dinosaur you control enters, you may discover X, where X is that creature\'s toughness. Do this only once each turn.';
+{
+  const t = base(); perm(t, 0, 'Pantlaza, Sun-Favored', 'Legendary Creature — Dinosaur', PANT, { p: '4', t: '4' }); main(t);
+  top(t, 0, [SC('Found', 'Creature — Bear', '', { p: '2', t: '2', cmc: 3, cost: '{3}' })]);
+  const d1 = creature(t, 0, 'Raptor', 2, 3, 'Creature — Dinosaur'), d2 = creature(t, 0, 'Raptor2', 2, 3, 'Creature — Dinosaur');
+  enter(t, d1, ans(/Not now/));
+  check('declined: nothing', named(t, 0, 'Found').length === 0);
+  enter(t, d2, ans(/Discover 3|Cast/));
+  check('can still discover 3 later this turn', named(t, 0, 'Found').length === 1, bf(t, 0).map(c => def(t, c)).join());
+  enter(t, d1);
+  check('only once each turn', asked.length === 0, JSON.stringify(asked.map(d => d.prompt)));
+}
+
+section('Aerial Extortionist');
+const AERIAL = 'Flying\nWhenever this creature enters or deals combat damage to a player, exile up to one target nonland permanent. For as long as that card remains exiled, its owner may cast it.\nWhenever another player casts a spell from anywhere other than their hand, draw a card.';
+{
+  const t = base(); const bird = perm(t, 0, 'Aerial Extortionist', 'Creature — Bird Soldier', AERIAL, { p: '4', t: '3' }); main(t);
+  const victim = creature(t, 1, 'Victim');
+  enter(t, bird, d => d.options?.find(o => o.label === 'Victim')?.id);
+  const c = t.P(1).deck.exile.find(x => x.instanceId === victim.instanceId);
+  check('exiled; its owner may cast it', c?.playPermission?.playerId === pid(t, 1) && c.playPermission.castOnly, JSON.stringify(c?.playPermission));
+  const h = hand(t);
+  fire(t, castEv(t, 1, { fromZone: 'exile' }));
+  check('an opponent casting from exile: draw', hand(t) === h + 1, `${h} ${hand(t)}`);
+  fire(t, castEv(t, 1, { fromZone: 'hand' }));
+  check('from hand: no draw', hand(t) === h + 1);
+}
+
+section('Thunderclap Drake');
+{
+  const t = base(); main(t); t.P(0).commanders[0].castCount = 2;
+  fx(t, 'When you next cast an instant or sorcery spell this turn, copy it for each time you\'ve cast your commander from the command zone this game. You may choose new targets for the copies.', 'Thunderclap Drake');
+  const h = hand(t);
+  cast(t, card('Test Bolt', 'Instant', 'Draw a card.'));
+  check('two commander casts: two copies', hand(t) === h + 3, `${h} ${hand(t)}`);
+}
+
+section('statics and other abilities of the same cards');
+{
+  const t = base(); main(t);
+  const host = creature(t, 1, 'Host', 2, 2);
+  const aura = perm(t, 0, 'Ghoulish Impetus', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+1, has deathtouch, and is goaded.\nWhen enchanted creature dies, return this card to the battlefield at the beginning of the next end step.');
+  attach(t.game, aura.instanceId, host.instanceId);
+  const h = bf(t, 1).find(c => c.instanceId === host.instanceId), d = definitionFor(t.game, h);
+  check('Ghoulish Impetus: +1/+1 and deathtouch', effectivePower(h, d, t.game) === 3 && effectiveToughness(h, d, t.game) === 3 && cardHasKeyword(h, d, 'Deathtouch', t.game), [effectivePower(h, d, t.game), effectiveToughness(h, d, t.game), cardHasKeyword(h, d, 'Deathtouch', t.game)].join());
+  check('Ghoulish Impetus: goaded', goadersOf(t.game, h, pid(t, 1)).has(pid(t, 0)));
+}
+{
+  const t = base(); main(t);
+  const ral = perm(t, 0, 'Ral, Crackling Wit', 'Legendary Planeswalker — Ral', 'Whenever you cast a noncreature spell, put a loyalty counter on Ral.\n+1: Create a 1/1 blue and red Otter creature token with prowess.', { loyalty: '4' }); ral.counters = { loyalty: 4 };
+  cast(t, card('Test Bolt', 'Instant', 'Draw a card.'));
+  check('Ral: a noncreature spell adds loyalty', ral.counters.loyalty === 5 || bf(t, 0).find(c => c.instanceId === ral.instanceId).counters.loyalty === 5, JSON.stringify(ral.counters));
+}
+{
+  const t = base(); main(t);
+  perm(t, 0, 'Thunderclap Drake', 'Creature — Drake', 'Flying\nInstant and sorcery spells you cast cost {1} less to cast.', { p: '2', t: '1' });
+  const c = mk(t, 0, 'hand', card('Costly Bolt', 'Instant', 'Draw a card.', { cost: '{1}{U}' }));
+  t.edit({ kind: 'mana', playerId: pid(t, 0), color: 'U', delta: 1, amount: 1 });
+  const r = t.ctl.dispatch({ type: 'play', instanceId: c.instanceId }, t.as(0));
+  check('Thunderclap Drake: instants cost {1} less', r.ok, r.error);
 }
 
 done();
