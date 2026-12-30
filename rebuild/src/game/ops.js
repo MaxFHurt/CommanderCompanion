@@ -1123,7 +1123,7 @@ function runActivate(game, op, ask) {
   }
   if (ability.sacrificeMany) {
     const { n, word } = ability.sacrificeMany;
-    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && new RegExp(`\\b${word}s?\\b`, 'i').test(`${defOf(game, c)?.typeLine || ''} ${defOf(game, c)?.name || ''}`));   // a Treasure token's type line has no subtype: its name does
+    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && (!ability.sacrificeMany.tokensOnly || c.token) && new RegExp(`\\b${word}s?\\b`, 'i').test(`${defOf(game, c)?.typeLine || ''} ${defOf(game, c)?.name || ''}`));   // a Treasure token's type line has no subtype: its name does
     if (rows.length < n && !force) throw new GameError(`You need ${n} ${word}s to sacrifice.`);
     if (rows.length) {
       const picked = rows.length === n ? rows.map(c => c.instanceId) : ask('cost:sacrifice-many', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose ${n} ${word}s to sacrifice.`, min: n, max: n, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) }));

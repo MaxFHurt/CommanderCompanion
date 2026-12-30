@@ -144,6 +144,16 @@ section('Gerrard\'s Hourglass Pendant');
   check('an old graveyard card stays', has(gy(t, 0), old));
 }
 
+{ // the first line: extra turns are skipped (old gap: never enforced)
+  for (const has1 of [true, false]) {
+    const t = base(); main(t);
+    if (has1) perm(t, 1, 'Gerrard\'s Hourglass Pendant', 'Legendary Artifact', 'Flash\nIf a player would begin an extra turn, that player skips that turn instead.');
+    t.game.extraTurnQueue = [pid(t, 0)];
+    advanceTurn(t.game);
+    check(has1 ? 'the extra turn is skipped' : 'without it the extra turn happens', t.game.activePlayerId === pid(t, has1 ? 1 : 0));
+  }
+}
+
 section('Lich\'s Relic');
 {
   const t = base(); main(t);
@@ -329,7 +339,10 @@ section('Apostle\'s Blessing');
   check('protection from the chosen colour', has2(t, a, 'protection from red'), JSON.stringify(live(t, a).temporaryEffects));
   cast(t, s, d => (d.options?.some(o => o.id === 'artifacts') ? 'artifacts' : d.options?.some(o => o.id === a.instanceId) ? a.instanceId : undefined));
   check('protection from artifacts', has2(t, a, 'protection from artifacts'));
-  void foeRock;
+  const golem = C(t, 1, 'Golem', 3, 3, 'Artifact Creature — Golem');
+  attack(t, [a]);
+  let blocked = true; try { block(t, [[a, golem]]); } catch { blocked = false; }
+  check('an artifact creature cannot block it', !blocked && !!foeRock);
 }
 
 section('Shilgengar, Sire of Famine');

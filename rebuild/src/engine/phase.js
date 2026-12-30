@@ -108,6 +108,8 @@ export function advanceTurn(game) {
   const i = game.players.findIndex(p => p.playerId === game.activePlayerId);
   let step = 1, next = null, skipUntapNext = false;
   game.extraTurnQueue = game.extraTurnQueue || [];
+  // b194B: "If a player would begin an extra turn, that player skips that turn instead." (Gerrard's Hourglass Pendant, Stranglehold)
+  if (game.extraTurnQueue.length && (game.players || []).some(p => (p.deck?.battlefield || []).some(c => !c.phasedOut && !c.faceDownKind && /(?:^|\n)If a player would begin an extra turn, that player skips that turn instead\./.test(String(printedDef(game, c)?.oracleText || ''))))) game.extraTurnQueue = [];
   while (game.extraTurnQueue.length && !next) {
     const ent = game.extraTurnQueue.shift(), id = ent && typeof ent === 'object' ? ent.id : ent, candidate = game.players.find(p => p.playerId === id);   // b154C: an entry may be { id, skipUntap } (Savor the Moment)
     if (candidate && !candidate.eliminated) {
