@@ -1,4 +1,5 @@
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
+import { COLOR_CREATURE_B191C, colorFitsB191C } from '../engine/rules.js';   // b191C
 import { noTargetsB186B } from '../engine/effects-b186B.js';   // b186B
 import { bindingsB125C } from '../engine/effects-b125C.js';   // b125C
 import { bindingsB126C, impendingCountB126C } from '../engine/effects-b126C.js';   // b126C
@@ -40,6 +41,7 @@ import {
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
+import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter } from './library-search.js';
@@ -268,7 +270,7 @@ function giftText(t, gift) {
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 // b116A: "Reinforce N" (not X) is a hand ability read from the card text by legal.js / transactions.js, so the spell never resolves it.
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, teamwork = false, surged = false, awaken = 0, altPaid = '' } = {}) {
-  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
+  let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Ripple \d|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = t.replace(/Corrupted — (?=This spell costs \{\d+\} less to cast if an opponent has three or more poison counters\.)/g, '');   // b171B: the ability word goes with its cost line (Distorted Curiosity)
   t = t.replace(/(?:^|\n)Corrupted \u2014 As long as an opponent has three or more poison counters and this card is in your graveyard, it has flashback (?:\{[^}]+\})+\.?/gi, '');   // b187A: Viral Spawning (casting.js adds the graveyard cast)
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
@@ -986,6 +988,7 @@ function runActivate(game, op, ask) {
     effectText = picked.map(i => ability.modes[i]).join('\n');
   }
   const bindings = { sourceId: card.instanceId };
+  if (card.attachedTo && /other than enchanted creature/i.test(ability.effect || '')) bindings.hostB191C = card.attachedTo;   // b191C: Kjeldoran Pride
   if (ability.loyaltyX && card.linkedExile?.length) bindings.eventLinked = [...card.linkedExile];   // b184C: Ashiok −X can put her in the graveyard before it resolves
   if (/for each blood counter on this Equipment/i.test(String(effectText || ''))) bindings.bloodB189C = Math.max(0, Number(card.counters?.blood || 0));   // b189C: Rakdos Riteknife is sacrificed as a cost
   if (/discards a card for each charge counter on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b164A: Shrine of Limitless Power (the artifact is sacrificed as a cost)
@@ -1003,7 +1006,7 @@ function runActivate(game, op, ask) {
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
   if (ability.sacrificeRequirement && !ability.sacrificesSelf) {
     const type = ability.sacrificeRequirement;
-    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && (type === 'modified creature' ? { test: t => /\bCreature\b/.test(t) && modifiedB181A(game, c, player.playerId, d => defOf(game, { definitionId: d })) } /* b181A */ : type === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : new RegExp(`\\b(?:${type === 'permanent' ? '' : type.replace(/ or /g, '|')})`, 'i')).test(defOf(game, c)?.typeLine || ''));   // b177C: "Sacrifice a basic land" (Excavator)
+    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && (type === 'modified creature' ? { test: t => /\bCreature\b/.test(t) && modifiedB181A(game, c, player.playerId, d => defOf(game, { definitionId: d })) } /* b181A */ : type === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : COLOR_CREATURE_B191C.test(type) ? { test: t => /\bCreature\b/.test(t) && colorFitsB191C(type, defOf(game, c)) } /* b191C */ : new RegExp(`\\b(?:${type === 'permanent' ? '' : type.replace(/ or /g, '|')})`, 'i')).test(defOf(game, c)?.typeLine || ''));   // b177C: "Sacrifice a basic land" (Excavator)
     if (!rows.length) throw new GameError(`You have no ${type.toLowerCase()} to sacrifice.`);
     const sacrificedId = ask('cost:sacrifice', () => ({ ...base, kind: 'choose-one', title: `${def.name} — pay cost`, prompt: `Choose a ${type.toLowerCase()} to sacrifice.`, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId })) }));
     // "the sacrificed creature's power" (Greater Good, Altar of Dementia, Ayli): remembered before it leaves.
@@ -2083,7 +2086,7 @@ export function specialFromText(text) {
   return null;
 }
 
-const SPECIAL_LABEL = { rebound: 'Rebound', madness: 'Madness', miracle: 'Miracle', suspend: 'Suspend', soulbond: 'Soulbond', exploit: 'Exploit', 'initiative-venture': 'Venture into Undercity', cascade: 'Cascade', storm: 'Storm', discover: 'Discover', venture: 'Venture into the dungeon', initiative: 'The initiative' };
+const SPECIAL_LABEL = { ripple: 'Ripple' /* b191C */, rebound: 'Rebound', madness: 'Madness', miracle: 'Miracle', suspend: 'Suspend', soulbond: 'Soulbond', exploit: 'Exploit', 'initiative-venture': 'Venture into Undercity', cascade: 'Cascade', storm: 'Storm', discover: 'Discover', venture: 'Venture into the dungeon', initiative: 'The initiative' };
 
 /** Which room the player ventures into (asks for the dungeon and branch; changes nothing). */
 function ventureChoice(game, player, ask, { undercity = false } = {}) {
@@ -2168,7 +2171,7 @@ function runSpecial(game, top, player, ask) {
   const special = top.special;
   let after = () => {};
 
-  if (special === 'cascade' || special === 'discover') {
+  if (special === 'ripple') { after = rippleB191C(game, top, player, ask, base, defOf, log); } else if (special === 'cascade' || special === 'discover') {   // b191C: ripple
     const limit = special === 'cascade' ? Number(top.manaValue || 0) - 1 : Number(top.amount || 0);
     const fits = d => d && !isLand(d) && Number(d.manaValue ?? d.cmc ?? 0) <= limit;
     const { hit, revealed } = revealUntil(game, player, ask, fits, special, `${top.name} — ${SPECIAL_LABEL[special]}`);

@@ -6,6 +6,7 @@ import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { cleanupB189C } from '../engine/effects-b189C.js';   // b189C
 import { turnStartB190B, leashB190B } from '../engine/effects-b190B.js';   // b190B
 import { blockedEventsB190C } from '../engine/effects-b190C.js';   // b190C
+import { noteBlocksB191C, staticNoUntapB191C } from '../engine/effects-b191C.js';   // b191C
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
@@ -166,6 +167,7 @@ export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   for (const c of p.deck.battlefield) {
     if (!c.tapped) continue;
     if (/doesn['’]t untap during your untap step/i.test(defOf(game, c)?.oracleText || '')) continue;
+    if (staticNoUntapB191C(game, c)) continue;   // b191C: Thelon's Curse
     if (landsDontUntapB174A(game, c, defOf(game, c))) continue;   // b174A: Rising Waters, Hokori, Choke, Back to Basics, Curse of Marit Lage
     if ((c.temporaryEffects || []).some(e => e?.kind === 'combat-restriction' && e?.restriction === 'no-untap')) continue;
     // b148A: Cocoon: "Enchanted creature doesn't untap during your untap step if this Aura has a pupa counter on it."
@@ -400,6 +402,7 @@ function beginBlocks(game) {
 /** b127B: every attacker nobody blocked, once all blockers are declared: "Whenever this creature attacks and isn't blocked" (triggers.js 'unblocked'). */
 function queueUnblockedB127B(game) {
   const cs = game.combatState; if (!cs) return;
+  noteBlocksB191C(game);   // b191C: Sea Troll, and blockedTurn
   blockedEventsB190C(game, e => queueTriggers(game, e));   // b190C: "when that creature becomes blocked this turn"
   const blocked = new Set(Object.values(cs.blocks || {}).flatMap(b => (b?.assignments || []).map(x => x.attackerId)));
   for (const a of cs.attackers || []) if (!blocked.has(a.instanceId)) queueTriggers(game, { type: 'unblocked', sourceId: a.instanceId, controllerId: a.playerId, defenderId: a.defenderId, targetId: a.targetId });

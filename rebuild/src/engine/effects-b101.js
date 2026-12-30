@@ -3,6 +3,7 @@
 // sentences around it; applyB101 runs the effect kinds made here. Most wordings here are read as an instruction the
 // game already runs (the same effect for another subject, another player or several targets), so the game's own
 // rules for that effect apply. Every choice stays with the player who makes it in the rules.
+import { gatherGyB191C } from './effects-b191C.js';   // b191C
 import { gatherGyB187A } from './effects-b187A.js';   // b187A
 import { gatherGyB186B } from './effects-b186B.js';   // b186B
 import { numberFromText, locateCardInGame, definitionFor, resolveAmount, parseCondition, catalogHelpers as H } from './effects.js';
@@ -853,6 +854,7 @@ function unlessDecider(game, req, bindings) {
 export function gatherB101(game, ctx, req, bindings, ask, key, title, base, util) {
   const { player } = ctx;
   if (req.kind === 'b101-gy-cards') {
+    if (req.b191C) return gatherGyB191C(game, ctx, req, bindings, ask, key, title, base, util);   // b191C: Groffskithur
     if (req.b187A) return gatherGyB187A(game, ctx, req, bindings, ask, key, title, base, util);   // b187A: All Suns' Dawn
     if (req.b186B) return gatherGyB186B(game, ctx, req, bindings, ask, key, title, base, util);   // b186B: Once and Future, Lochmere Serpent
     if (req.b152A) return gatherB152A(game, ctx, req, bindings, ask, key, title, base, util, resolveAmount);   // b152A: filtered / counted graveyard picks (Brought Back, Marshal's Anthem)

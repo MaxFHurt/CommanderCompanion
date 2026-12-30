@@ -1,5 +1,6 @@
 import { printedDef, withOverlay } from './overlay.js';
 import { selfPtB190A } from './effects-b190A.js';   // b190A
+import { selfPowerB191C } from './effects-b191C.js';   // b191C
 import { combatPreventsB188C } from './effects-b188C.js';   // b188C
 import { cdaEntry, damageStopped, loyaltyAfterDamage } from './entry.js';
 import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
@@ -174,6 +175,7 @@ function selfScalingPt(game, card, def) {
   }
   { const n = selfPtB184C(game, card, def); power += n; toughness += n; }   // b184C: Alrund
   { const n = selfPtB190A(game, card, def); power += n; toughness += n; }   // b190A: Entropic Specter, Skyshroud War Beast
+  power += selfPowerB191C(game, card, def);   // b191C: Haunting Apparition
   // b186B: Nyxathid: the player chosen as it entered (card.chosenPlayerId)
   if ((m = text.match(/(?:^|\n)This creature gets -1\/-1 for each card in the chosen player's hand\./i))) {
     const n = ((game?.players || []).find(p => p.playerId === card?.chosenPlayerId)?.deck?.hand || []).length;

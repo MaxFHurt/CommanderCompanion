@@ -16,6 +16,10 @@ import { activationOnlyReasonB64R } from './activation-b64r.js';   // batch 64 r
 import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptures you control can't attack or block"
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
+// b191C: "Sacrifice a white creature" costs.
+export const COLOR_CREATURE_B191C = /^(?:white|blue|black|red|green) creature$/;
+export const colorFitsB191C = (need, def) => (def?.colors || []).includes({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[String(need).split(' ')[0]]);
+
 export const DEFAULT_COMMANDER_RULES = Object.freeze({
   commanderDamage: true,
   commanderDamageThreshold: 21,
@@ -806,7 +810,7 @@ export function parseActivatedAbilities(definition) {
       sacrificesSelf: /* b177C: this Aura/Equipment/… were missing, so "Sacrifice this Aura:" was never paid */ /Sacrifice\s+(?:this permanent|this creature|this artifact|this enchantment|this land|this planeswalker|this Aura|this Equipment|this Vehicle|this Saga|this Class|this Case|this battle|this token|~)\b/i.test(cost) || new RegExp(`Sacrifice\\s+${String(definition?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cost)
         // b184A: a legendary card's cost names it by its short name ("{2}, Sacrifice ED-E:"): that was never paid.
         || (/,/.test(String(definition?.name || '')) && new RegExp(`Sacrifice\\s+${String(definition.name).split(',')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s*(?:,|$))`, 'i').test(cost)),
-      sacrificeRequirement: /Sacrifice\s+a\s+modified\s+creature\b/i.test(cost) ? 'modified creature' /* b181A: was not paid at all (Sephiroth, The Reunion) */ : /Sacrifice\s+an?\s+basic\s+land\b/i.test(cost) ? 'basic land' : ((cost.match(/Sacrifice\s+(?:an?\s+|another\s+)?(creature|artifact|enchantment|land|permanent)(?: or (artifact|creature|enchantment|land))?\b/i) || []).slice(1, 3).filter(Boolean).join(' or ').toLowerCase() || null),   // "Sacrifice another creature or artifact" (Ayara)
+      sacrificeRequirement: (cost.match(/Sacrifice\s+an?\s+((?:white|blue|black|red|green)\s+creature)\s*(?:,\s*[^,]*\{|$)/i) || [])[1]?.toLowerCase() /* b191C: Heroism, Thelonite Monk: was not paid at all */ || (/Sacrifice\s+a\s+modified\s+creature\b/i.test(cost) ? 'modified creature' /* b181A: was not paid at all (Sephiroth, The Reunion) */ : /Sacrifice\s+an?\s+basic\s+land\b/i.test(cost) ? 'basic land' : ((cost.match(/Sacrifice\s+(?:an?\s+|another\s+)?(creature|artifact|enchantment|land|permanent)(?: or (artifact|creature|enchantment|land))?\b/i) || []).slice(1, 3).filter(Boolean).join(' or ').toLowerCase() || null)),   // "Sacrifice another creature or artifact" (Ayara)
       // "Sacrifice two Treasures" (Olivia, Opulent Outlaw): several permanents of one kind, chosen as the cost is paid.
       sacrificeMany: (m2 => (m2 ? { n: { a: 1, an: 1, another: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m2[1].toLowerCase()] || Number(m2[1]), word: m2[2].replace(/s$/i, '').toLowerCase() } : null))(cost.match(/Sacrifice (two|three|four|five|six|\d+) (?!of\b)([A-Za-z]+?s?)(?=[,:]|$|\s*\{)/i) || cost.match(/Sacrifice (an?) (?!(?:creature|artifact|enchantment|land|permanent|planeswalker|nonland|another|other)\b)([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) || cost.match(/Sacrifice (another) ([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) /* b180A: "Sacrifice another Serpent" (Koma) was never paid */),
       discards: /Discard\b/i.test(cost),
@@ -927,7 +931,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
   }
   if (ability?.sacrificeRequirement && player && !ability?.sacrificesSelf) {
     const need = String(ability.sacrificeRequirement);
-    const candidates = (player.deck?.battlefield || []).filter(c => c.instanceId !== instance?.instanceId && (need === 'modified creature' ? { test: t => /\bCreature\b/.test(t) && modifiedB181A(game, c, player.playerId, d => (definitions instanceof Map ? definitions.get(d) : definitions?.[d])) } : need === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : new RegExp(`\\b(?:${need.replace(/ or /g, '|')})\\b`, 'i')).test((definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])?.typeLine || ''));   // b177C: "Sacrifice a basic land"
+    const candidates = (player.deck?.battlefield || []).filter(c => c.instanceId !== instance?.instanceId && (need === 'modified creature' ? { test: t => /\bCreature\b/.test(t) && modifiedB181A(game, c, player.playerId, d => (definitions instanceof Map ? definitions.get(d) : definitions?.[d])) } : need === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : COLOR_CREATURE_B191C.test(need) ? { test: t => /\bCreature\b/.test(t) && colorFitsB191C(need, (definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])) } : new RegExp(`\\b(?:${need.replace(/ or /g, '|')})\\b`, 'i')).test((definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])?.typeLine || ''));   // b177C: "Sacrifice a basic land"
     if (!candidates.length)
       reasons.push(`No legal ${need.toLowerCase()} is available to sacrifice.`);
   }

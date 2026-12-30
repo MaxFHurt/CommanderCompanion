@@ -33,6 +33,8 @@ const selfWords = sourceName => { const n = String(sourceName || '').trim(), sho
 
 // The conditional self-flash lines this module understands (key -> pattern). Anything else keeps the old reading in rules.js.
 const FLASH_LINES = {
+  // b191C: Hungering Yeti
+  greenblue: /as long as you control a green or blue permanent, you may cast this spell as though it had flash\.?/i,
   // b189C: Lightning Reflexes, Parapet (the sacrifice at cleanup is in effects-b189C.js)
   mirage: /you may cast this spell as though it had flash\. if you cast it any time a sorcery couldn't have been cast, the controller of the permanent it becomes sacrifices it at the beginning of the next cleanup step\.?/i,
   // b185A: Rout, Harbinger of the Tides: the extra cost is its own way to cast (casting.js 'flash-paid'); the normal way keeps the old timing.
@@ -180,6 +182,7 @@ export function selfFlashB177C(game, player, definition) {
   // b188A: the newer conditions
   const mine = (player?.deck?.battlefield || []);
   if (['faerie', 'human', 'merfolk', 'spirit'].includes(key)) return mine.some(card => new RegExp(`\\b${key}\\b`, 'i').test(typeOf(card).split('—').slice(1).join(' ')) || /(?:^|\n)Changeling\b/.test(String(definitionFor(game, card)?.oracleText || '')));
+  if (key === 'greenblue') return all.some(x => (x.card.controllerId || x.p.playerId) === player?.playerId && !x.card.phasedOut && (definitionFor(game, x.card)?.colors || []).some(c => c === 'G' || c === 'U'));   // b191C
   if (key === 'flashperm') return all.some(x => (x.card.controllerId || x.p.playerId) === player?.playerId && !x.card.phasedOut && cardHasKeyword(x.card, definitionFor(game, x.card), 'flash', game));   // b188B's check (granted flash counts)
   if (key === 'ferocious') return mine.some(card => !card.phasedOut && isCreature(card) && Number(effectivePower(card, definitionFor(game, card), game)) >= 4);   // b189B
   if (key === 'fivemv') return new Set((player?.deck?.graveyard || []).map(card => { const d = definitionFor(game, card); return Number(d?.manaValue ?? d?.cmc ?? 0); })).size >= 5;
