@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 87 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-86)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 1801-2160, ranks 14,421 to 17,846). src/engine/effects-b197A-C.js, tests b365-b367:
+about 60 more cards read automatically, every one's compiled effects read (Liliana the Necromancer, Retrieve, Pull from the Deep,
+Keldon Firebombers, Blast of Genius, Disaster Radius, Thrive, Death's Oasis, Moonlight Bargain, Standardize, Dovin Grand Arbiter,
+Isareth the Awakener, Crop Sigil, Lagrella, Cloudkill, Torch the Tower, the Advocates …).
+LIVE FIXES. Review: effects.js isIndestructible treated any card whose text mentions "indestructible" as indestructible (about 230
+cards: Selfless Spirit, Winota, Bronzehide Lion, conditional "as long as" lines always on); it now uses combat's cardHasKeyword.
+Agents: protection from a creature type was never enforced (Baneslayer Angel, Elite Inquisitor, Yawgmoth, Katilda; entry.js);
+"costs {1} less for each creature in your party" counted every creature; "When enchanted creature is dealt damage, destroy it"
+destroyed the source (fixed for Cracked Skull); a line granting toxic counted as the creature's own toxic.
+Leads: ATTACK TAXES ARE NOT IMPLEMENTED (Ghostly Prison, Propaganda, Sphere of Safety, Windborn Muse, Baird … about 20 cards counted
+automatic); mana abilities' riders dropped (Shaun & Rebecca); conditionalSelf matches only the full card name (legends' short
+names); "assign combat damage as though it weren't blocked" unimplemented (Thorn Elemental); "loses all abilities" keeps activated
+abilities; Rohirrim Chargers and Inniaz take 40 s+ in analysis.
+
 ## Card rules long tail, Phase 14 batch 86 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-85)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 1441-1800, ranks 11,495 to 14,414). src/engine/effects-b196A-C.js, tests b362-b364:
