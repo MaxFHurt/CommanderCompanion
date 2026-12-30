@@ -63,6 +63,7 @@ import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigg
 import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
 import { triggerMatchB189B } from './effects-b189B.js';   // b189B
 import { triggerMatchB192A, WORDING_B192A } from './effects-b192A.js';   // b192A
+import { triggerMatchB193B } from './effects-b193B.js';   // b193B
 function defFor(game, card) { return withOverlay(card, plainDefFor(game, card)); }
 function plainDefFor(game, card) { if (!card)
   return null; const base = game.cardDefinitions?.[card.definitionId] || null, i = Number.isInteger(card?.activeFaceIndex) ? card.activeFaceIndex : null, face = i === null ? null : base?.cardFaces?.[i]; return face ? { ...base, ...face, definitionId: base.definitionId, colorIdentity: base.colorIdentity, cardFaces: base.cardFaces, set: base.set, collectorNumber: base.collectorNumber, printing: base.printing, legalities: base.legalities, hydrationStatus: base.hydrationStatus } : base; }
@@ -284,6 +285,7 @@ function generalMatch(game, row, t, event) {
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
   { const c = triggerMatchB192A(game, t, event, row); if (c !== undefined) return c; }   // b192A: Vengeful Ancestor
+  { const c = triggerMatchB193B(game, t, event); if (c !== undefined) return c; }   // b193B: Norin the Wary
   { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
   { const c = b166cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b166C: Soaring Lightbringer "Whenever you attack a player"
   { const c = b177bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b177B: No Quarter (lesser power), "Whenever you collect evidence"

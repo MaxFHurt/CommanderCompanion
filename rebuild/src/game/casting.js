@@ -11,6 +11,7 @@ import { flashbackLifeB191A } from '../engine/effects-b191A.js';   // b191A
 import { cantPlayEntry, costEntry } from '../engine/entry.js';
 import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
 import { castLockB192A } from '../engine/effects-b192A.js';   // b192A
+import { nameLockB193B } from '../engine/effects-b193B.js';   // b193B
 import { handLockB180A } from '../engine/effects-b180A.js';   // b180A
 import { costLessB138B } from '../engine/effects-b138B.js';   // b138B
 import { costLessB147C } from '../engine/effects-b147C.js';   // b147C
@@ -482,6 +483,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     { const why = handLockB180A(game, player, card); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b180A: Avatar's Wrath
     { const why = castLockB144B(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b144B: Moonhold, Sphinx's Decree
     { const why = mode.faceDown ? null : castLockB192A(game, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b192A: Single Combat
+    { const why = mode.faceDown ? null : nameLockB193B(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b193B: Reflector Mage
     const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(def?.typeLine || '')) && !(l.onlyCreature && !/\bCreature\b/i.test(def?.typeLine || '')));   // b138B: Abeyance   // b144C: Cease-Fire (creature spells only)
     if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : lock.onlyCreature ? 'creature ' : ''}spells this turn.`, ...(result.reasons || [])]; }
     { const why = mode.faceDown ? null : castRestrictionB117C(game, player, card, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b117C: Threshold "You can't cast this spell unless …"

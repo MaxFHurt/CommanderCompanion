@@ -3,6 +3,7 @@ import { selfPtB190A } from './effects-b190A.js';   // b190A
 import { powerB191B } from './effects-b191B.js';   // b191B
 import { selfPowerB191C } from './effects-b191C.js';   // b191C
 import { anthemB192B } from './effects-b192B.js';   // b192B
+import { parunsB193B } from './effects-b193B.js';   // b193B
 import { cdaB192C } from './effects-b192C.js';   // b192C
 import { combatPreventsB188C } from './effects-b188C.js';   // b188C
 import { cdaEntry, damageStopped, loyaltyAfterDamage } from './entry.js';
@@ -182,6 +183,7 @@ function selfScalingPt(game, card, def) {
   power += powerB191B(game, card, def);   // b191B: Pallimud
   power += selfPowerB191C(game, card, def);   // b191C: Haunting Apparition
   { const n = anthemB192B(game, card, def, definition); power += n; toughness += n; }   // b192B: Jodah, the Unifier
+  { const n = parunsB193B(game, card, def, definition); power += n.power; toughness += n.toughness; }   // b193B: Sword of the Paruns
   // b186B: Nyxathid: the player chosen as it entered (card.chosenPlayerId)
   if ((m = text.match(/(?:^|\n)This creature gets -1\/-1 for each card in the chosen player's hand\./i))) {
     const n = ((game?.players || []).find(p => p.playerId === card?.chosenPlayerId)?.deck?.hand || []).length;

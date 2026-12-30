@@ -46,6 +46,7 @@ import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
 import { gatherB193A } from '../engine/effects-b193A.js';   // b193A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
+import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -1808,6 +1809,7 @@ function runResolve(game, op, ask) {
   }
   gatherB191B(game, top, player, bindings, ask);   // b191B
   gatherB192B(game, top, player, bindings, ask);   // b192B
+  gatherB193B(game, top, player, bindings, ask);   // b193B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it
