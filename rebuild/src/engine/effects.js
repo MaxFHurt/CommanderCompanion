@@ -2545,7 +2545,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'copy-token') {
       const targetId = resolveBoundId(effect, bindings);
       const hit = locateCardInGame(game, targetId);
-      if (!hit || hit.zone !== 'battlefield')
+      if (!hit || (hit.zone !== 'battlefield' && !effect.anyZone))   // b194A: Ochre Jelly copies itself after it died
         throw new Error('Copy target is no longer on the battlefield.');
       const d = copyableDef(game, hit.card);
       const ex = effect.except || {};   // batch 27 review: copy riders

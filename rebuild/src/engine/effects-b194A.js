@@ -58,6 +58,16 @@ const WHOLE = [
     const r = compileFn("Untap up to two target lands you control. They become 5/5 Elemental creatures with flying and haste until end of turn. They're still lands.", { sourceName: 'SELFNAME' });
     return r?.supported ? done(r.effects, r.requirements.map(x => ({ ...x, scope: x.scope.replace(/\blands\b/, 'land') }))) : null;
   }],
+  ['Charitable Levy', /^put a collection counter on this enchantment\. Then if there are three or more collection counters on it, sacrifice it\. If you do, draw a card, then you may search your library for a Plains card, put it onto the battlefield tapped, then shuffle$/i, (compileFn, name) => {
+    const counter = plain(compileFn, 'Put a collection counter on this enchantment.', name), draw = plain(compileFn, 'Draw a card.', name);
+    return counter && draw ? one('b194A-levy', { counter, draw, pickBind: 'levy194A' }) : null;
+  }],
+  ['Imposing Grandeur', /^Each player may discard their hand and draw cards equal to the greatest mana value of a commander they own on the battlefield or in the command zone$/i, () => one('b194A-grandeur', { pickBind: 'grandeur194A' })],
+  ["Gix's Command", /^Put two \+1\/\+1 counters on up to one creature\. It gains lifelink until end of turn$/i, () => one('b194A-gix', { pickBind: 'gix194A' })],
+  ['Elrond, Master of Healing', /^put a \+1\/\+1 counter on each of up to X target creatures, where X is the number of cards looked at while scrying this way$/i, () => done(
+    [{ kind: 'b194A-elrond', bind: 'multi0' }], [{ kind: 'multi-target', bind: 'multi0', scope: 'target creatures', min: 0, max: 'X', xExpr: { kind: 'binding', bind: 'eventLooked' }, label: 'Choose up to X creatures (X is the number of cards you looked at)' }])],
+  ['Ochre Jelly', /^if it had two or more \+1\/\+1 counters on it, create a token that's a copy of it at the beginning of the next end step\. The token enters with half that many \+1\/\+1 counters on it, rounded down$/i, () => one('b194A-jelly')],
+  ['Mass of Mysteries', /^another target Elemental you control gains myriad until end of turn$/i, () => done([{ kind: 'grant-keyword', bind: 'target0', keyword: 'myriad', enabled: true, expires: 'cleanup' }], [target('target elemental creature you control', 'target0', { notSource: true, label: 'another target Elemental you control' })])],
   ['Waltz of Rage', /^Target creature you control deals damage equal to its power to each other creature\. Until end of turn, whenever a creature you control dies, exile the top card of your library\. You may play it until the end of your next turn$/i, (compileFn, name) => {
     const hit = compileFn('Target creature you control deals damage equal to its power to each other creature.', { sourceName: name });
     const exile = plain(compileFn, 'Exile the top card of your library. You may play it until the end of your next turn.', name);
@@ -78,9 +88,9 @@ export function stripCastLineB194A(text) {
   return /^When you cast this spell, any player may pay half their life, rounded up\. If a player does, counter Temporal Extortion\.\n/.test(s) ? s.slice(s.indexOf('\n') + 1) : s;
 }
 
-/** keyword-triggers-b49.js: annihilator a permanent was given for a while (Azlask) is read like a printed one. */
+/** keyword-triggers-b49.js: annihilator (Azlask) or myriad (Mass of Mysteries) given for a while is read like a printed one. */
 export function grantedAnnihilatorB194A(card) {
-  const lines = (card?.temporaryEffects || []).filter(e => e?.kind === 'keyword' && e.enabled !== false && /^annihilator \d+$/i.test(String(e.keyword || ''))).map(e => e.keyword.replace(/^a/, 'A'));
+  const lines = (card?.temporaryEffects || []).filter(e => e?.kind === 'keyword' && e.enabled !== false && /^(?:annihilator \d+|myriad)$/i.test(String(e.keyword || ''))).map(e => e.keyword.replace(/^[am]/, c => c.toUpperCase()));
   return lines.length ? `\n${lines.join('\n')}` : '';
 }
 
@@ -107,6 +117,11 @@ const rewardCards = (game, pid) => (playerOf(game, pid)?.deck.graveyard || []).f
 // --- Choices made as it resolves (ops.js) ---------------------------------------------------------------------------------------
 const lethalShield = (game, c) => cardHasKeyword(c, definitionFor(game, c), 'indestructible', game) || Number(c.counters?.shield || 0) > 0;
 const balladTargets = (game, X) => allCreatures(game).filter(c => effectiveToughness(c, definitionFor(game, c), game) <= X);
+const commanderMv = (game, p) => {
+  const mine = new Set((p.commanders || []).map(k => k.cardId));
+  const cards = [...(p.deck.commandZone || []), ...fieldOf(game).map(x => x.c)].filter(c => !c.token && mine.has(c.definitionId) && (c.ownerId || p.playerId) === p.playerId);
+  return Math.max(0, ...cards.map(c => mv(game.cardDefinitions?.[c.definitionId] || definitionFor(game, c))));
+};
 const SNAPDAX = ['Artifact', 'Creature', 'Enchantment', 'Planeswalker'];
 const nonland = (game, pid) => controlled(game, pid).filter(c => !isType(definitionFor(game, c), 'Land'));
 
@@ -213,6 +228,26 @@ export function gatherB194A(game, top, you, bindings, ask) {
         const ok = isType(d, 'Land') || (isType(d, 'Creature') && mv(d) <= loyalty);
         const pick = choose('nissa', you, `The top card of your library is ${d?.name || 'a card'}.${ok ? ' Put it onto the battlefield?' : ' It stays there.'}`, ok ? yesNo : [{ id: 'no', label: 'OK' }]);
         bindings[e.pickBind] = pick === 'yes' ? c.instanceId : null;
+        break;
+      }
+      case 'b194A-levy': {
+        // The third counter sacrifices it, then a card is drawn, and only then is the library searched (so the top card is not offered).
+        const src = onField(game, bindings.sourceId);
+        if (!src || Number(src.card.counters?.collection || 0) + 1 < 3) break;
+        const rows = you.deck.remainingLibrary.slice(1).filter(c => /\bPlains\b/.test(subLine(definitionFor(game, c))));
+        if (choose('levy', you, 'Search your library for a Plains card (it enters tapped)?', yesNo) !== 'yes') break;
+        bindings[e.pickBind] = { id: rows.length ? choose('levy-card', you, 'Choose a Plains card.', [...rows.map(opt), { id: 'none', label: 'Find no card' }]) : 'none' };
+        break;
+      }
+      case 'b194A-grandeur': {
+        const picks = [];
+        for (const p of apnap(game)) if (choose(`grandeur:${p.playerId}`, p, `Discard your hand and draw ${commanderMv(game, p)} card${commanderMv(game, p) === 1 ? '' : 's'}?`, yesNo, { private: false }) === 'yes') picks.push(p.playerId);
+        bindings[e.pickBind] = picks;
+        break;
+      }
+      case 'b194A-gix': {
+        const rows = allCreatures(game).map(opt);
+        bindings[e.pickBind] = many('gix', you, 'Put two +1/+1 counters on up to one creature; it gains lifelink.', rows, 0, Math.min(1, rows.length), { private: false });
         break;
       }
       default: break;
@@ -327,6 +362,94 @@ export function applyB194A(game, controllerId, effect, bindings, notes, run, emi
       for (const c of left) if ((c.controllerId || '') !== controllerId) run([{ kind: 'gain-control', bind: 'take194A', untilEndOfTurn: true }], { take194A: c.instanceId });
       for (const c of left) c.tapped = false;
       keyword(left.map(c => c.instanceId), 'haste');
+      return;
+    }
+    case 'b194A-levy': {
+      if (!onField(game, bindings.sourceId)) return;
+      run(effect.counter);
+      const src = onField(game, bindings.sourceId);
+      if (!src || Number(src.card.counters?.collection || 0) < 3) return;
+      moveCard(game, src.card.instanceId, 'graveyard', { moveReason: 'sacrifice', ...events });
+      notes.push(`${nameOf(game, src.card)} is sacrificed.`);
+      run(effect.draw);
+      const pick = bindings[effect.pickBind]; if (!pick) return;   // chose not to search
+      if (me.deck.remainingLibrary.some(c => c.instanceId === pick.id)) run([{ kind: 'library-search', bind: 'levyFound194A', text: 'search your library for a Plains card, put it onto the battlefield tapped' }], { levyFound194A: pick.id });
+      run([{ kind: 'shuffle' }]);
+      return;
+    }
+    case 'b194A-grandeur': {
+      const who = (bindings[effect.pickBind] || []).map(id => playerOf(game, id)).filter(Boolean);
+      const n = new Map(who.map(p => [p.playerId, commanderMv(game, p)]));
+      for (const p of who) { const ids = p.deck.hand.map(c => c.instanceId); if (ids.length) run([{ kind: 'discard', scope: 'you', amount: ids.length, cardsBind: 'hand194A' }], { hand194A: ids }, p.playerId); }
+      for (const p of who) if (n.get(p.playerId)) run([{ kind: 'draw', scope: 'you', amount: n.get(p.playerId) }], null, p.playerId);
+      return;
+    }
+    case 'b194A-gix': {
+      const id = [].concat(bindings[effect.pickBind] || [])[0];
+      if (!onField(game, id)) return;
+      run([{ kind: 'counter', bind: 'gixT194A', counter: '+1/+1', amount: 2 }], { gixT194A: id });
+      keyword([id], 'lifelink');
+      return;
+    }
+    case 'b194A-elrond': {
+      for (const id of [].concat(bindings[effect.bind] || [])) if (onField(game, id)) run([{ kind: 'counter', bind: 'elrond194A', counter: '+1/+1', amount: 1 }], { elrond194A: id });
+      return;
+    }
+    case 'b194A-jelly': {
+      const n = Number(bindings.eventCounters?.['+1/+1'] || 0);
+      if (n < 2) return;
+      // game.delayedTriggers is where "at the beginning of the next end step" waits; the count is fixed now.
+      run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b194A-jelly-token', of: bindings.eventCard || bindings.sourceId, counters: Math.floor(n / 2) }], requirements: [] }]);
+      return;
+    }
+    case 'b194A-jelly-token': {
+      if (!locateCardInGame(game, effect.of)) return;
+      run([{ kind: 'copy-token', targetId: effect.of, anyZone: true }]);
+      for (const id of bindings.lastCreated || []) run([{ kind: 'counter', bind: 'jelly194A', counter: '+1/+1', amount: effect.counters }], { jelly194A: id });
+      return;
+    }
+    case 'b194A-levy': {
+      if (!onField(game, bindings.sourceId)) return;
+      run(effect.counter);
+      const src = onField(game, bindings.sourceId);
+      if (!src || Number(src.card.counters?.collection || 0) < 3) return;
+      moveCard(game, src.card.instanceId, 'graveyard', { moveReason: 'sacrifice', ...events });
+      notes.push(`${nameOf(game, src.card)} is sacrificed.`);
+      run(effect.draw);
+      const pick = bindings[effect.pickBind]; if (!pick) return;   // chose not to search
+      if (me.deck.remainingLibrary.some(c => c.instanceId === pick.id)) run([{ kind: 'library-search', bind: 'levyFound194A', text: 'search your library for a Plains card, put it onto the battlefield tapped' }], { levyFound194A: pick.id });
+      run([{ kind: 'shuffle' }]);
+      return;
+    }
+    case 'b194A-grandeur': {
+      const who = (bindings[effect.pickBind] || []).map(id => playerOf(game, id)).filter(Boolean);
+      const n = new Map(who.map(p => [p.playerId, commanderMv(game, p)]));
+      for (const p of who) { const ids = p.deck.hand.map(c => c.instanceId); if (ids.length) run([{ kind: 'discard', scope: 'you', amount: ids.length, cardsBind: 'hand194A' }], { hand194A: ids }, p.playerId); }
+      for (const p of who) if (n.get(p.playerId)) run([{ kind: 'draw', scope: 'you', amount: n.get(p.playerId) }], null, p.playerId);
+      return;
+    }
+    case 'b194A-gix': {
+      const id = [].concat(bindings[effect.pickBind] || [])[0];
+      if (!onField(game, id)) return;
+      run([{ kind: 'counter', bind: 'gixT194A', counter: '+1/+1', amount: 2 }], { gixT194A: id });
+      keyword([id], 'lifelink');
+      return;
+    }
+    case 'b194A-elrond': {
+      for (const id of [].concat(bindings[effect.bind] || [])) if (onField(game, id)) run([{ kind: 'counter', bind: 'elrond194A', counter: '+1/+1', amount: 1 }], { elrond194A: id });
+      return;
+    }
+    case 'b194A-jelly': {
+      const n = Number(bindings.eventCounters?.['+1/+1'] || 0);
+      if (n < 2) return;
+      // game.delayedTriggers is where "at the beginning of the next end step" waits; the count is fixed now.
+      run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b194A-jelly-token', of: bindings.eventCard || bindings.sourceId, counters: Math.floor(n / 2) }], requirements: [] }]);
+      return;
+    }
+    case 'b194A-jelly-token': {
+      if (!locateCardInGame(game, effect.of)) return;
+      run([{ kind: 'copy-token', targetId: effect.of, anyZone: true }]);
+      for (const id of bindings.lastCreated || []) run([{ kind: 'counter', bind: 'jelly194A', counter: '+1/+1', amount: effect.counters }], { jelly194A: id });
       return;
     }
     case 'b194A-nissa': {
