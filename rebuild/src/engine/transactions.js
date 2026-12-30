@@ -803,6 +803,7 @@ export function createTransactionEngine(game) {
     const rollback = snapshotGame(game);
     const deck = player.deck;
     try {
+      if (['activate-ability-stack', 'activate-zone-mana-ability', 'special-action'].includes(action.type) && (deck?.graveyard || []).some(c => c.instanceId === action.instanceId)) player.gyAbilityTurnB196C = game.turnNumber;   // b196C: Laboratory Drudge
       if (action.type === 'cast-spell')
         putSpellOnStack(game, player, action, deck);
       else if (action.type === 'activate-ability-stack')

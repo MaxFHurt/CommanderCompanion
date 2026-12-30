@@ -888,6 +888,12 @@ export function activationReduction(game, player, ability, sourceDef = null) {
     }
     return n;
   }
+  // b196C: Llanowar Greenwidow "costs {1} less to activate for each basic land type among lands you control"
+  if (player && /This ability costs \{1\} less to activate for each basic land type among lands you control/i.test(String(ability?.effect || ''))) {
+    const types = new Set();
+    for (const c of player.deck?.battlefield || []) { const t = String(withOverlay(c, game?.cardDefinitions?.[c.definitionId])?.typeLine || ''); if (/\bLand\b/.test(t)) for (const w of ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']) if (t.includes(w)) types.add(w); }
+    return types.size;
+  }
   const m = String(ability?.effect || '').match(/This ability costs \{(\d+)\} less to activate for each ([a-z ]+?) you control/i);
   if (!m || !player) return 0;
   const words = m[2].trim().split(/\s+/), noun = words.pop().replace(/s$/, '');
