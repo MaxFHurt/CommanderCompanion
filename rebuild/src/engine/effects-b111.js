@@ -2,6 +2,7 @@
 // tried last (from compileB110Clause), compileB111Sequence from compileB110Sequence, applyB111 runs the effect kinds made here
 // (from applyB110) and gatherB111 asks the requirement kinds made here (from gatherB110). Most wordings are read as an instruction
 // the game already runs; every choice stays with the player who makes it.
+import { shieldFitsB196A } from './effects-b196A.js';   // b196A
 import { shieldFitsB179B } from './effects-b179B.js';   // b179B
 import { shieldFitsB146A } from './effects-b146A.js';   // b146A
 import { shieldFitsB135C } from './effects-b135C.js';   // b135C
@@ -24,6 +25,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 
 /** Damage prevention shields made here: "to creatures" / "by creatures your opponents control" (Forfend, Thwart the Enemy). */
 export function shieldFitsB111(game, shield, targetId, sourceId, combat = false) {
+  if (shield.b196Aexcept && !shieldFitsB196A(game, shield, sourceId, combat)) return false;   // b196A: Terrifying Presence (combat damage by other creatures)
   if (shield.b195B && !(combat && (game.players || []).some(p => p.playerId === targetId))) return false;   // b195B: Ria Ivor (combat damage to a player)
   if (shield.b127A && !shieldFitsB127A(game, shield, targetId, sourceId, combat)) return false;   // b127A: combat only / by colours / you and your permanents
   if (shield.b115B && !shieldFitsB115B(game, shield, targetId, sourceId)) return false;   // b115B: limits on who/what the shield covers

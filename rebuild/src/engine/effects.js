@@ -206,6 +206,7 @@ import { wholeB192C, applyB192C } from './effects-b192C.js';   // b192C
 import { wholeB193A, applyB193A } from './effects-b193A.js';   // b193A
 import { wholeB194A, applyB194A, stripCastLineB194A } from './effects-b194A.js';   // b194A
 import { wholeB195A, applyB195A } from './effects-b195A.js';   // b195A
+import { wholeB196A, applyB196A } from './effects-b196A.js';   // b196A
 import { wholeB193C, applyB193C } from './effects-b193C.js';   // b193C
 import { wholeB194B, applyB194B } from './effects-b194B.js';   // b194B
 import { wholeB194C, applyB194C } from './effects-b194C.js';   // b194C
@@ -868,7 +869,7 @@ function makeToken(game, controller, effect, serial) {
   if (!game.cardDefinitions[tokenDefId])
     game.cardDefinitions[tokenDefId] = {
       definitionId: tokenDefId, name: effect.name || effect.tokenName || subtype || 'Token', manaCost: '',
-      typeLine: effect.typeLine || `Token Creature — ${subtype}`, oracleText: effect.oracleText || '', power: effect.power ?? null, toughness: effect.toughness ?? null,
+      typeLine: effect.typeLine || `Token Creature — ${subtype}`, oracleText: effect.oracleText || ((effect.keywords || []).includes('decayed') ? 'Decayed' : ''), /* b196A: decayed is enforced from the rules text */ power: effect.power ?? null, toughness: effect.toughness ?? null,
       keywords: effect.keywords || [], colorIdentity: [], colors: effect.colors || [], imageUris: null, set: 'token', language: 'en', collectorNumber: '', hydrationStatus: 'complete', ...(effect.loyalty !== undefined ? { loyalty: effect.loyalty } : {})
     };
   return { instanceId: `${controller.playerId}:${tokenDefId}:${Date.now()}:${serial}:${Math.random().toString(36).slice(2, 7)}`, definitionId: tokenDefId, ownerId: controller.playerId, controllerId: controller.playerId, zone: 'battlefield', tapped: !!effect.tapped, counters: {}, attachments: [], temporaryEffects: [], enteredTurn: game.turnNumber, controlSinceTurn: game.turnNumber, token: true };
@@ -1495,6 +1496,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195B(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b195B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b194C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB194C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b194C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b196A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB196A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b196A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
@@ -4434,6 +4436,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w95B = typeof text === 'string' ? wholeB195B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95B) return w95B; }   // b195B
   { const w94A = typeof text === 'string' ? wholeB194A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w94A) return w94A; }   // b194A
   { const w95A = typeof text === 'string' ? wholeB195A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95A) return w95A; }   // b195A
+  { const w96A = typeof text === 'string' ? wholeB196A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w96A) return w96A; }   // b196A
   { const w95C = typeof text === 'string' ? wholeB195C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w95C) return w95C; }   // b195C
   { const w94C = typeof text === 'string' ? wholeB194C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w94C) return w94C; }   // b194C
   { const w93C = typeof text === 'string' ? wholeB193C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w93C) return w93C; }   // b193C
