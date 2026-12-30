@@ -382,4 +382,84 @@ const walker = (t, name, sub, text) => { const c = perm(t, 0, name, `Legendary P
   check('Ob Nixilis: the opponent loses 2 when you draw', life(t, 1) === l - 2 && life(t) === m, `${l} ${life(t, 1)} ${m} ${life(t)}`);
 }
 
+section('Tifa / Tezzeret / Shuri');
+{
+  const txt = "Tiered (Choose one additional cost.)\n• Somersault — {0} — Target creature gets +2/+2 until end of turn.\n• Meteor Strikes — {2} — Double target creature's power and toughness until end of turn.\n• Final Heaven — {6}{G} — Triple target creature's power and toughness until end of turn.";
+  const s = oracle("Tifa's Limit Break", 'Instant', txt); good(s);
+  const t = base(); main(t); const b = creature(t, 0, 'B', 2, 3);
+  cast(t, s, d => { const o = d.options?.find(x => /Triple/i.test(`${x.label} ${x.sub}`)); return o ? (d.kind === 'choose-many' ? [o.id] : o.id) : undefined; });
+  const x = live(t, b), dx = definitionFor(W(t), x);
+  check('triple', effectivePower(x, dx, W(t)) === 6 && effectiveToughness(x, dx, W(t)) === 9, `${effectivePower(x, dx, W(t))}/${effectiveToughness(x, dx, W(t))} ${asked.map(d => d.title)}`);
+}
+{
+  const txt = "The first activated ability of an artifact you activate each turn costs {2} less to activate.\n+1: Draw two cards. Then discard two cards unless you discard an artifact card.\n−2: Target artifact becomes an artifact creature. If it isn't a Vehicle, it has base power and toughness 4/4.\n−6: You get an emblem with \"Whenever an artifact you control becomes tapped, draw a card.\"";
+  const s = oracle('Tezzeret, Betrayer of Flesh', 'Legendary Planeswalker — Tezzeret', txt, { loyalty: '4' }); good(s);
+  const t = base(); main(t); const w = walker(t, 'Tezzeret, Betrayer of Flesh', 'Tezzeret', txt); const r = perm(t, 0, 'Relic', 'Artifact', '');
+  const a = activate(t, w, /becomes an artifact creature/, pickId(r)); const dr = definitionFor(W(t), live(t, r));
+  check('a 4/4 artifact creature', a.ok && /Artifact/.test(dr.typeLine) && /Creature/.test(dr.typeLine) && effectivePower(live(t, r), dr, W(t)) === 4, `${a.error} ${dr.typeLine}`);
+  const t2 = base(); main(t2); const w2 = walker(t2, 'Tezzeret, Betrayer of Flesh', 'Tezzeret', txt); activate(t2, w2, /emblem/);
+  const robo = creature(t2, 0, 'Robo', 2, 2, 'Artifact Creature — Golem'); const h = hand(t2); attack(t2, [robo]);
+  check('emblem: an artifact becoming tapped draws', hand(t2) === h + 1, `${h} ${hand(t2)}`);
+}
+{
+  const txt = "Artifact spells you cast cost {1} less to cast.\n{1}, {T}: Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn't legendary. Activate only as a sorcery.";
+  const s = oracle('Shuri, Wakandan Inventor', 'Legendary Creature — Human Artificer', txt, { p: '2', t: '2' }); good(s);
+  const t = base(); main(t); const sh = perm(t, 0, 'Shuri, Wakandan Inventor', 'Legendary Creature — Human Artificer', txt, { p: '2', t: '2' });
+  const plainA = perm(t, 0, 'Plain', 'Artifact', ''), crown = perm(t, 0, 'Crown', 'Legendary Artifact', ''); mana(t);
+  const a = activate(t, sh, /becomes a copy/, d => (d.options?.some(o => o.id === plainA.instanceId) && d.options.some(o => o.id === crown.instanceId) ? plainA.instanceId : pickId(crown)(d)));
+  const dc = definitionFor(W(t), live(t, plainA));
+  check('copies the second, not legendary', a.ok && dc.name === 'Crown' && !/Legendary/.test(dc.typeLine), `${a.error} ${dc.name} ${dc.typeLine}`);
+  advanceTurn(t.game);
+  check('back after the turn', definitionFor(W(t), live(t, plainA)).name === 'Plain');
+}
+
+section("Indulgent Tormentor / Bloodroot / Ajani's Chosen");
+{
+  const txt = 'Flying\nAt the beginning of your upkeep, draw a card unless target opponent sacrifices a creature of their choice or pays 3 life.';
+  const s = oracle('Indulgent Tormentor', 'Creature — Demon', txt, { p: '5', t: '3' }); good(s);
+  for (const how of ['sac', 'pay', 'no']) {
+    const t = base(); main(t); perm(t, 0, 'Indulgent Tormentor', 'Creature — Demon', txt, { p: '5', t: '3' }); const v = creature(t, 1, 'V'); const h = hand(t), l = life(t, 1);
+    fire(t, { type: 'upkeep', playerId: pid(t, 0) }, d => (d.options?.some(o => o.id === how) ? how : d.options?.some(o => o.id === pid(t, 1)) ? pid(t, 1) : undefined));
+    check(`${how}: the right outcome`, hand(t) === h + (how === 'no' ? 1 : 0) && life(t, 1) === l - (how === 'pay' ? 3 : 0) && (zoneOf(t, v) === 'graveyard') === (how === 'sac'), `${hand(t)} ${life(t, 1)} ${zoneOf(t, v)}`);
+  }
+}
+{
+  const txt = 'Toxic 2\nWhen this creature enters, you and target opponent each create a Treasure token.\nWhenever an opponent sacrifices a noncreature token, that player gets two poison counters.';
+  const s = oracle('Bloodroot Apothecary', 'Creature — Squirrel Druid', txt, { p: '2', t: '2' }); good(s);
+  const t = base(); main(t); const b = perm(t, 0, 'Bloodroot Apothecary', 'Creature — Squirrel Druid', txt, { p: '2', t: '2' });
+  enter(t, b, d => (d.options?.some(o => o.id === pid(t, 1)) ? pid(t, 1) : undefined));
+  check('a Treasure each', named(t, 0, 'Treasure').length === 1 && named(t, 1, 'Treasure').length === 1);
+  const tr = named(t, 1, 'Treasure')[0];
+  moveCard(t.game, tr.instanceId, 'graveyard', { moveReason: 'sacrifice', onEvent: e => queueTriggers(t.game, e) }); settle(t);
+  check('sacrificing it gives two poison', Number(t.P(1).poison || 0) === 2, `${t.P(1).poison}`);
+}
+{
+  const txt = "Whenever an enchantment you control enters, create a 2/2 white Cat creature token. If that enchantment is an Aura, you may attach it to the token.";
+  const s = oracle("Ajani's Chosen", 'Creature — Cat Soldier', txt, { p: '3', t: '3' }); good(s);
+  const t = base(); main(t); perm(t, 0, "Ajani's Chosen", 'Creature — Cat Soldier', txt, { p: '3', t: '3' }); const host = creature(t, 0, 'Host');
+  const aura = perm(t, 0, 'Boon', 'Enchantment — Aura', 'Enchant creature'); attach(t.game, aura.instanceId, host.instanceId);
+  fire(t, { type: 'enters-battlefield', sourceId: aura.instanceId, controllerId: pid(t, 0), ownerId: pid(t, 0), typeLine: 'Enchantment — Aura', definitionId: aura.definitionId }, yes);
+  const cat = named(t, 0, 'Cat')[0];
+  check('a Cat is made and the Aura moves to it', !!cat && live(t, aura).attachedTo === cat.instanceId);
+}
+
+section("Birthing Ritual / Scavenger's Talent");
+{
+  const txt = "At the beginning of your end step, if you control a creature, look at the top seven cards of your library. Then you may sacrifice a creature. If you do, you may put a creature card with mana value X or less from among those cards onto the battlefield, where X is 1 plus the sacrificed creature's mana value. Put the rest on the bottom of your library in a random order.";
+  const s = oracle('Birthing Ritual', 'Enchantment', txt); good(s);
+  const t = base(); main(t); perm(t, 0, 'Birthing Ritual', 'Enchantment', txt); const food = creature(t, 0, 'Food', 1, 1, 'Creature — Bear', { cmc: 2 });
+  const cards = top(t, 0, [BEAR('Big', { cmc: 4 }), BEAR('Fit', { cmc: 3 }), LAND()]); const n = lib(t).length;
+  let offered = null;
+  fire(t, { type: 'end-step', playerId: pid(t, 0) }, d => { if (d.options?.some(o => o.id === food.instanceId)) return food.instanceId; if (d.options?.some(o => o.id === cards[1].instanceId)) { offered = d.options.map(o => o.id); return cards[1].instanceId; } });
+  check('sacrificed; only mana value 3 or less offered; it enters', zoneOf(t, food) === 'graveyard' && has(bf(t, 0), cards[1]) && offered && !offered.includes(cards[0].instanceId) && lib(t).length === n - 1, `${zoneOf(t, food)} ${lib(t).length} ${n} ${offered}`);
+}
+{
+  const txt = "Whenever one or more creatures you control die, create a Food token. This ability triggers only once each turn.\n{1}{B}: Level 2\nWhenever you sacrifice a permanent, target player mills two cards.\n{2}{B}: Level 3\nAt the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it.";
+  const s = oracle("Scavenger's Talent", 'Enchantment — Class', txt); good(s);
+  const t = base(); main(t); const c = perm(t, 0, "Scavenger's Talent", 'Enchantment — Class', txt); c.classLevel = 3; c.level = 3;
+  const three = [1, 2, 3].map(i => perm(t, 0, `R${i}`, 'Artifact', '')); const dead = mk(t, 0, 'graveyard', BEAR('Dead'));
+  fire(t, { type: 'end-step', playerId: pid(t, 0) }, d => (d.options?.some(o => o.id === 'yes') ? 'yes' : d.kind === 'choose-many' && d.options.some(o => o.id === three[0].instanceId) ? three.map(x => x.instanceId) : d.options?.some(o => o.id === dead.instanceId) ? dead.instanceId : d.options?.some(o => o.id === pid(t, 1)) ? pid(t, 1) : undefined));
+  check('three sacrificed, the creature returns with a finality counter', three.every(x => zoneOf(t, x) === 'graveyard') && zoneOf(t, dead) === 'battlefield' && live(t, dead).counters?.finality === 1, `${three.map(x => zoneOf(t, x))} ${zoneOf(t, dead)}`);
+}
+
 done();

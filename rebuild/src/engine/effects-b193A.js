@@ -1,8 +1,8 @@
 // Card rules batch 83 (agent A): popular cards still by hand, fifth pass. All code here; other files have only hook lines.
 // Every reader matches one card's whole wording (keyed on the card's name), so none can take over another card's line.
 // Choices made as the spell or ability resolves are asked by gatherB193A (hooked in ops.js).
-import { definitionFor, locateCardInGame, moveCard, preventDamage } from './effects.js';
-import { effectivePower, lifeFixed } from './combat.js';
+import { definitionFor, locateCardInGame, moveCard, preventDamage, copyableDef } from './effects.js';
+import { effectivePower, effectiveToughness, lifeFixed } from './combat.js';
 import { candidatesFor, protectedFrom } from '../game/requirements.js';
 import { attach, enchantTarget } from '../game/attachments.js';
 
@@ -65,6 +65,21 @@ const WHOLE = [
   ['Heartwood Storyteller', /^each of that player's opponents may draw a card$/i, () => one('b193A-story', { pickBind: 'story193A' })],
   ['Animation Module', /^Choose a counter on target permanent or player\. Give that permanent or player another counter of that kind$/i, () => done(
     [{ kind: 'b193A-module', bind: 'target0', pickBind: 'module193A' }], [target('target permanent or player')])],
+  ["Tifa's Limit Break", /^Triple target creature's power and toughness until end of turn$/i, () => one('b193A-triple', { bind: 'target0' }, [target('target creature')])],
+  ['Tezzeret, Betrayer of Flesh', /^Target artifact becomes an artifact creature\. If it isn't a Vehicle, it has base power and toughness 4\/4$/i, () => one('b193A-tezzeret', { bind: 'target0' }, [target('target artifact')])],
+  ['Shuri, Wakandan Inventor', /^Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn't legendary(?:\. Activate only as a sorcery)?$/i, () => done(
+    [{ kind: 'b193A-shuri', bind: 'target0', fromBind: 'target1' }], [target('target artifact you control'), target('target artifact you control', 'target1', { excludeBind: 'target0', label: 'a second artifact you control (to copy)' })])],
+  ['Indulgent Tormentor', /^draw a card unless target opponent sacrifices a creature of their choice or pays 3 life$/i, () => one('b193A-tormentor', { playerBind: 'player0', pickBind: 'torment193A' }, [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }])],
+  ['Bloodroot Apothecary', /^you and target opponent each create a Treasure token$/i, (compileFn, sn) => {
+    const made = plain(compileFn, 'Create a Treasure token.', sn);
+    return made ? done([...made, { kind: 'b193A-they-make', playerBind: 'player0', make: made }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }]) : null;
+  }],
+  ["Ajani's Chosen", /^create a 2\/2 white Cat creature token\. If that enchantment is an Aura, you may attach it to the token$/i, (compileFn, sn) => {
+    const made = plain(compileFn, 'Create a 2/2 white Cat creature token.', sn);
+    return made ? one('b193A-chosen', { make: made, pickBind: 'chosen193A' }) : null;
+  }],
+  ['Birthing Ritual', /^(?:if you control a creature, )?look at the top seven cards of your library\. Then you may sacrifice a creature\. If you do, you may put a creature card with mana value X or less from among those cards onto the battlefield, where X is 1 plus the sacrificed creature's mana value\. Put the rest on the bottom of your library in a random order$/i, () => one('b193A-ritual', { sacBind: 'ritualSac193A', pickBind: 'ritual193A' })],
+  ["Scavenger's Talent", /^you may sacrifice three other nonland permanents\. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it$/i, () => one('b193A-scavenger', { sacBind: 'scavSac193A', pickBind: 'scav193A' })],
   // Planeswalker emblems (triggers.js plays an emblem's triggered ability; each wording is played in tests/node/b353.mjs).
   ['Kaito, Cunning Infiltrator', /^You get an emblem with "Whenever a player casts a spell, you create a 2\/1 blue Ninja creature token\."$/i, emblem('Whenever a player casts a spell, you create a 2/1 blue Ninja creature token.')],
   ['Koth, Fire of Resistance', /^You get an emblem with "Whenever a Mountain you control enters, this emblem deals 4 damage to any target\."$/i, emblem('Whenever a Mountain you control enters, this emblem deals 4 damage to any target.')],
@@ -259,6 +274,41 @@ export function gatherB193A(game, top, you, bindings, ask) {
         const kinds = hit ? Object.entries(hit.card.counters || {}).filter(([, n]) => Number(n) > 0).map(([k]) => k)
           : who ? [...(Number(who.poison || 0) > 0 ? ['poison'] : []), ...(Number(who.energy || 0) > 0 ? ['energy'] : [])] : [];
         bindings[e.pickBind] = kinds.length > 1 ? choose('kind', you, 'Choose a kind of counter.', kinds.map(k => ({ id: k, label: k })), { private: false }) : kinds[0] || null;
+        break;
+      }
+      case 'b193A-tormentor': {
+        const who = playerOf(game, bindings[e.playerBind]); if (!who) break;
+        const rows = creaturesOf(game, who.playerId);
+        const options = [...(rows.length ? [{ id: 'sac', label: 'Sacrifice a creature' }] : []), ...(Number(who.life) >= 3 && !lifeFixed(game, who) ? [{ id: 'pay', label: 'Pay 3 life' }] : []), { id: 'no', label: `Neither: ${you.displayName} draws a card` }];
+        const how = options.length > 1 ? choose('torment', who, `${who.displayName}: sacrifice a creature or pay 3 life?`, options, { private: false }) : 'no';
+        bindings[e.pickBind] = { how, id: how === 'sac' ? (rows.length === 1 ? rows[0].instanceId : choose('torment-sac', who, 'Sacrifice which creature?', rows.map(opt), { private: false })) : null };
+        break;
+      }
+      case 'b193A-chosen': {
+        const hit = onField(game, bindings.eventCard);
+        if (hit && isAura(definitionFor(game, hit.card))) bindings[e.pickBind] = choose('attach', you, `Attach ${nameOf(game, hit.card)} to the Cat token?`, yesNo, { private: false }) === 'yes';
+        break;
+      }
+      case 'b193A-ritual': {
+        const mine = creaturesOf(game, you.playerId); if (!mine.length) break;
+        const seen = (you.deck.remainingLibrary || []).slice(0, 7);
+        const sac = choose('sac', you, `You see: ${seen.map(c => nameOf(game, c)).join(', ')}. Sacrifice a creature?`, [{ id: 'no', label: 'No' }, ...mine.map(opt)]);
+        bindings[e.sacBind] = sac === 'no' ? null : sac;
+        const gone = mine.find(c => c.instanceId === sac); if (!gone) break;
+        const limit = 1 + mv(definitionFor(game, gone));
+        const rows = seen.filter(c => { const d = definitionFor(game, c); return isType(d, 'Creature') && mv(d) <= limit; });
+        if (rows.length) { const got = choose('get', you, `Put a creature card with mana value ${limit} or less onto the battlefield?`, [{ id: 'none', label: 'None' }, ...rows.map(opt)]); bindings[e.pickBind] = got === 'none' ? null : got; }
+        break;
+      }
+      case 'b193A-scavenger': {
+        const rows = controlled(game, you.playerId).filter(c => c.instanceId !== bindings.sourceId && !isType(definitionFor(game, c), 'Land'));
+        if (rows.length < 3 || choose('will', you, 'Sacrifice three other nonland permanents?', yesNo, { private: false }) !== 'yes') break;
+        const sac = many('sac', you, 'Sacrifice three other nonland permanents.', rows.map(opt), 3, 3, { private: false });
+        if (sac.length !== 3) break;
+        bindings[e.sacBind] = sac;
+        const creature = c => isType(definitionFor(game, c), 'Creature');
+        const back = [...(you.deck.graveyard || []).filter(creature), ...rows.filter(c => sac.includes(c.instanceId) && !c.token && (!c.ownerId || c.ownerId === you.playerId) && creature(c))];
+        if (back.length) bindings[e.pickBind] = choose('back', you, 'Return which creature card?', back.map(opt), { private: false });
         break;
       }
       default: break;
@@ -479,6 +529,80 @@ export function applyB193A(game, controllerId, effect, bindings, notes, run, emi
     case 'b193A-emblem-them': {
       const who = playerOf(game, bindings[effect.playerBind]); if (!who) return;
       run([{ kind: 'emblem', text: effect.text }], null, who.playerId);
+      return;
+    }
+    case 'b193A-triple': {
+      const h = onField(game, bindings[effect.bind]); if (!h) return;
+      const d = definitionFor(game, h.card), p = effectivePower(h.card, d, game), t = effectiveToughness(h.card, d, game);
+      h.card.temporaryEffects = [...(h.card.temporaryEffects || []), { kind: 'pt', power: 2 * p, toughness: 2 * t, expires: 'cleanup' }];
+      notes.push(`${nameOf(game, h.card)}'s power and toughness are tripled until end of turn.`);
+      return;
+    }
+    case 'b193A-tezzeret': {
+      const h = onField(game, bindings[effect.bind]); if (!h) return;
+      const d = definitionFor(game, h.card), vehicle = /\bVehicle\b/.test(subLine(d));
+      h.card.temporaryEffects = [...(h.card.temporaryEffects || []), { kind: 'animate', addTypes: ['Creature'], ...(vehicle ? {} : { power: 4, toughness: 4 }) }];
+      notes.push(`${d?.name || 'The artifact'} becomes an artifact creature.`);
+      return;
+    }
+    case 'b193A-shuri': {
+      const to = onField(game, bindings[effect.bind]), from = onField(game, bindings[effect.fromBind]);
+      const base = to && from && to.card.instanceId !== from.card.instanceId ? copyableDef(game, from.card) : null;
+      if (!base) { notes.push('Nothing is copied.'); return; }
+      const card = to.card, before = nameOf(game, card);
+      if (card.copyDef && card.copyUntilTurn === undefined) card.b181BPriorCopy = card.copyDef;   // a permanent copy comes back at cleanup
+      card.copyDef = { ...base, definitionId: card.definitionId, keywords: [...(base.keywords || [])], typeLine: String(base.typeLine || '').replace(/\bLegendary\s+/g, '') };
+      card.copyUntilTurn = game.turnNumber;
+      notes.push(`${before} becomes a copy of ${base.name} until end of turn.`);
+      return;
+    }
+    case 'b193A-tormentor': {
+      const who = playerOf(game, bindings[effect.playerBind]), pick = bindings[effect.pickBind];
+      if (!who) return;
+      if (pick?.how === 'sac') { const h = onField(game, pick.id); if (h) { sacrifice(h.card); return; } }
+      if (pick?.how === 'pay') { loseLife(who.playerId, 3); return; }
+      run([{ kind: 'draw', scope: 'you', amount: 1 }]);
+      return;
+    }
+    case 'b193A-they-make': {
+      const who = playerOf(game, bindings[effect.playerBind]);
+      if (who && !who.eliminated) run(effect.make.map(x => ({ ...x })), null, who.playerId);
+      return;
+    }
+    case 'b193A-chosen': {
+      const before = new Set((me?.deck.battlefield || []).map(c => c.instanceId));
+      run(effect.make.map(x => ({ ...x })));
+      if (!bindings[effect.pickBind]) return;
+      const aura = onField(game, bindings.eventCard), cat = (me?.deck.battlefield || []).find(c => !before.has(c.instanceId) && c.token);
+      if (!aura || !cat) return;
+      if (!auraHosts(game, aura.card, ctrlOf(aura.card, aura.player)).some(r => r.id === cat.instanceId)) { notes.push(`${nameOf(game, aura.card)} can't enchant the token.`); return; }
+      attach(game, aura.card.instanceId, cat.instanceId);
+      notes.push(`${nameOf(game, aura.card)} moves to the token.`);
+      return;
+    }
+    case 'b193A-ritual': {
+      const lib = me?.deck.remainingLibrary || [], seen = lib.slice(0, 7).map(c => c.instanceId);
+      if (!creaturesOf(game, controllerId).length) return;   // "if you control a creature"
+      const sac = onField(game, bindings[effect.sacBind]);
+      if (sac) sacrifice(sac.card);
+      const got = sac ? bindings[effect.pickBind] : null;
+      if (got && seen.includes(got)) { notes.push(`${nameOf(game, lib.find(c => c.instanceId === got))} is put onto the battlefield.`); moveCard(game, got, 'battlefield', { controllerId, ...events }); }
+      const rest = seen.filter(id => id !== got).map(id => lib.findIndex(c => c.instanceId === id)).filter(i => i >= 0).sort((a, b) => b - a).map(i => lib.splice(i, 1)[0]);
+      for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+      lib.push(...rest);
+      return;
+    }
+    case 'b193A-scavenger': {
+      const rows = [].concat(bindings[effect.sacBind] || []).map(id => onField(game, id)).filter(Boolean);
+      for (const h of rows) sacrifice(h.card);
+      if (rows.length !== 3) return;
+      const hit = bindings[effect.pickBind] && locateCardInGame(game, bindings[effect.pickBind]);
+      if (!hit || hit.zone !== 'graveyard') return;
+      const n = nameOf(game, hit.card);
+      moveCard(game, hit.card.instanceId, 'battlefield', { controllerId, ...events });
+      const live = onField(game, bindings[effect.pickBind]);
+      if (live) live.card.counters = { ...(live.card.counters || {}), finality: 1 };
+      notes.push(`${n} returns with a finality counter.`);
       return;
     }
     default: return;
