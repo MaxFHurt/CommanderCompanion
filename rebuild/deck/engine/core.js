@@ -173,9 +173,10 @@ const THEMES = {
     re: /\bcreates?\b[^.]*\btokens?\b|tokens? you control|populate|(^|[.—] ?)(other )?creatures you control get \+|tokens? would be created/i
   },
   // counters a card keeps or moves count too, even when the text never says +1/+1 (The Ozolith, Fate Transfer, Nexus Mentality; owner, 19 Oct)
+  // and so do cards that add to counters of any kind (Doubling Season, Pir, Vorinclex, Maulfist Revolutionary; owner approved 30 Dec)
   counters: {
     label: '+1/+1 counters',
-    re: /shield counters?|\+1\/\+1 counter|proliferate|number of (each kind of )?counters?|\bmove (all |any number of |one or more |a |one |those |the )?counters?\b|\bput (those|its|the same) counters on\b|\bhad counters on (it|them)\b|\bwith (one or more )?counters on (it|them)\b|\bwhenever (?:you put )?(?:a|one or more) (?:\+1\/\+1 )?counters? (?:are put |is put )?on\b/i
+    re: /shield counters?|\+1\/\+1 counter|proliferate|number of (each kind of )?counters?|\bmove (all |any number of |one or more |a |one |those |the )?counters?\b|\bput (those|its|the same) counters on\b|\bhad counters on (it|them)\b|\bwith (one or more )?counters on (it|them)\b|\bwhenever (?:you put )?(?:a|one or more) (?:\+1\/\+1 )?counters? (?:are put |is put )?on\b|\bput one or more counters on [^.]*\b(?:twice that many|that many plus)|\bone or more counters would be put on [^.]*\b(?:twice that many|that many plus)|\b(?:another|an additional) counter of that kind\b|\banother of those counters\b|\bput a counter of that kind on (?:target|either|each)\b/i
   },
   graveyard: {
     label: 'Graveyard / reanimator',

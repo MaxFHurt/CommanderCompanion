@@ -5,6 +5,16 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Next release — Doubling Season counts as a counters card (branch claude/project-thread-p776rh, 30 Dec 2026, on 1.0.42)
+
+Idea doublecounters, approved by Aaron on the status page 30 Dec 20:27Z. The +1/+1 counters strategy (THEMES.counters, engine/core.js) also
+reads cards that add to counters of any kind: 16 more, among them Doubling Season, Vorinclex, Pir, Winding Constrictor and Lae'zel. With
+those as commander, Vorinclex, Lae'zel, Pir and Doc Samson are now read as counters decks (they read as aggro, Warriors, nothing, Doctors).
+Seven finished decks compared: with counters picked, Ghalta (13 cards) and Felothar (8) changed and now play Doubling Season; Captain America
+and Leonardo did not change, nor did three decks without the pick. All 99 cards, no health gap. Upgrade bench (Apex), semantics and accept
+read the same as 1.0.42. No generator bench, devices_ui or full suite (batch run).
+What's new: "Doubling Season, Vorinclex and other cards that add more of any counter now count for the +1/+1 counters strategy."
+
 ## Version 1.0.42 live (30 Dec, build 1.0.0-rebuild.171, Deck Builder 273)
 
 Midnight ET batch (Aaron 29 Dec 03:01Z: batches, one test run each). On 1.0.41: card batches 70-80 (claude/project-thread-049nky 2d246fd;
