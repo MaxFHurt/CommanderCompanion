@@ -54,6 +54,7 @@ import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
 import { gatherB194B } from '../engine/effects-b194B.js';   // b194B
 import { gatherB195B, costB195B } from '../engine/effects-b195B.js';   // b195B
 import { gatherB196B } from '../engine/effects-b196B.js';   // b196B
+import { gatherB197B } from '../engine/effects-b197B.js';   // b197B
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
@@ -1837,6 +1838,13 @@ function runResolve(game, op, ask) {
   }
   gatherB196B(game, top, player, bindings, ask);   // b196B
   delete bindings.b196BplanFor; delete bindings.b196Bpay;   // b196B
+  if ((top.effects || []).some(e => e.kind === 'b197B-shanna')) {   // b197B: "you may pay {X}", paid before the effects run
+    const pays = n => planMana(playerManaAvailability(player, game), `{${n}}`, 0, { lifeAvailable: Math.max(0, Number(player.life || 0)) });
+    bindings.b197BplanFor = pays;
+    bindings.b197Bpay = n => commit(game, { type: 'pay-mana', playerId: player.playerId, payment: pays(n).chosen, lifeCost: 0, label: `${player.displayName} pays {${n}}.` });
+  }
+  gatherB197B(game, top, player, bindings, ask);   // b197B
+  delete bindings.b197BplanFor; delete bindings.b197Bpay;   // b197B
   gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
