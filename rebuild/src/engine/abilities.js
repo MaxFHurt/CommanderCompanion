@@ -9,6 +9,7 @@ import { isEntryLine, isEntryStatic } from './entry.js';
 import { anchorAllTriggersB180B, anchorLinesB180B } from './effects-b180B.js';   // b180B
 import { activationOnlyB64R } from './activation-b64r.js';   // batch 64 review
 import { STATIC_B190A } from './effects-b190A.js';   // b190A
+import { STATIC_B191B } from './effects-b191B.js';   // b191B
 import { selfFlashKnownB177C } from './effects-b177C.js';   // batch 67 review
 import { compileEffectText } from './effects.js';
 import { auditTriggers, parseTriggeredAbilities } from './triggers.js';
@@ -248,7 +249,7 @@ export function analyzeDefinitionSupport(definition) {
   // batch 55 review: a static line about "the chosen player" is not applied (only "At the beginning of the chosen player's …" triggers
   // read card.chosenPlayerId): True-Name Nemesis (protection), Sawhorn Nemesis / Bitter Feud (double damage), Nyxathid, Entropic Specter,
   // Lost Order of Jarkeld, Skyshroud War Beast, Pallimud, Haunting Apparition (P/T), Cursed Rack (hand size). By hand.
-  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !/^[^"]*:/.test(l)))
+  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !/^[^"]*:/.test(l)))
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot)) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
   if (parseActivatedAbilities(definition).some(a => /Activate (?:this ability )?only/i.test(a.text || '') && !activationOnlyB64R(a.text, definition?.name))) report.unsupported.push('Other: an "Activate only …" restriction the game does not check');   // batch 64 review (Desert, Ojer Axonil, Sceptre of Eternal Glory …)
