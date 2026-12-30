@@ -29,6 +29,7 @@ import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB189A } from '../engine/effects-b189A.js';   // b115X: b189A
+import { partyB197B } from '../engine/effects-b197B.js';   // b197B
 import { colorLessB195B, flashModesB195B } from '../engine/effects-b195B.js';   // b195B
 import { beamCostB190B } from '../engine/effects-b190B.js';   // b190B
 import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
@@ -109,6 +110,7 @@ function countPhrase(game, player, phrase) {
   }
   if (/^cards? you(?:['’]ve| have) drawn this turn$/.test(s.trim())) return Math.max(0, Number(player.counters?.cardsDrawnThisTurn || 0));   // b174A: Deem Inferior
   if (/^noncreature, nonland cards? in your graveyard$/.test(s.trim())) return (player.deck?.graveyard || []).filter(c => !/\b(?:Creature|Land)\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0])).length;   // b186B: Serpent of the Pass (it counted 0)
+  if (/^creatures? in your party$/.test(s.trim())) return partyB197B(game, player);   // b197B: Tazri (it counted every creature you control)
   if (/opponent/.test(s)) return opponentsOf(game, player.playerId).length;
   const word = (s.match(/^(?:other )?(\w+)/) || [])[1] || 'card';
   const mvm = s.match(/ with mana value (\d+) or (greater|more|less|fewer)\b/);   // b157A: "a permanent with mana value 4 or greater you control" (Terrific Team-Up)
