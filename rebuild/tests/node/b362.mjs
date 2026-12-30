@@ -375,6 +375,13 @@ section('Reckless Blaze');
   check('one red mana for each of yours that died', t.P(0).mana.available.R === t2.P(0).mana.available.R + 2, `${t.P(0).mana.available.R} vs ${t2.P(0).mana.available.R}`);
 }
 
+{
+  const t = base(); const a = creature(t, 0, 'Warded', 2, 2, { text: 'Protection from red' }); const t2 = base(); creature(t2, 1, 'C');
+  cast(t, 'Reckless Blaze', {}); cast(t2, 'Reckless Blaze', {});
+  moveCard(t.game, a.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) }); drive(t);
+  check('a creature whose damage was prevented gives no mana when it dies', t.P(0).mana.available.R === t2.P(0).mana.available.R, `${t.P(0).mana.available.R} ${t2.P(0).mana.available.R}`);
+}
+
 section('Ellie, Brick Master');
 {
   const t = base(); named(t, 0, 'battlefield', 'Ellie, Brick Master'); const a = creature(t, 1, 'A');

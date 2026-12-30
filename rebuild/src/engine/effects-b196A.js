@@ -482,9 +482,10 @@ export function applyB196A(game, controllerId, effect, bindings, notes, run, emi
     }
     case 'b196A-blaze': {
       const mine = creaturesOf(game, controllerId).map(c => c.instanceId);
-      // The watch goes on first: it only ever fires for a creature this spell damages (all of them are dealt 5).
-      for (const id of mine) run([{ kind: 'b128C-watch', ev: 'dies', bind: 'blaze196A', effects: [{ kind: 'add-mana', amount: 1, color: 'R' }] }], { blaze196A: id });
       run(effect.blaze);
+      // Only creatures actually damaged are watched (one that already died is picked up by the watch from this resolution's log).
+      const hurt = mine.filter(id => (bindings.__log || []).some(e => e.type === 'damage-permanent' && e.targetId === id && Number(e.amount || 0) > 0));
+      for (const id of hurt) run([{ kind: 'b128C-watch', ev: 'dies', bind: 'blaze196A', effects: [{ kind: 'add-mana', amount: 1, color: 'R' }] }], { blaze196A: id });
       return;
     }
     case 'b196A-ellie': {
