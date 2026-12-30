@@ -252,4 +252,150 @@ section('Clackbridge Troll');
   }
 }
 
+
+const inst = (t, name, text, x = {}) => card(name, 'Instant', text, x);
+const bolt = (t, i, s) => mk(t, i, 'hand', s);
+
+section('Prismari Charm (one or two targets)');
+{
+  const text = 'Choose one —\n• Surveil 2, then draw a card.\n• Prismari Charm deals 1 damage to each of one or two targets.\n• Return target nonland permanent to its owner\'s hand.';
+  const t = base(); main(t);
+  const a = creature(t, 1, 'A', 1, 1);
+  const l = life(t, 1);
+  cast(t, inst(t, 'Prismari Charm', text), d => (d.options?.some(o => /damage/i.test(o.label)) ? [d.options.find(o => /damage/i.test(o.label)).id] : d.kind === 'choose-many' ? [a.instanceId, pid(t, 1)] : undefined));
+  check('1 damage to the creature and 1 to the player', zoneOf(t, a) === 'graveyard' && life(t, 1) === l - 1, `${zoneOf(t, a)} ${l - life(t, 1)} ${asked.map(d => d.prompt)}`);
+}
+
+section('Magma Opus');
+{
+  const text = 'Magma Opus deals 4 damage divided as you choose among any number of targets. Tap two target permanents. Create a 4/4 blue and red Elemental creature token. Draw two cards.\n{U/R}{U/R}, Discard this card: Create a Treasure token.';
+  const t = base(); main(t); mana(t);
+  const o = mk(t, 0, 'hand', card('Magma Opus', 'Instant', text, { cost: '{6}{U}{R}' }));
+  const r = activate(t, o, /Treasure/);
+  check('the ability from hand discards it and makes a Treasure', r.ok && zoneOf(t, o) === 'graveyard' && named(t, 0, 'Treasure').length === 1, `${r.error} ${zoneOf(t, o)}`);
+  const u = base(); main(u);
+  const x = creature(u, 1, 'X', 4, 4), y = creature(u, 1, 'Y'), z = creature(u, 1, 'Z');
+  const h = hand(u);
+  cast(u, card('Magma Opus', 'Instant', text), d => (d.kind === 'choose-many' && d.min === 2 ? [y.instanceId, z.instanceId] : d.kind === 'choose-many' ? [x.instanceId] : undefined));
+  check('the spell: 4 damage, two tapped, an Elemental, two cards, no Treasure', zoneOf(u, x) === 'graveyard' && live(u, y).tapped && named(u, 0, 'Elemental').length === 1 && hand(u) >= h + 2 && named(u, 0, 'Treasure').length === 0, `${zoneOf(u, x)} ${hand(u) - h} ${asked.map(d => d.prompt)}`);
+}
+
+section('Cache Grab');
+{
+  const text = 'Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token.';
+  for (const [mode, want] of [['take-squirrel', 1], ['take-rock', 0], ['control', 1]]) {
+    const t = base(); main(t);
+    const [sq, rock] = top(t, 0, [card('Nutter', 'Creature — Squirrel', '', { p: '1', t: '1' }), card('Rock', 'Artifact'), card('Zap', 'Instant'), card('Zip', 'Instant')]);
+    if (mode === 'control') creature(t, 0, 'Mine Squirrel', 1, 1, 'Creature — Squirrel');
+    cast(t, inst(t, 'Cache Grab', text), d => (d.options?.some(o => o.id === sq.instanceId) ? (mode === 'take-squirrel' ? sq.instanceId : rock.instanceId) : undefined));
+    check(`${mode}: ${want} Food`, named(t, 0, 'Food').length === want && zoneOf(t, mode === 'take-squirrel' ? sq : rock) === 'hand', `${named(t, 0, 'Food').length} ${zoneOf(t, sq)} ${zoneOf(t, rock)} ${asked.map(d => d.prompt)}`);
+  }
+}
+
+section('Reflector Mage');
+{
+  const t = base(); main(t);
+  const foe = mk(t, 1, 'battlefield', card('Grizzly', 'Creature — Bear', '', { p: '2', t: '2', cost: '{1}{G}' }));
+  const mage = creature(t, 0, 'Reflector Mage', 2, 3, 'Creature — Human Wizard', { text: "When this creature enters, return target creature an opponent controls to its owner's hand. That creature's owner can't cast spells with the same name as that creature until your next turn." });
+  enter(t, mage, pick(foe));
+  check('the creature goes back to hand', zoneOf(t, foe) === 'hand');
+  t.game.activePlayerId = pid(t, 1); t.game.turnNumber += 1; mana(t, 1);
+  const before = castOptions(t.game, t.P(1), live(t, foe), definitionFor(t.game, live(t, foe))).map(m => m.reasons?.join(' ')).join(' ');
+  check('its owner cannot cast it on their turn', /can’t be cast until the next turn/.test(before), before);
+  t.game.activePlayerId = pid(t, 0); t.game.turnNumber += 1;
+  const after = castOptions(t.game, t.P(1), live(t, foe), definitionFor(t.game, live(t, foe))).map(m => m.reasons?.join(' ')).join(' ');
+  check("the lock ends with the Mage controller's next turn", !/can’t be cast until/.test(after), after);
+}
+
+section('Heartless Act');
+{
+  const t = base(); main(t);
+  const a = creature(t, 1, 'A', 1, 1); live(t, a).counters = { '+1/+1': 2, shield: 1, flying: 1 };
+  cast(t, inst(t, 'Heartless Act', 'Choose one —\n• Destroy target creature with no counters on it.\n• Remove up to three counters from target creature.'), d => (d.options?.some(o => /Remove up to/i.test(o.label)) ? [d.options.find(o => /Remove up to/i.test(o.label)).id] : d.kind === 'choose-many' ? ['+1/+1#0', '+1/+1#1', 'shield#0'] : d.options?.some(o => o.id === a.instanceId) ? a.instanceId : undefined));
+  check('the three chosen counters go', !live(t, a).counters['+1/+1'] && !live(t, a).counters.shield && live(t, a).counters.flying === 1, `${JSON.stringify(live(t, a)?.counters)} ${asked.map(d => d.prompt)}`);
+}
+
+section('Perplex');
+{
+  for (const mode of ['counter', 'discard']) {
+    const t = base(); main(t);
+    const foe = mk(t, 1, 'hand', card('Foe Bolt', 'Instant', 'You gain 5 life.', { cost: '{1}' }));
+    const k1 = mk(t, 1, 'hand', BEAR('K1')), k2 = mk(t, 1, 'hand', BEAR('K2'));
+    const mine = mk(t, 0, 'hand', card('Perplex', 'Instant', 'Counter target spell unless its controller discards their hand.', { cost: '{1}' }));
+    mana(t, 1); mana(t);
+    t.game.flow.priority = { holderId: pid(t, 1), passed: [] };
+    const l = life(t, 1);
+    const r = t.ctl.dispatch({ type: 'play', instanceId: foe.instanceId }, t.as(1));
+    const r0 = t.ctl.dispatch({ type: 'play', instanceId: mine.instanceId }, t.as(0));
+    settle(t, d => (d.options?.some(o => o.id === 'discard') ? mode : undefined));
+    if (mode === 'counter') check('not paid: countered, hand kept', r.ok && r0.ok && life(t, 1) === l && zoneOf(t, foe) === 'graveyard' && zoneOf(t, k1) === 'hand', `${r.error} ${life(t, 1) - l} ${zoneOf(t, foe)}`);
+    else check('discarded: the spell resolves', r.ok && r0.ok && life(t, 1) === l + 5 && zoneOf(t, k1) === 'graveyard' && zoneOf(t, k2) === 'graveyard', `${r.error} ${life(t, 1) - l} ${zoneOf(t, k1)}`);
+    check('its controller was asked', asked.some(d => d.playerId === pid(t, 1) && d.options?.some(o => o.id === 'discard')));
+  }
+}
+
+section('Cream of the Crop');
+{
+  const t = base(); main(t);
+  perm(t, 0, 'Cream of the Crop', 'Enchantment', "Whenever a creature you control enters, you may look at the top X cards of your library, where X is that creature's power. If you do, put one of those cards on top of your library and the rest on the bottom of your library in any order.");
+  const [a, b, c, d4] = top(t, 0, [BEAR('One'), BEAR('Two'), BEAR('Three'), BEAR('Four')]);
+  const big = creature(t, 0, 'Big', 3, 3);
+  enter(t, big, d => (d.options?.some(o => o.id === 'yes') ? 'yes' : d.options?.some(o => o.id === c.instanceId) ? c.instanceId : undefined));
+  const l = lib(t, 0).map(x => x.instanceId);
+  check('the chosen one is on top, the fourth next, the others at the bottom', l[0] === c.instanceId && l[1] === d4.instanceId && l.slice(-2).includes(a.instanceId) && l.slice(-2).includes(b.instanceId), `${asked.map(d => d.prompt)}`);
+}
+
+section("Sauron's Ransom");
+{
+  for (const which of ['down', 'up']) {
+    const t = base(); main(t);
+    const [a, b, c, d4] = top(t, 0, [BEAR('One'), BEAR('Two'), BEAR('Three'), BEAR('Four')]);
+    cast(t, inst(t, "Sauron's Ransom", "Choose an opponent. They look at the top four cards of your library and separate them into a face-down pile and a face-up pile. Put one pile into your hand and the other into your graveyard. The Ring tempts you."), d => (d.kind === 'choose-many' ? [a.instanceId, b.instanceId] : d.options?.some(o => o.id === 'down') ? which : undefined));
+    const [h, g] = which === 'down' ? [[a, b], [c, d4]] : [[c, d4], [a, b]];
+    check(`${which} pile to hand, the other to the graveyard`, h.every(x => zoneOf(t, x) === 'hand') && g.every(x => zoneOf(t, x) === 'graveyard'), `${asked.map(d => d.prompt)}`);
+    check('the opponent split them; the Ring tempts', asked.some(d => d.playerId === pid(t, 1) && d.kind === 'choose-many') && t.P(0).counters?.ringLevel === 1);
+    check('the face-down cards are not named to you', !asked.some(d => d.options?.some(o => o.id === 'down' && /One|Two/.test(o.label))));
+  }
+}
+
+section('Reluctant Role Model');
+{
+  for (const tapped of [true, false]) {
+    const t = base(); main(t);
+    const r = creature(t, 0, 'Reluctant Role Model', 2, 2, 'Creature — Human Survivor', { text: 'Survival — At the beginning of your second main phase, if this creature is tapped, put a flying, lifelink, or +1/+1 counter on it.\nWhenever this creature or another creature you control dies, if it had counters on it, put those counters on up to one target creature.' });
+    live(t, r).tapped = tapped;
+    t.game.phase = 'postcombat-main';
+    fire(t, { type: 'precombat-main-start', playerId: pid(t, 0), controllerId: pid(t, 0) });
+    check('nothing at the first main phase', !live(t, r).counters?.flying);
+    fire(t, { type: 'postcombat-main-start', playerId: pid(t, 0), controllerId: pid(t, 0) }, d => (d.options?.some(o => o.id === 'flying') ? 'flying' : undefined));
+    check(tapped ? 'tapped: a flying counter, and it flies' : 'untapped: nothing', tapped ? live(t, r).counters.flying === 1 && cardHasKeyword(live(t, r), definitionFor(t.game, live(t, r)), 'Flying', t.game) : !live(t, r).counters?.flying, `${JSON.stringify(live(t, r).counters)} ${asked.map(d => d.prompt)}`);
+  }
+}
+
+section('Shadow, Mysterious Assassin');
+{
+  for (const sac of [true, false]) {
+    const t = base(); main(t);
+    const s = creature(t, 0, 'Shadow, Mysterious Assassin', 3, 3, 'Legendary Creature — Hedgehog Mercenary', { text: 'Whenever Shadow deals combat damage to a player, you may sacrifice another nonland permanent. If you do, draw two cards and each opponent loses life equal to the mana value of the sacrificed permanent.' });
+    const rock = perm(t, 0, 'Rock', 'Artifact', '', { cmc: 4 });
+    const l = life(t, 1), h = hand(t);
+    fire(t, { type: 'combat-damage-player', sourceId: s.instanceId, controllerId: pid(t, 0), playerId: pid(t, 1), targetId: pid(t, 1), amount: 3, combat: true }, d => (d.options?.some(o => o.id === rock.instanceId) ? (sac ? rock.instanceId : null) : undefined));
+    if (sac) check('sacrificed: two cards, 4 life lost', zoneOf(t, rock) === 'graveyard' && hand(t) === h + 2 && life(t, 1) === l - 4, `${zoneOf(t, rock)} ${hand(t) - h} ${l - life(t, 1)} ${asked.map(d => d.prompt)}`);
+    else check('declined: nothing', zoneOf(t, rock) === 'battlefield' && hand(t) === h && life(t, 1) === l);
+  }
+}
+
+section('Star Athlete');
+{
+  for (const sac of [true, false]) {
+    const t = base(); main(t);
+    const s = creature(t, 0, 'Star Athlete', 3, 2, 'Creature — Human Warrior', { text: "Whenever this creature attacks, choose up to one target nonland permanent. Its controller may sacrifice it. If they don't, this creature deals 5 damage to that player." });
+    const rock = perm(t, 1, 'Rock', 'Artifact', '');
+    const l = life(t, 1);
+    attack(t, [s]);
+    settle(t, d => (d.options?.some(o => o.id === 'sacrifice') ? (sac ? 'sacrifice' : 'keep') : d.options?.some(o => o.id === rock.instanceId) ? rock.instanceId : undefined));
+    check(sac ? 'sacrificed: no damage' : 'kept: 5 damage', sac ? zoneOf(t, rock) === 'graveyard' && life(t, 1) === l : zoneOf(t, rock) === 'battlefield' && life(t, 1) === l - 5, `${zoneOf(t, rock)} ${l - life(t, 1)} ${asked.map(d => d.prompt)}`);
+  }
+}
+
 done();

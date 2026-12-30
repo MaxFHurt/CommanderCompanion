@@ -1,6 +1,6 @@
 // Card rules batch 83 (agent B, fifth pass): popular cards still by hand. All code here; other files have only hook lines.
 // Every reader matches its whole wording, so none of them can take over another card's line.
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, checkLethal } from './effects.js';
 import { cardHasKeyword, effectivePower } from './combat.js';
 
 const playersOf = game => game.players || [];
@@ -82,6 +82,57 @@ export function wholeB193B(text, compileFn, sourceName = 'This card') {
     const a = c('You gain 3 life and you draw a card.');
     return ok(a) && !a.requirements.length ? done([{ kind: 'b193B-troll', bind: 'troll193B', then: a.effects }]) : null;
   }
+  // Prismari Charm: "one or two targets" is one at least.
+  if ((m = s.match(/^(.+?) deals (\d+) damage to each of one or two targets$/i)) && self(m[1])) {
+    const a = c(`${sourceName} deals ${m[2]} damage to each of up to two targets.`);
+    return ok(a) && a.requirements.length === 1 && a.requirements[0].kind === 'multi-target' ? done(a.effects, [{ ...a.requirements[0], min: 1, label: 'Choose one or two targets' }]) : null;
+  }
+  // Magma Opus: the last line is its ability from the hand (legal.js offers it), never part of the spell.
+  if ((m = s.match(/^(magma opus deals 4 damage divided .+? draw two cards\.) \{u\/r\}\{u\/r\}, discard this card: create a treasure token$/i))) {
+    const a = c(m[1]);
+    return ok(a) ? a : null;
+  }
+  // Cache Grab
+  if (/^mill four cards\. you may put a permanent card from among the cards milled this way into your hand\. if you control a squirrel or returned a squirrel card to your hand this way, create a food token$/i.test(s)) {
+    const a = c('Mill four cards. You may put a permanent card from among them into your hand.'), food = c('Create a Food token.');
+    return ok(a) && ok(food) && a.effects.length === 1 && a.effects[0].kind === 'dig'
+      ? done([{ kind: 'b193B-hand-before' }, ...a.effects, { kind: 'b193B-squirrel', food: food.effects }], a.requirements) : null;
+  }
+  // Reflector Mage: the name is read before the creature leaves.
+  if ((m = s.match(/^(return target creature an opponent controls to its owner's hand)\. that creature's owner can't cast spells with the same name as that creature until your next turn$/i))) {
+    const a = c(`${m[1]}.`);
+    return ok(a) && a.effects.length === 1 && a.effects[0].kind === 'bounce' && a.requirements.length === 1 ? done([{ kind: 'b193B-name-lock', bind: a.requirements[0].bind }, ...a.effects], a.requirements) : null;
+  }
+  // Heartless Act (second mode)
+  if (/^remove up to three counters from target creature$/i.test(s))
+    return done([{ kind: 'b193B-strip', bind: 'target0', picks: 'strip193B' }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }]);
+  // Perplex
+  if (/^counter target spell unless its controller discards their hand$/i.test(s)) {
+    const a = c('Counter target spell.');
+    return ok(a) && a.requirements.length === 1 ? done([{ kind: 'b193B-perplex', bind: 'plex193B', targetBind: a.requirements[0].bind, counter: a.effects }], a.requirements) : null;
+  }
+  // Cream of the Crop
+  if ((m = s.match(/^(you may )?look at the top x cards of your library, where x is that creature's power\. if you do, put one of those cards on top of your library and the rest on the bottom of your library in any order$/i)))
+    return done([{ kind: 'b193B-crop', bind: 'crop193B', may: !!m[1] }]);
+  // Sauron's Ransom
+  if (/^choose an opponent\. they look at the top four cards of your library and separate them into a face-down pile and a face-up pile\. put one pile into your hand and the other into your graveyard\. the ring tempts you$/i.test(s)) {
+    const ring = c('The Ring tempts you.');
+    return ok(ring) && !ring.requirements.length ? done([{ kind: 'b193B-ransom', bind: 'ransom193B' }, ...ring.effects]) : null;
+  }
+  // Reluctant Role Model
+  if (/^(?:at the beginning of your second main phase, )?if this creature is tapped, put a flying, lifelink, or \+1\/\+1 counter on it$/i.test(s)) {
+    const a = c('If this creature is tapped, put a +1/+1 counter on it.');
+    return ok(a) && a.effects.length === 2 && a.effects[0].kind === 'condition' && a.effects[1].kind === 'counter' && !a.requirements.length
+      ? done([a.effects[0], { kind: 'b193B-role', bind: 'role193B', put: a.effects[1] }]) : null;
+  }
+  // Shadow, Mysterious Assassin
+  if (/^(?:you may )?sacrifice another nonland permanent\. if you do, draw two cards and each opponent loses life equal to the mana value of the sacrificed permanent$/i.test(s)) {
+    const a = c('Draw two cards.');
+    return ok(a) && !a.requirements.length ? done([{ kind: 'b193B-shadow', bind: 'shadow193B', draw: a.effects }]) : null;
+  }
+  // Star Athlete
+  if ((m = s.match(/^choose up to one target nonland permanent\. its controller may sacrifice it\. if they don't, (.+?) deals 5 damage to that player$/i)) && (self(m[1]) || /^this creature$/i.test(m[1])))
+    return done([{ kind: 'b193B-athlete', bind: 'athlete193B', targetBind: 'target0', sourceName }], [{ kind: 'target', bind: 'target0', scope: 'target nonland permanent', label: 'up to one target nonland permanent', optional: true }]);
   return null;
 }
 
@@ -180,6 +231,56 @@ export function gatherB193B(game, top, you, bindings, ask) {
           if (id) out.push(id);
         }
         bindings[e.bind] = out;
+        break;
+      }
+      case 'b193B-strip': {
+        const h = onField(game, bindings[e.bind]);
+        const rows = h ? Object.entries(h.card.counters || {}).flatMap(([kind, n]) => Array.from({ length: Math.min(3, Math.max(0, Number(n))) }, (_, i) => ({ id: `${kind}#${i}`, label: `${kind} counter`, sub: nameOf(game, h.card) }))) : [];
+        bindings[e.picks] = many('strip', you, 'Remove up to three counters.', rows, 0, Math.min(3, rows.length));
+        break;
+      }
+      case 'b193B-perplex': {
+        const spell = (game.stack || []).find(x => x.id === bindings[e.targetBind]), them = spell && playerOf(game, spell.controllerId);
+        if (!them) break;
+        const n = (them.deck.hand || []).length;
+        bindings[e.bind] = one('plex', them, `${them.displayName}: discard your hand (${n} card${n === 1 ? '' : 's'}), or your spell is countered.`, [{ id: 'counter', label: 'Let it be countered' }, { id: 'discard', label: 'Discard your hand' }]) || 'counter';
+        break;
+      }
+      case 'b193B-crop': {
+        const h = bindings.eventCard ? locateCardInGame(game, bindings.eventCard) : null;
+        const n = h ? Math.max(0, powerOf(game, h.card)) : 0;
+        const cards = (you.deck.remainingLibrary || []).slice(0, n);
+        if (!cards.length) break;
+        if (e.may && one('crop:may', you, `Look at the top ${cards.length} card${cards.length === 1 ? '' : 's'} of your library?`, [{ id: 'yes', label: 'Look' }, { id: 'no', label: 'Don\u2019t' }]) !== 'yes') break;
+        bindings[e.bind] = { seen: cards.map(x => x.instanceId), top: one('crop:top', you, 'Which card goes on top? The rest go to the bottom.', cards.map(x => opt(game, x, 'Top of your library')), { private: true }) || cards[0].instanceId };
+        break;
+      }
+      case 'b193B-ransom': {
+        const cards = (you.deck.remainingLibrary || []).slice(0, 4);
+        const rows = opponents().map(p => ({ id: p.playerId, label: p.displayName, playerId: p.playerId }));
+        if (!cards.length || !rows.length) break;
+        const them = playerOf(game, rows.length === 1 ? rows[0].id : one('ransom:who', you, 'Choose the opponent who splits the cards.', rows) || rows[0].id);
+        const down = many('ransom:split', them, `${them.displayName}: choose the cards for the face-down pile; the rest are face up.`, cards.map(x => opt(game, x, `Top of ${you.displayName}'s library`)), 0, cards.length, { private: true });
+        const up = cards.filter(x => !down.includes(x.instanceId));
+        const piles = [{ id: 'down', label: `Face-down pile (${down.length} card${down.length === 1 ? '' : 's'})` }, { id: 'up', label: `Face-up pile: ${up.map(x => nameOf(game, x)).join(', ') || 'no cards'}` }];
+        const which = one('ransom:pile', you, 'Which pile goes to your hand? The other goes to your graveyard.', piles) || 'up';
+        const ids = up.map(x => x.instanceId);
+        bindings[e.bind] = which === 'down' ? { hand: down, graveyard: ids } : { hand: ids, graveyard: down };
+        break;
+      }
+      case 'b193B-role':
+        bindings[e.bind] = one('role', you, 'Which counter?', [{ id: '+1/+1', label: '+1/+1 counter' }, { id: 'flying', label: 'Flying counter' }, { id: 'lifelink', label: 'Lifelink counter' }]) || '+1/+1';
+        break;
+      case 'b193B-shadow': {
+        const cards = permanents(you).filter(x => x.instanceId !== top.sourceId && (x.faceDownKind || !isType(definitionFor(game, x), 'Land')));
+        bindings[e.bind] = cards.length ? one('shadow', you, 'You may sacrifice another nonland permanent.', cards.map(x => opt(game, x, 'Battlefield')), { allowNone: true, noneLabel: 'Don\u2019t sacrifice' }) : null;
+        break;
+      }
+      case 'b193B-athlete': {
+        const h = onField(game, bindings[e.targetBind]);
+        if (!h) break;
+        const them = playerOf(game, h.card.controllerId || h.player.playerId);
+        bindings[e.bind] = one('athlete', them, `${them.displayName}: sacrifice ${nameOf(game, h.card)}, or take 5 damage.`, [{ id: 'keep', label: 'Take 5 damage' }, { id: 'sacrifice', label: `Sacrifice ${nameOf(game, h.card)}` }]) || 'keep';
         break;
       }
       default: break;
@@ -287,8 +388,100 @@ export function applyB193B(game, controllerId, effect, bindings, notes, run, emi
       run(effect.then);
       return;
     }
+    case 'b193B-hand-before':
+      bindings.handB193B = (me.deck.hand || []).map(x => x.instanceId);
+      return;
+    case 'b193B-squirrel': {
+      const squirrel = x => { if (x.faceDownKind) return false; const d = definitionFor(game, x); return /\bSquirrel\b/.test(String(d?.typeLine || '')) || /(?:^|\n)Changeling\b/i.test(d?.oracleText || ''); };
+      const returned = (me.deck.hand || []).some(x => !(bindings.handB193B || []).includes(x.instanceId) && squirrel(x));
+      const controls = permanents(me).some(x => !x.faceDownKind && (squirrel(x) && (isType(definitionFor(game, x), 'Creature') || /\bSquirrel\b/.test(definitionFor(game, x).typeLine))));
+      if (returned || controls) run(effect.food);
+      return;
+    }
+    case 'b193B-name-lock': {
+      const h = onField(game, bindings[effect.bind]);
+      if (!h || h.card.faceDownKind) return;
+      const name = definitionFor(game, h.card)?.name, owner = h.card.ownerId || h.player.playerId;
+      if (name) { game.nameLocksB193B = [...(game.nameLocksB193B || []), { playerId: owner, name, casterId: controllerId, since: Number(game.turnNumber) }]; notes.push(`${playerOf(game, owner)?.displayName || 'That player'} can't cast spells named ${name} until ${me.displayName}'s next turn.`); }
+      return;
+    }
+    case 'b193B-strip': {
+      const h = onField(game, bindings[effect.bind]);
+      if (!h) return;
+      const removed = {};
+      for (const id of bindings[effect.picks] || []) {
+        const kind = id.slice(0, id.lastIndexOf('#'));
+        if (Number(h.card.counters?.[kind] || 0) < 1) continue;
+        h.card.counters[kind] -= 1; if (!h.card.counters[kind]) delete h.card.counters[kind];
+        removed[kind] = (removed[kind] || 0) + 1;
+      }
+      for (const [kind, n] of Object.entries(removed)) notes.push(`${n} ${kind} counter${n === 1 ? '' : 's'} removed from ${nameOf(game, h.card)}.`);
+      if (Object.keys(removed).length) checkLethal(game, h.card.instanceId, notes, bindings);
+      return;
+    }
+    case 'b193B-perplex': {
+      const spell = (game.stack || []).find(x => x.id === bindings[effect.targetBind]);
+      if (!spell) return;
+      if (bindings[effect.bind] !== 'discard') { run(effect.counter); return; }
+      const them = playerOf(game, spell.controllerId), ids = (them.deck.hand || []).map(x => x.instanceId);
+      if (ids.length) run([{ kind: 'discard', playerId: them.playerId, amount: ids.length, cardIds: ids }]);
+      notes.push(`${them.displayName} discards their hand; the spell is not countered.`);
+      return;
+    }
+    case 'b193B-crop': {
+      const plan = bindings[effect.bind];
+      if (!plan) return;
+      const lib = me.deck.remainingLibrary;
+      const taken = plan.seen.map(id => lib.find(x => x.instanceId === id)).filter(Boolean);
+      for (const x of taken) lib.splice(lib.indexOf(x), 1);
+      lib.push(...taken.filter(x => x.instanceId !== plan.top));
+      const first = taken.find(x => x.instanceId === plan.top);
+      if (first) lib.unshift(first);
+      notes.push(`${me.displayName} puts one card on top of their library and the rest on the bottom.`);
+      return;
+    }
+    case 'b193B-ransom': {
+      const plan = bindings[effect.bind];
+      if (!plan) return;
+      for (const id of plan.hand) move(id, 'hand');
+      for (const id of plan.graveyard) move(id, 'graveyard');
+      notes.push(`${me.displayName} puts ${plan.hand.length} card${plan.hand.length === 1 ? '' : 's'} into their hand and ${plan.graveyard.length} into their graveyard.`);
+      return;
+    }
+    case 'b193B-role':
+      run([{ ...effect.put, counter: bindings[effect.bind] || '+1/+1' }]);
+      return;
+    case 'b193B-shadow': {
+      const h = onField(game, bindings[effect.bind]);
+      if (!h) return;
+      const mv = h.card.faceDownKind ? 0 : mvOf(definitionFor(game, h.card));
+      sacrifice(h.card.instanceId);
+      run(effect.draw);
+      for (const p of apnap(game)) if (p.playerId !== controllerId && mv > 0) run([{ kind: 'life', scope: 'you', amount: mv, deltaSign: -1 }], null, p.playerId);
+      return;
+    }
+    case 'b193B-athlete': {
+      const h = onField(game, bindings[effect.targetBind]);
+      if (!h) return;
+      const them = h.card.controllerId || h.player.playerId;
+      if (bindings[effect.bind] === 'sacrifice') sacrifice(h.card.instanceId);
+      else run([{ kind: 'damage', targetId: them, amount: 5, sourceName: effect.sourceName }]);
+      return;
+    }
     default: break;
   }
+}
+
+/** casting.js: Reflector Mage. */
+export function nameLockB193B(game, player, def) {
+  if (!(game.nameLocksB193B || []).length || !def?.name) return null;
+  const mine = String(def.name).split(' // ');
+  const live = game.nameLocksB193B.some(l => {
+    if (l.playerId !== player?.playerId || !String(l.name).split(' // ').some(n => mine.includes(n))) return false;
+    const current = game.activePlayerId === l.casterId ? Number(game.turnNumber) : Number(playerOf(game, l.casterId)?.lastTurnB189A ?? -1);   // the Mage's controller's most recent turn
+    return !(current > l.since);
+  });
+  return live ? `A spell named ${def.name} can\u2019t be cast until the next turn of the player who returned it.` : null;
 }
 
 /** triggers.js: Norin the Wary. */
