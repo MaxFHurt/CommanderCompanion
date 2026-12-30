@@ -3,7 +3,7 @@ import { triggerMatchB194A } from './effects-b194A.js';   // b194A
 import { dueB190A } from './effects-b190A.js';   // b190A
 import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
 import { entryCountersB192C } from './effects-b192C.js';   // b192C
-import { entryCountersB195B, triggerMatchB195B } from './effects-b195B.js';   // b195B
+import { entryCountersB195B, triggerMatchB195B, WORDING_B195B } from './effects-b195B.js';   // b195B
 import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effects-b190C.js';   // b190C
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
@@ -1105,6 +1105,7 @@ const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
+  if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)
   if (isDiscardCauseB190B(ability?.trigger)) return true;   // b190B: the cause is checked in triggers.js (played in tests/node/b345.mjs)

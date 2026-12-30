@@ -489,10 +489,12 @@ function payAbilityCosts(game, player, action, deck) {
   // "Remove all eyeball counters from this artifact" (a cost): counted by ops.js before it is paid.
   for (const rc of action.costRemoveCounters || []) {
     if (!rc.amount) continue;
-    card.counters = card.counters || {};
-    card.counters[rc.counter] = Math.max(0, Number(card.counters[rc.counter] || 0) - Number(rc.amount));
-    if (!card.counters[rc.counter]) delete card.counters[rc.counter];
-    emit(game, { type: 'counter-removed', sourceId: card.instanceId, controllerId: player.playerId, counter: rc.counter, amount: Number(rc.amount) });
+    const on = rc.cardId ? (player.deck.battlefield || []).find(c => c.instanceId === rc.cardId) : card;   // b195B: "from among creatures you control"
+    if (!on) continue;
+    on.counters = on.counters || {};
+    on.counters[rc.counter] = Math.max(0, Number(on.counters[rc.counter] || 0) - Number(rc.amount));
+    if (!on.counters[rc.counter]) delete on.counters[rc.counter];
+    emit(game, { type: 'counter-removed', sourceId: on.instanceId, controllerId: player.playerId, counter: rc.counter, amount: Number(rc.amount) });
   }
   payMana(game, player, action.payment);
   if (action.energyCost) {

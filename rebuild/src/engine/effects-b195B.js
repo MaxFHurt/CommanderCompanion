@@ -26,6 +26,7 @@ const CARD_TYPES = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 
 const typeCount = defs => CARD_TYPES.filter(t => defs.some(d => isType(d, t))).length;
 const domainOf = (game, pid) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter(t => fieldOf(game).some(x => x.ctrl === pid && isType(x.d, 'Land') && hasSub(x.d, t))).length;
 const gy = p => p?.deck?.graveyard || [];
+const manaValueOf = d => Number(d?.manaValue ?? d?.cmc ?? 0);
 const lib = p => p?.deck?.remainingLibrary || [];
 
 // ---------------------------------------------------------------------------------------------
@@ -87,6 +88,10 @@ export function wholeB195B(text, compileFn, sourceName = 'This card') {
     const d = c('At the beginning of the next end step, draw a card.');
     return ok(d) && d.effects[0]?.kind === 'delay' ? done([{ kind: 'b195B-flicker', delay: d.effects[0] }]) : null;
   }
+  // Tayam, Luminous Enigma
+  if (l === 'mill three cards, then return a permanent card with mana value 3 or less from your graveyard to the battlefield') return one('b195B-tayam');
+  // Baba Lysaga, Night Witch
+  if (l === 'if there were three or more card types among the sacrificed permanents, each opponent loses 3 life, you gain 3 life, and you draw three cards') return one('b195B-baba');
   // Mathas, Fiend Seeker
   if ((m = s.match(/^put a bounty counter on target creature an opponent controls\. for as long as that creature has a bounty counter on it, it has "when this creature dies, each opponent draws a card and gains 2 life\.?"$/i))) {
     const a = c('Put a bounty counter on target creature an opponent controls.');
@@ -206,6 +211,11 @@ export function gatherB195B(game, top, you, bindings, ask, util = {}) {
         const plan = util.planMana(you, cost);
         const v = one('draco', you, `Pay ${cost}? Otherwise sacrifice ${source}.`, [{ id: 'pay', label: `Pay ${cost}`, disabled: !plan.ok }, { id: 'no', label: 'Don\u2019t pay (sacrifice it)' }]);
         if (v === 'pay' && plan.ok) { util.pay(you, plan, `${you.displayName} pays ${cost}.`); bindings.b195Bpaid = true; }
+        break;
+      }
+      case 'b195B-tayam': {
+        const cards = [...gy(you), ...lib(you).slice(0, 3)].filter(x => { const d = definitionFor(game, x); return isPermanentCard(d) && manaValueOf(d) <= 3; });
+        if (cards.length) bindings.b195Btayam = cards.length === 1 ? cards[0].instanceId : one('tayam', you, 'Mill three cards, then return which permanent card with mana value 3 or less to the battlefield?', cards.map(x => opt(game, x)));
         break;
       }
       default: break;
@@ -344,6 +354,14 @@ export function applyB195B(game, controllerId, effect, bindings, notes, run, emi
       enterFor(id, a.card.ownerId || a.player?.playerId);
       attach(game, id, effect.host);
     }
+  } else if (k === 'b195B-tayam') {
+    run([{ kind: 'mill', scope: 'you', amount: 3 }]);
+    let id = bindings.b195Btayam;
+    if (!gy(me).some(x => x.instanceId === id)) id = gy(me).find(x => { const d = definitionFor(game, x); return isPermanentCard(d) && manaValueOf(d) <= 3; })?.instanceId;
+    if (id) enterFor(id, controllerId);
+  } else if (k === 'b195B-baba') {
+    if (Number(bindings.b195Btypes || 0) < 3) { notes.push('Fewer than three card types were sacrificed.'); return true; }
+    run([{ kind: 'life', scope: 'opponents', amount: 3, deltaSign: -1 }, { kind: 'life', scope: 'you', amount: 3, deltaSign: 1 }, { kind: 'draw', scope: 'you', amount: 3 }]);
   } else if (k === 'b195B-bounty') {
     const h = onField(game, bindings[effect.bind]);
     if (!h) return true;
@@ -354,6 +372,35 @@ export function applyB195B(game, controllerId, effect, bindings, notes, run, emi
 }
 
 // ---------------------------------------------------------------- hooks in triggers.js / flow / phase
+/** ops.js, activation costs never paid before: "Remove three counters from among creatures you control" (Tayam) and "Sacrifice up to
+ *  three permanents" (Baba Lysaga; the source itself is not offered, it has to tap). Returns why it can't be paid, or null. */
+export function costB195B(game, player, card, ability, { costMoveIds, costRemoveCounters, bindings, ask, base, force, name }) {
+  const cost = String(ability.cost || '');
+  const mine = (player.deck.battlefield || []).filter(c => !c.phasedOut);
+  if (/\bRemove three counters from among creatures you control\b/i.test(cost)) {
+    const creatures = mine.filter(c => isType(definitionFor(game, c), 'Creature'));
+    const left = new Map(creatures.map(c => [c.instanceId, { ...(c.counters || {}) }]));
+    const total = [...left.values()].reduce((n, x) => n + Object.values(x).reduce((a, v) => a + Math.max(0, Number(v) || 0), 0), 0);
+    if (total < 3 && !force) return `${name} needs three counters among creatures you control.`;
+    const taken = new Map();
+    for (let n = 0; n < Math.min(3, total); n++) {
+      const rows = creatures.flatMap(c => Object.entries(left.get(c.instanceId)).filter(([, v]) => Number(v) > 0).map(([kind, v]) => ({ id: `${c.instanceId}|${kind}`, label: `${nameOf(game, c)}: ${kind} counter (${v})`, instanceId: c.instanceId, definitionId: c.definitionId })));
+      const v = rows.length === 1 ? rows[0].id : ask(`cost:b195B-counter${n}`, () => ({ ...base, kind: 'choose-one', title: `${name} \u2014 pay cost`, prompt: `Remove which counter? (${n + 1} of 3)`, options: rows }));
+      const [id, kind] = String(rows.some(r => r.id === v) ? v : rows[0].id).split('|');
+      left.get(id)[kind] -= 1;
+      taken.set(`${id}|${kind}`, (taken.get(`${id}|${kind}`) || 0) + 1);
+    }
+    for (const [key, amount] of taken) { const [cardId, counter] = key.split('|'); costRemoveCounters.push({ counter, amount, cardId }); }
+  }
+  if (/\bSacrifice up to three permanents\b/i.test(cost)) {
+    const rows = mine.filter(c => c.instanceId !== card.instanceId && !costMoveIds.includes(c.instanceId));
+    const picked = rows.length ? [].concat(ask('cost:b195B-sacrifice', () => ({ ...base, kind: 'choose-many', title: `${name} \u2014 pay cost`, prompt: 'Sacrifice up to three permanents.', options: rows.map(c => opt(game, c)), min: 0, max: Math.min(3, rows.length) })) || []).filter(id => rows.some(c => c.instanceId === id)).slice(0, 3) : [];
+    bindings.b195Btypes = typeCount(rows.filter(c => picked.includes(c.instanceId)).map(c => definitionFor(game, c)));
+    costMoveIds.push(...picked);
+  }
+  return null;
+}
+
 /** triggers.js: Zameck Guildmage's "this turn, each creature you control enters with an additional +1/+1 counter". */
 export function entryCountersB195B(game, event) {
   if (event?.type !== 'enters-battlefield' || !event.sourceId || !(game.entryB195B || []).length) return;
@@ -363,6 +410,8 @@ export function entryCountersB195B(game, event) {
   const n = game.entryB195B.filter(x => x.turn === game.turnNumber && x.playerId === ctrl).length;
   if (n) h.card.counters = { ...(h.card.counters || {}), '+1/+1': Number(h.card.counters?.['+1/+1'] || 0) + n };
 }
+
+export const WORDING_B195B = /^Whenever a creature you control fights$|^When this creature dies with its bounty$/i;
 
 /** triggers.js: the fight event (Foe-Razer Regent) and Mathas's bounty. */
 export function triggerMatchB195B(game, row, t, event) {

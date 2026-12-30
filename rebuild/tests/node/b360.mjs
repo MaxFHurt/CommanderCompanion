@@ -337,4 +337,43 @@ section('Mathas');
   check('its controller gets nothing', hand(t, 1) === h1 && life(t, 1) === l1);
 }
 
+section('Tayam');
+{
+  const text = 'Each other creature you control enters with an additional vigilance counter on it.\n{3}, Remove three counters from among creatures you control: Mill three cards, then return a permanent card with mana value 3 or less from your graveyard to the battlefield.';
+  const t = base(); main(t); mana(t);
+  const tay = perm(t, 0, 'Tayam, Luminous Enigma', 'Legendary Creature — Nightmare Beast', text, { p: '3', t: '3' });
+  const { c } = cast(t, BEAR('Fresh'));
+  check('other creatures enter with a vigilance counter', bf(t, 0).find(x => x.instanceId === c.instanceId)?.counters?.vigilance === 1);
+  check('which gives vigilance', cardHasKeyword(bf(t, 0).find(x => x.instanceId === c.instanceId), definitionFor(t.game, c), 'vigilance', t.game));
+  const a = creature(t, 0, 'A'); a.counters = { '+1/+1': 2 };
+  const rock = mk(t, 0, 'graveyard', card('Cheap Rock', 'Artifact', '', { cmc: 3 })), big = mk(t, 0, 'graveyard', card('Big Rock', 'Artifact', '', { cmc: 4 }));
+  mana(t);
+  const n0 = lib(t).length;
+  const r = activate(t, tay, /Mill three/, d => (d.options?.some(o => o.id === rock.instanceId) ? rock.instanceId : undefined));
+  const fresh = bf(t, 0).find(x => x.instanceId === c.instanceId);
+  check('three counters removed', r.ok && Object.values(a.counters || {}).reduce((x, y) => x + y, 0) + Number(fresh.counters?.vigilance || 0) === 0, `${r.error} ${JSON.stringify(a.counters)} ${JSON.stringify(fresh.counters)}`);
+  check('mills three and returns the chosen permanent', lib(t).length === n0 - 3 && has(bf(t, 0), rock) && has(gy(t), big));
+  const t2 = base(); main(t2); mana(t2);
+  const tay2 = perm(t2, 0, 'Tayam, Luminous Enigma', 'Legendary Creature — Nightmare Beast', text, { p: '3', t: '3' });
+  check('without three counters it cannot be activated', !activate(t2, tay2, /Mill three/).ok);
+}
+
+section('Baba Lysaga');
+{
+  const text = '{T}, Sacrifice up to three permanents: If there were three or more card types among the sacrificed permanents, each opponent loses 3 life, you gain 3 life, and you draw three cards.';
+  const t = base(); main(t);
+  const b = perm(t, 0, 'Baba Lysaga, Night Witch', 'Legendary Creature — Human Warlock', text, { p: '3', t: '3' });
+  const a = creature(t, 0, 'A'), rock = perm(t, 0, 'Rock', 'Artifact', ''), land = mk(t, 0, 'battlefield', LAND());
+  const l0 = life(t, 0), l1 = life(t, 1), h0 = hand(t);
+  const r = activate(t, b, /Sacrifice up to/, d => (d.kind === 'choose-many' ? [a.instanceId, rock.instanceId, land.instanceId] : undefined));
+  check('three types: drain and draw', r.ok && life(t, 1) === l1 - 3 && life(t, 0) === l0 + 3 && hand(t) === h0 + 3, `${r.error} ${life(t, 0)} ${life(t, 1)} ${hand(t)}`);
+  check('the three are sacrificed', [a, rock, land].every(x => has(gy(t), x)));
+  const t2 = base(); main(t2);
+  const b2 = perm(t2, 0, 'Baba Lysaga, Night Witch', 'Legendary Creature — Human Warlock', text, { p: '3', t: '3' });
+  const x = creature(t2, 0, 'X'), y = creature(t2, 0, 'Y');
+  const m1 = life(t2, 1);
+  activate(t2, b2, /Sacrifice up to/, d => (d.kind === 'choose-many' ? [x.instanceId, y.instanceId] : undefined));
+  check('one type: nothing', life(t2, 1) === m1 && has(gy(t2), x));
+}
+
 done();
