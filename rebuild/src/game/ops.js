@@ -49,6 +49,7 @@ import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
 import { gatherB194B } from '../engine/effects-b194B.js';   // b194B
+import { gatherB195B } from '../engine/effects-b195B.js';   // b195B
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -1814,6 +1815,7 @@ function runResolve(game, op, ask) {
   gatherB192B(game, top, player, bindings, ask);   // b192B
   gatherB193B(game, top, player, bindings, ask);   // b193B
   gatherB194B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b194B
+  gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it

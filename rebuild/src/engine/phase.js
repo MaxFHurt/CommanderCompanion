@@ -1,3 +1,4 @@
+import { cleanupEndCombatB195B } from './effects-b195B.js';   // b195B
 import { printedDef } from './overlay.js';
 import { startOfTurnB163C } from './effects-b163C.js';   // b163C
 import { turnStartB190C } from './effects-b190C.js';   // b190C
@@ -95,7 +96,8 @@ function cleanupTemporaryEffects(game) {
   game.damagePrevention = (game.damagePrevention || []).filter(e => e?.expires !== 'cleanup');
   for (const p of game.players || []) for (const z of ['graveyard', 'battlefield', 'exile', 'hand']) for (const c of p.deck?.[z] || []) if (c.b158AUnearth) { c.grantedText = (c.grantedText || []).filter(t => !/^Unearth \{/.test(t)); if (!c.grantedText.length) delete c.grantedText; delete c.b158AUnearth; }   // b158A: Ghost Ark's unearth lasts until end of turn
 }
-export function cleanupEndCombatEffects(game) { for (const p of game.players || []) {
+export function cleanupEndCombatEffects(game) { cleanupEndCombatB195B(game);   // b195B
+  for (const p of game.players || []) {
   for (const c of p.deck?.battlefield || [])
     c.temporaryEffects = (c.temporaryEffects || []).filter(e => e?.expires !== 'end-combat');
   // Myriad tokens are exiled at end of combat (tokens cease to exist).

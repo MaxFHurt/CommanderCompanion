@@ -3,6 +3,7 @@ import { triggerMatchB194A } from './effects-b194A.js';   // b194A
 import { dueB190A } from './effects-b190A.js';   // b190A
 import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
 import { entryCountersB192C } from './effects-b192C.js';   // b192C
+import { entryCountersB195B, triggerMatchB195B } from './effects-b195B.js';   // b195B
 import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effects-b190C.js';   // b190C
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
@@ -299,6 +300,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
   { const c = triggerMatchB194A(game, row, t, event); if (c !== undefined) return c; }   // b194A
+  { const c = triggerMatchB195B(game, row, t, event); if (c !== undefined) return c; }   // b195B
   { const c = b127cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b127C
   { const c = b126cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b126C
   { const c = b125cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b125C
@@ -992,6 +994,7 @@ export function queueTriggers(game, event) {
   recordStat(game, event);
   tallyTurn(game, event);
   entryCountersB192C(game, event);   // b192C: lands that enter with counters, "… you control enters with an additional +1/+1 counter"
+  entryCountersB195B(game, event);   // b195B: Zameck Guildmage
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)
   noteB164C(game, event);   // b164C: players each source dealt damage to this turn (Wicked Akuba)
   noteB178A(game, event);   // b178A: creatures that dealt combat damage to a creature this turn (Thirsting Axe)
