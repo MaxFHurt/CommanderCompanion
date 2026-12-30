@@ -129,7 +129,7 @@ export function wholeB198B(text, compileFn, sourceName = 'This card') {
   if (l === 'look at the top card of your library, then exile it face down') return one('b198B-box-exile');
   if (l === `until end of turn, you may play cards you own exiled with ${me}`) return one('b198B-box-play');
   // Lamplight Phoenix
-  if (l === 'you may exile it and collect evidence 4. if you do, return this card to the battlefield tapped') return one('b198B-phoenix', { need: 4 });
+  if (l.replace(/^you may /, '') === 'exile it and collect evidence 4. if you do, return this card to the battlefield tapped') return one('b198B-phoenix', { need: 4 });
   // Arcane Artisan
   if (l === "target player draws a card, then exiles a card from their hand. if a creature card is exiled this way, that player creates a token that's a copy of that card") {
     return done([{ kind: 'b198B-artisan', playerBind: 'b198Bp' }], [{ kind: 'player', bind: 'b198Bp', label: 'target player' }]);
@@ -144,7 +144,7 @@ export function wholeB198B(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'b198B-mindbender', playerBind: 'b198Bp' }], [{ kind: 'player', bind: 'b198Bp', scope: 'opponent', label: 'target opponent' }]);
   }
   // U.S.S. Farragut
-  if (l === 'you may put a creature card from your hand onto the battlefield. that creature gains haste. at the beginning of the next end step, put it on the bottom of your library. when you do, draw a card') {
+  if (l.replace(/^you may /, '') === 'put a creature card from your hand onto the battlefield. that creature gains haste. at the beginning of the next end step, put it on the bottom of your library. when you do, draw a card') {
     const r = c('Put a creature card from your hand onto the battlefield.');
     const e = r?.effects?.[0];
     return ok(r) && r.effects.length === 1 && e.kind === 'hand-to-battlefield-any' && r.requirements.length === 1 ? done([e, { kind: 'b198B-farragut', bind: e.bind }], r.requirements) : null;
@@ -152,7 +152,7 @@ export function wholeB198B(text, compileFn, sourceName = 'This card') {
   // Murasa Sproutling
   if (l === 'if it was kicked, return target card with a kicker ability from your graveyard to your hand') return one('b198B-sproutling');
   // Boonweaver Giant
-  if (l === 'you may search your graveyard, hand, and/or library for an aura card and put it onto the battlefield attached to this creature. if you search your library this way, shuffle') return one('b198B-boonweaver');
+  if (l.replace(/^you may /, '') === 'search your graveyard, hand, and/or library for an aura card and put it onto the battlefield attached to this creature. if you search your library this way, shuffle') return one('b198B-boonweaver');
   return null;
 }
 

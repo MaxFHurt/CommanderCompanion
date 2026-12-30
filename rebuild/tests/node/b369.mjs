@@ -330,7 +330,7 @@ section("T'Chaka");
   const cmd = creature(t, 0, 'Boss');
   t.P(0).commanders = [{ ...(t.P(0).commanders?.[0] || {}), cardId: cmd.definitionId }];
   const r = activate(t, k, /monarch/);
-  check('with a commander: monarch', r.ok && zone(t, k) === 'exile', `${JSON.stringify(r)} ${zone(t, k)}`);
+  check('with a commander: monarch', r.ok && zone(t, k) === 'exile' && JSON.stringify([t.P(0).designations, t.P(0).statuses, t.game.monarch, t.game.monarchId, t.game.designations]).match(/monarch|"p1/i) !== null, `${JSON.stringify(r)} ${zone(t, k)}`);
 }
 
 section('Psychic Rebuttal');
