@@ -96,6 +96,12 @@ export function grantedAnnihilatorB194A(card) {
 
 /** triggers.js: Reyhan's "dies or is put into the command zone", only for a creature that had a +1/+1 counter. */
 export function triggerMatchB194A(game, row, t, event) {
+  // Elrond's second ability never fired: the general subject reader does not know "a creature you control with a +1/+1 counter on it" here.
+  if (row.definition?.name === 'Elrond, Master of Healing' && /^Whenever a creature you control with a \+1\/\+1 counter on it becomes the target of a spell or ability an opponent controls$/i.test(t)) {
+    if (event.type !== 'becomes-target' || event.byPlayerId === row.player.playerId) return false;
+    const h = onField(game, event.sourceId);
+    return !!h && (h.card.controllerId || h.player.playerId) === row.player.playerId && isType(definitionFor(game, h.card), 'Creature') && Number(h.card.counters?.['+1/+1'] || 0) > 0;
+  }
   if (!/^Whenever a creature you control dies or is put into the command zone$/i.test(t)) return undefined;
   const moved = event.type === 'dies' || (event.type === 'leaves-battlefield' && /^command(?:Zone)?$/.test(event.destination || ''));
   return moved && event.controllerId === row.player.playerId && /\bCreature\b/.test(event.typeLine || '') && Number(event.last?.counters?.['+1/+1'] || 0) > 0;

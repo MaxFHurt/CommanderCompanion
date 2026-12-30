@@ -12,7 +12,7 @@ import { abilityRows } from '../../src/game/legal.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { candidatesFor } from '../../src/game/requirements.js';
 import { castText } from '../../src/game/ops.js';
-import { castModes } from '../../src/game/casting.js';
+import { castModes, costChanges } from '../../src/game/casting.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, loyalty: x.loyalty ?? null, cmc: x.cmc || 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -387,6 +387,45 @@ section('Mass of Mysteries');
   t.do(0, { type: 'next-phase' }); settle(t);
   check('the other Elemental gains myriad', (live(t, elf).temporaryEffects || []).some(e => e.keyword === 'myriad') && !(live(t, bear).temporaryEffects || []).some(e => e.keyword === 'myriad'), `${asked.map(d => d.options?.map(o => o.label))} ${notes(t)}`);
   check('itself is not offered', !asked.some(d => d.options?.some(o => o.id === mass.instanceId)));
+}
+
+section('statics and second lines on these cards');
+{
+  const t = base(); sorceryTime(t);
+  put(t, 0, 'Charitable Levy');
+  const c = mk(t, 0, 'hand', card('Test Trinket', 'Artifact', '', { cost: '{1}', cmc: 1 }));
+  check('Charitable Levy: a noncreature spell costs {1} more', costChanges(t.game, t.P(0), definitionFor(t.game, c), c).delta === 1);
+}
+{
+  const t = base(); main(t);
+  put(t, 0, 'Elrond, Master of Healing');
+  const a = creature(t, 0, 'One'); a.counters = { '+1/+1': 1 };
+  const h0 = hand(t, 0);
+  fire(t, { type: 'becomes-target', sourceId: a.instanceId, definitionId: a.definitionId, typeLine: 'Creature — Bear', controllerId: pid(t, 0), byPlayerId: pid(t, 1), bySourceId: 'zz', byKind: 'spell', firstThisTurn: true }, d => (d.options?.some(o => o.id === 'yes') ? 'yes' : undefined));
+  check('Elrond: targeted by an opponent, draw a card', hand(t, 0) === h0 + 1, notes(t));
+}
+{
+  const t = base(); main(t);
+  put(t, 0, 'Mass of Mysteries'); const elf = creature(t, 0, 'Sprite', 2, 2, 'Creature — Elemental'); elf.enteredTurn = 0;
+  const three = newGame; t.do(0, { type: 'next-phase' }); settle(t);
+  attack(t, [elf]);
+  check('Mass of Mysteries: with one opponent myriad makes no extra token', named(t, 0, 'Sprite').length === 1);
+}
+
+section('Drafna returns an artifact; Elrond ignores my own targeting');
+{
+  const t = base(); sorceryTime(t); mana(t);
+  const d = put(t, 0, 'Drafna, Founder of Lat-Nam'), art = perm(t, 0, 'Test Idol', 'Artifact', '');
+  const r = activate(t, d, /Return target artifact/, pickId(art));
+  check('the artifact returns to hand', r.ok && zoneOf(t, art) === 'hand', `${r.error} ${zoneOf(t, art)}`);
+}
+{
+  const t = base(); main(t);
+  put(t, 0, 'Elrond, Master of Healing');
+  const a = creature(t, 0, 'One'); a.counters = { '+1/+1': 1 };
+  const h0 = hand(t, 0);
+  fire(t, { type: 'becomes-target', sourceId: a.instanceId, definitionId: a.definitionId, controllerId: pid(t, 0), byPlayerId: pid(t, 0), byKind: 'spell', firstThisTurn: true });
+  check('my own spell does not make me draw', hand(t, 0) === h0);
 }
 
 done();
