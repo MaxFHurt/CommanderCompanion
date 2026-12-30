@@ -10,6 +10,9 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 Midnight ET batch (Aaron 29 Dec 03:01Z: batches, one test run each). On 1.0.41: card batches 70-80 (claude/project-thread-049nky 2d246fd;
 audit of 70-73 = 28,473 automatic, 74-80 about 510 more by quick checks) with their live rules fixes (entries below), and suggested cuts
 follow a card's job first, then power (claude/project-thread-5solgq 4f15a8c). plan-facts.js kept at main's table.
+Tests (30 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 213/216 (UI-B97-01, B103-01,
+B122-01 pass alone); try_ui 20/20; offline 5/5; saves 49/49; twodev 72/72; devices_ui 1854/1854; soak 0 problems; quick 13/13. Gate gameplay
+S21-a (freeze-check) and v4/health.js (5/24, no deck without Sol Ring) read the same on live 1.0.41: old tools, not this batch.
 
 ## Card rules long tail, Phase 14 batch 80 (29-30 Dec, branch claude/project-thread-049nky, not live; queued with 70-79)
 
