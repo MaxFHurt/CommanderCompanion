@@ -392,6 +392,8 @@ export function cardHasKeyword(card, def, name, game = null) {
   // "loses hexproof and indestructible until end of turn" (Shadowspear) wins over every source of the keyword.
   if ((card?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e.enabled === false && String(e.keyword || '').toLowerCase() === low))
     return false;
+  // b195A: "Zurgo and Ojutai has hexproof as long as it entered this turn."
+  if (game && low === 'hexproof' && def?.name === 'Zurgo and Ojutai' && card?.enteredTurn === game.turnNumber) return true;
   // b179C: Mammoth Harness "Enchanted creature loses flying." (an attached Aura/Equipment that takes the keyword away; a keyword granted by a temporary effect still counts)
   if (game && card && low && !tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low)) {
     for (const q of game.players || []) for (const a of q.deck?.battlefield || []) {

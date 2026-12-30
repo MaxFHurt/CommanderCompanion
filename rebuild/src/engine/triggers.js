@@ -1,5 +1,6 @@
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
 import { triggerMatchB194A } from './effects-b194A.js';   // b194A
+import { triggerMatchB195A } from './effects-b195A.js';   // b195A
 import { dueB190A } from './effects-b190A.js';   // b190A
 import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
 import { entryCountersB192C } from './effects-b192C.js';   // b192C
@@ -299,6 +300,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
   { const c = triggerMatchB194A(game, row, t, event); if (c !== undefined) return c; }   // b194A
+  { const c = triggerMatchB195A(game, row, t, event); if (c !== undefined) return c; }   // b195A
   { const c = b127cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b127C
   { const c = b126cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b126C
   { const c = b125cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b125C
