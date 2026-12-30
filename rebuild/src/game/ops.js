@@ -40,6 +40,7 @@ import {
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
+import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter } from './library-search.js';
@@ -1080,6 +1081,7 @@ function runActivate(game, op, ask) {
   const costRemoveCounters = [];
   // b180A: "Exile this artifact" and "Tap two untapped creatures you control" are part of the cost and were never paid.
   const costTapIds = [];
+  { const no = tapCostB191A(game, card, ability, costTapIds, force); if (no) throw new GameError(no); }   // b191A: Earthlore
   { const extra = extraCostsB180A(ability.cost, def.name);
     if (extra.exileSelf && !ability.sacrificesSelf && !costExileIds.includes(card.instanceId)) costExileIds.push(card.instanceId);
     if (extra.tap) {
@@ -1230,6 +1232,7 @@ function runActivate(game, op, ask) {
     else guided = guidedSpec(`${def.name} — resolve by hand`, effectText, result.compiled.unsupported);
   }
   const { cast, resolve } = splitRequirements((compiled.requirements || []).filter(r => !(r.kind === 'number' && r.bind === 'X' && bindings.X !== undefined)));
+  castReqsB191A(cast, resolve);   // b191A: Keeper of the Flame
   if (guided) guided.targets = guidedTargets(game, player, def, effectText, bindings, ask);
   try {
     gatherRequirements(game, { player, sourceName: def.name, source: sourceOf(def) }, cast, bindings, ask, 'cast');
@@ -1770,6 +1773,7 @@ function runResolve(game, op, ask) {
 
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
+  gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it

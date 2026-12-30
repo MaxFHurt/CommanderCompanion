@@ -4,6 +4,7 @@ import { noteCorrection } from './corrections.js';
 
 import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { cleanupB189C } from '../engine/effects-b189C.js';   // b189C
+import { markBlockB191A } from '../engine/effects-b191A.js';   // b191A
 import { turnStartB190B, leashB190B } from '../engine/effects-b190B.js';   // b190B
 import { blockedEventsB190C } from '../engine/effects-b190C.js';   // b190C
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
@@ -424,6 +425,7 @@ export function declareBlocks(game, playerId, assignments = [], { override = fal
     const attack = cs.attackers.find(a => a.instanceId === x.attackerId);
     const attacker = playerById(game, attack.playerId)?.deck.battlefield.find(c => c.instanceId === x.attackerId);
     log(game, `${defender.displayName} blocks ${defOf(game, attacker)?.name || 'an attacker'} with ${defOf(game, blocker)?.name || 'a creature'}.`, { type: 'combat' });
+    markBlockB191A(game, x.blockerId, x.attackerId);   // b191A: Wiitigo
     queueTriggers(game, { type: 'blocks', blockerId: x.blockerId, attackerId: x.attackerId, sourceId: x.blockerId, controllerId: playerId, extraBlock: blockedBefore.has(x.blockerId), attackerAgain: attackedBefore.has(x.attackerId) });   // extraBlock: the same creature's later block this declaration
     blockedBefore.add(x.blockerId); attackedBefore.add(x.attackerId);
   }

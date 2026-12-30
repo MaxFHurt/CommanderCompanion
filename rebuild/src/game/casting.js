@@ -6,6 +6,7 @@
 // are extra costs asked for after the way to cast is chosen.
 
 import { costLessB187A, corruptedFlashbackB187A } from '../engine/effects-b187A.js';   // b187A
+import { flashbackLifeB191A } from '../engine/effects-b191A.js';   // b191A
 import { cantPlayEntry, costEntry } from '../engine/entry.js';
 import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
 import { handLockB180A } from '../engine/effects-b180A.js';   // b180A
@@ -369,7 +370,7 @@ export function castModes(game, player, card, def, base = null) {
     // Snapcaster Mage: flashback until end of turn, for its mana cost.
     if (card.grantedFlashback?.turn === game.turnNumber && card.grantedFlashback.playerId === player.playerId && def?.manaCost && !keywordCost(text, 'Flashback')) modes.push({ id: 'flashback', cost: card.grantedFlashback.cost || def.manaCost, exileAfter: true });   // b158A: Archmage's Newt, flashback {0} when saddled
     const fb = keywordCost(text, 'Flashback');
-    if (fb) modes.push({ id: 'flashback', cost: fb, exileAfter: true });
+    if (fb) modes.push({ id: 'flashback', cost: fb, exileAfter: true, altLife: flashbackLifeB191A(text) });   // b191A: "Pay N life" was not paid
     { const cf = !fb && corruptedFlashbackB187A(game, player, def); if (cf) modes.push({ id: 'flashback', cost: cf, exileAfter: true }); }   // b187A: Viral Spawning
     const hz = keywordCost(text, 'Harmonize');   // build 112: cast from the graveyard; a tapped creature's power pays part (ops.js)
     if (hz) modes.push({ id: 'harmonize', cost: hz, exileAfter: true });

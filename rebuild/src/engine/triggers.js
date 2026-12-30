@@ -604,6 +604,8 @@ function triggerMatches(game, row, ability, event) {
     // b179C: Mammoth Harness "Whenever enchanted creature blocks or becomes blocked by a creature, the other creature gains …": once for each pairing, either side
     if (/^(?:When|Whenever) (?:enchanted|equipped) creature blocks or becomes blocked by a creature\b/i.test(t))
       return !!row.card.attachedTo && (row.card.attachedTo === event.blockerId || row.card.attachedTo === event.attackerId);
+    if (/^(?:When|Whenever) (?:enchanted|equipped) creature attacks or blocks\b/i.test(t))   // b191A: the block half never fired (Cunning)
+      return !!row.card.attachedTo && row.card.attachedTo === event.blockerId && !event.extraBlock;
     if (/blocks/i.test(t) && self)
       // "Whenever this creature blocks" is once however many creatures it blocks; "blocks a creature" is once for each.
       return row.card.instanceId === event.blockerId && !(event.extraBlock && !/\bblocks (?:a|an|that|target|another|each)\b/i.test(t));

@@ -4,6 +4,7 @@
 //
 // compileCatalogClause(c, ctx) is tried after the older readers in effects.js; applyCatalogEffect runs the effect
 // kinds it creates. Both use helpers from effects.js (the two modules import each other; nothing runs at load time).
+import { gatherReqB191A } from './effects-b191A.js';   // b191A
 import {
   numberFromText, locateCardInGame, moveCard, definitionFor, copyableDef, cardMatchesFilter, resolveAmount, whereXExpr, compileEffectText,
   catalogHelpers as H
@@ -936,6 +937,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
     bindings[req.bind] = plan;
     return true;
   }
+  if (gatherReqB191A(game, ctx, req, bindings, ask, key, title, base)) return true;   // b191A
   if (req.kind === 'bolster') {
     const mine = (player.deck.battlefield || []).filter(c => /\bCreature\b/i.test(util.defOf(game, c)?.typeLine || ''));
     if (!mine.length) { bindings[req.bind] = null; return true; }
