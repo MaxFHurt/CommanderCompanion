@@ -383,7 +383,7 @@ export function clearCastState(card, to) {
     delete card.realDefinitionId;
     delete card.faceDownKind;
   }
-  for (const key of ['castMode', 'kicked', 'kickCount', 'kickedWith' /* b191B */, 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'enteredFrom', 'castFromZone'])
+  for (const key of ['castMode', 'kicked', 'kickCount', 'kickedWith' /* b191B */, 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'enteredFrom', 'castFromZone', 'summonedB195B' /* b195B */])
     delete card[key];
   delete card.playPermission;
   if (to !== 'exile') {
