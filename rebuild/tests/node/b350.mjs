@@ -303,8 +303,9 @@ section('Aetheric Amplifier');
   live(t, ox).counters = { '+1/+1': 2, shield: 1 };
   mana(t); let r = activate(t, amp, /Double/, d => (d.kind === 'choose-many' ? [0] : pickId(ox)(d)));
   check('permanent counters doubled', r.ok && live(t, ox).counters['+1/+1'] === 4 && live(t, ox).counters.shield === 2 && t.P(0).poison === 2, `${r.error} ${JSON.stringify(live(t, ox).counters)}`);
+  t.P(0).counters.energy = 3; t.P(0).counters.landsPlayedThisTurn = 1;
   live(t, amp).tapped = false; mana(t); r = activate(t, amp, /Double/, d => (d.kind === 'choose-many' ? [1] : undefined));
-  check('player counters doubled', r.ok && t.P(0).poison === 4 && live(t, ox).counters['+1/+1'] === 4, `${r.error} ${t.P(0).poison}`);
+  check('player counters doubled, not the turn tallies', r.ok && t.P(0).poison === 4 && t.P(0).counters.energy === 6 && t.P(0).counters.landsPlayedThisTurn === 1 && live(t, ox).counters['+1/+1'] === 4, `${r.error} ${t.P(0).poison}`);
 }
 
 section('Gonti, Lord of Luxury');

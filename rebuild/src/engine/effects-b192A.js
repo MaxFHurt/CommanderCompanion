@@ -481,7 +481,8 @@ export function applyB192A(game, controllerId, effect, bindings, notes, run, emi
       if (!me) return;
       let n = 0;
       if (Number(me.poison || 0) > 0) { me.poison = Number(me.poison) * 2; n++; }
-      for (const [k, v] of Object.entries(me.counters || {})) if (typeof v === 'number' && v > 0) { me.counters[k] = v * 2; n++; }
+      // player.counters also holds the turn's tallies (cards drawn, lands played …): only the real counter kinds are doubled.
+      for (const k of ['energy', 'experience', 'rad', 'ticket', 'poison']) { const v = Number(me.counters?.[k] || 0); if (v > 0) { me.counters[k] = v * 2; n++; } }
       notes.push(n ? 'Each kind of counter you have is doubled.' : 'You have no counters.');
       return;
     }
