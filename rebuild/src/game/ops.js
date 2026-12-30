@@ -48,6 +48,7 @@ import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
 import { gatherB195A } from '../engine/effects-b195A.js';   // b195A
 import { gatherB196A } from '../engine/effects-b196A.js';   // b196A
 import { gatherB197A, bindB197A } from '../engine/effects-b197A.js';   // b197A
+import { gatherB198A, bindB198A } from '../engine/effects-b198A.js';   // b198A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
@@ -537,7 +538,7 @@ function runPlay(game, op, ask) {
   // Casualty / bargain sacrifice (an optional additional cost) uses the same sacrifice as other costs.
   if (!sacrificeForCost && (casualtyId || bargainId)) sacrificeForCost = casualtyId || bargainId;
   else if (casualtyId || bargainId) { casualtyId = null; bargainId = null; }
-  let emergeReduction = 0;
+  let emergeReduction = 0, emergeToughnessB198A = null;   // b198A: Adipose Offspring
   if (mode.emerge) {
     const rows = player.deck.battlefield.filter(c => /\bCreature\b/i.test(defOf(game, c)?.typeLine || ''))
       .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `mana value ${Number(defOf(game, c)?.manaValue ?? defOf(game, c)?.cmc ?? 0)}`, instanceId: c.instanceId, definitionId: c.definitionId }));
@@ -546,6 +547,7 @@ function runPlay(game, op, ask) {
       sacrificeForCost = ask('cost:emerge', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — emerge`, prompt: `Sacrifice a creature; the emerge cost ${mode.emerge} is reduced by its mana value.`, options: rows }));
       const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost);
       emergeReduction = Number(defOf(game, sac)?.manaValue ?? defOf(game, sac)?.cmc ?? 0);
+      if (sac) emergeToughnessB198A = Number(effectiveToughness(sac, defOf(game, sac), game)) || 0;   // b198A
     }
   }
   if (mode.altLife) lifeForCost += Number(mode.altLife);
@@ -856,6 +858,7 @@ function runPlay(game, op, ask) {
     manaCapacityColor: fixed.length === 1 ? fixed[0] : null,
     castMode: free ? 'free' : mode.id, kicked: kickCount > 0, kickCount, ...(kickedWith.length ? { kickedWith } : {}) /* b191B */, faceDown, turnUpCost: mode.turnUpCost || null, megamorph: !!mode.megamorph,
     exileFromGraveyard, discardForCost: discardForCost || addDiscard, sacrificeForCost, lifeForCost, exileFromHandForCost, altPayOps: beamB190B ? [...altPayOps, { op: 'return', id: beamB190B }] : altPayOps, exileOnLeave: !!mode.exileAfter || !!card.playPermission?.exileInstead /* b151A: "If that spell would be put into a graveyard, exile it instead" (Dire Fleet Daredevil) */, adventure,
+    emergeToughnessB198A,   // b198A
     offspring, squadCount, bargained: !!bargainId, teamwork: !!teamworkIds, disturbed: mode.id === 'disturb',
     bestowed: mode.id === 'bestow',
     prototype: mode.prototype ? { ...mode.prototype, manaValue: Object.entries(parseManaCost(mode.prototype.cost)).reduce((n, [k, v]) => n + (k === 'generic' ? Number(v) : ['W', 'U', 'B', 'R', 'G', 'C'].includes(k) ? Number(v) : 0), 0), colors: [...new Set((mode.prototype.cost.match(/\{([WUBRG])\}/g) || []).map(x => x[1]))] } : null,
@@ -1526,6 +1529,7 @@ export function triggerBindings(game, trigger) {
   if (ev.type === 'attacked-player') bindings.eventAttackersB157B = /or a planeswalker they control/i.test(String(trigger.abilityText || trigger.effectText || '')) ? (ev.attackers || []) : (ev.directAttackers || []);   // b157B: Frenzied Gorespawn "those creatures gain menace"
   // b195C: Archnemesis "Whenever you attack enchanted player, that player loses 2 life": "that player" is the enchanted one, not the attacker
   if (ev.type === 'attackers-declared' && /^Whenever you attack enchanted player\b/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventPlayer = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null;
+  bindB198A(game, ev, trigger.abilityText || trigger.effectText, bindings);   // b198A
   bindB197A(game, ev, trigger.abilityText || trigger.effectText, bindings);   // b197A: Greatbow Doyen
   if (ev.type === 'attackers-declared') bindings.eventAttacksB149C = ev.attacks || [];   // b149C: Firemane Commando "none of those creatures attacked you"
   if (ev.type === 'put-into-graveyard' || ev.type === 'enters-battlefield' || ev.type === 'manifest-dread' /* b195C */ || (ev.type === 'combat-damage-player' && ev.cardIds)) bindings.eventCardIds = ev.cardIds || (ev.sourceId ? [ev.sourceId] : []);   // b149C: every card of a "one or more cards are put into your graveyard" batch; b151C: also the creatures of an "enter" batch (Celes) and of a combat-damage batch (Descendants' Fury)
@@ -1816,6 +1820,7 @@ function runResolve(game, op, ask) {
   gatherB194A(game, top, player, bindings, ask);   // b194A: choices made as it resolves
   gatherB195A(game, top, player, bindings, ask);   // b195A: choices made as it resolves
   gatherB196A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b196A
+  gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {

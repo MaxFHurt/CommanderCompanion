@@ -3,6 +3,7 @@
 // Oblivion drew every turn, Tectonic Edge hit at any time, Verges made both colours, Kelpie Guide tapped with 3 lands).
 // Here each restriction sentence is split on "and only"; each part is read into a check. A sentence with a part that
 // cannot be read makes activationOnlyB64R return null, and the audit (abilities.js) then keeps the card by hand.
+import { activationPartB198A } from './effects-b198A.js';   // b198A
 import { parseCondition, conditionHolds } from './effects.js';
 import { effectivePower } from './combat.js';
 import { activationRules } from '../game/legal.js';
@@ -102,6 +103,7 @@ function partCheck(p, name) {
     const gy = pl.deck?.graveyard || [], i = gy.findIndex(x => x.instanceId === c?.instanceId);
     return i >= 0 && gy.slice(i + 1).filter(x => /\bCreature\b/.test(String(defOf(g, x)?.typeLine || '').split('—')[0])).length >= 3 ? null : 'Only with three or more creature cards above it in your graveyard.';
   };
+  { const c198 = activationPartB198A(s); if (c198) return c198; }   // b198A
   { const c190 = activationPartB190B(s); if (c190) return c190; }   // b190B
   { const c191 = activationPartB191A(s); if (c191) return c191; }   // b191A: Earthlore
   { const c186 = activationPartB186C(s); if (c186) return c186; }   // b186C

@@ -216,6 +216,7 @@ import { wholeB195C, applyB195C } from './effects-b195C.js';   // b195C
 import { wholeB196C, applyB196C } from './effects-b196C.js';   // b196C
 import { wholeB197A, applyB197A, gimliIndestructibleB197A } from './effects-b197A.js';   // b197A
 import { wholeB197B, applyB197B } from './effects-b197B.js';   // b197B
+import { wholeB198A, applyB198A, noteDeathB198A, cannotSuspectB198A } from './effects-b198A.js';   // b198A
 import { wholeB197C, applyB197C } from './effects-b197C.js';   // b197C
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
@@ -471,6 +472,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (!owner)
     throw new Error('Card owner is unavailable.');
   if (from === 'battlefield') card.lastControllerB185A = card.controllerId;   // b185A: Expedited Inheritance "its controller" after it died
+  noteDeathB198A(game, hit, definition, from, to);   // b198A: Intermediate Chirography
   // Last-known information for "dies" abilities (undying, persist, blitz).
   const last = { attachedTo: card.attachedTo || null /* b184A: Reality Acid */, textBox: card.textBox, b160BReturn: card.b160BReturn /* b160B: Tatsumasa */, linkedExile: card.linkedExile, untilLeavesExile: card.untilLeavesExile, b195CExileTokens: card.b195CExileTokens /* b195C */, untilLeavesExileHand: card.untilLeavesExileHand, untilLeavesGyB176B: card.untilLeavesGyB176B, leaveDestroyB177C: card.leaveDestroyB177C /* b177C: War Barge */, counters: { ...(card.counters || {}) }, castMode: card.castMode || null, damage: Number(card.damageMarked || 0), attacking: from === 'battlefield' && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId) /* b151A: "draw a card if it was attacking" */, auraControllers: auraControllersOn(game, id), subtypesB184C: (card.temporaryEffects || []).flatMap(e => (e?.kind === 'animate' && e.subtypes) || []) /* b184C: Fang */, blockingB184C: from === 'battlefield' && Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(x => x.blockerId === card.instanceId)) /* b184C: Guildsworn Prowler */, ...(from === 'battlefield' && /\bCreature\b/.test(definition?.typeLine || '') ? { power: effectivePower(card, definition, game), toughness: effectiveToughness(card, definition, game) /* b123B: Dinosaur Egg "discover X, where X is its toughness" */ } : {}) /* b122C: Captain Marvel: "gain life equal to its power" */ };
   // "Sacrifice this land. If you do, return each card exiled with it": the rest of the resolution reads what it held (last-known information).
@@ -1508,6 +1510,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195B(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b195B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b194C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB194C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b194C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b198A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB198A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b198A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b197A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB197A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b197A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b196A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB196A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b196A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b195C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB195C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b195C
@@ -2496,6 +2499,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const id = effect.bind === 'sourceId' ? bindings.sourceId : effect.bind === 'lastTarget' ? (bindings.lastTargetId || bindings.target0) : bindings[effect.bind];
       const hit = id ? locateCardInGame(game, id) : null;
       if (!hit || hit.zone !== 'battlefield') { notes.push('Nothing is suspected.'); continue; }
+      if (cannotSuspectB198A(game, hit.card)) { notes.push(`${cardName(game, hit.card)} can\u2019t become suspected.`); continue; }   // b198A
       hit.card.suspected = true;
       hit.card.temporaryEffects = [...(hit.card.temporaryEffects || []).filter(e => !e?.suspect),
         { kind: 'keyword', keyword: 'menace', enabled: true, suspect: true }, { kind: 'combat-restriction', restriction: 'cant-block', suspect: true }];
@@ -4451,6 +4455,7 @@ export function compileEffectText(text, opts = {}) {
 function compileEffectTextB57R(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
   { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
+  { const w98A = typeof text === 'string' ? wholeB198A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w98A) return w98A; }   // b198A
   { const w97A = typeof text === 'string' ? wholeB197A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w97A) return w97A; }   // b197A
   { const w97B = typeof text === 'string' ? wholeB197B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w97B) return w97B; }   // b197B
   { const w96B = typeof text === 'string' ? wholeB196B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w96B) return w96B; }   // b196B

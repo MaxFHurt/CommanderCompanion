@@ -641,7 +641,7 @@ const subjectFits = (words, def, card) => {
     return hasSub(def, x0.replace(/^Faeries$/, 'Faerie').replace(/^Elves$/, 'Elf').replace(/s$/, ''));
   });
 };
-const ENTRY_LINE = /^(?:As long as (an opponent lost life this turn), )?(?:each |other )?(?:other )?(.*?) ?you control( of the chosen type| that's a Wolf or a Werewolf)? enters? with (?:(an|two) additional|a number of additional) (\+1\/\+1|loyalty|vigilance|charge) counters? on (?:it|them)(?: for each (.+?)| equal to (.+?))?\.?$/i;
+const ENTRY_LINE = /^(?:As long as (an opponent lost life this turn), )?(?:each |other )?(?:other )?([A-Za-z' -]*?) ?you control( of the chosen type| that's a Wolf or a Werewolf)? enters? with (?:(an|two) additional|a number of additional) (\+1\/\+1|loyalty|vigilance|charge) counters? on (?:it|them)(?: for each (.+?)| equal to (.+?))?\.?$/i;
 export function entryCountersB192C(game, event) {
   if (event?.type !== 'enters-battlefield' || !event.sourceId) return;
   const h = onField(game, event.sourceId);

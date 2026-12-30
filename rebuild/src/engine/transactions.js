@@ -1,3 +1,4 @@
+import { noteEmergeB198A, goblinsB198A } from './effects-b198A.js';   // b198A
 import { spellCastB195B } from './effects-b195B.js';   // b195B
 import { keepFireManaB192C } from './effects-b192C.js';   // b192C
 import { manaExtras } from './mana-extras.js';
@@ -378,6 +379,7 @@ function putSpellOnStack(game, player, action, deck) {
   delete card.foretoldTurn;
   if (action.castMode && action.castMode !== 'normal')
     card.castMode = action.castMode;
+  noteEmergeB198A(card, action.castMode, action.emergeToughnessB198A);   // b198A: Adipose Offspring
   delete card.plotted; delete card.plottedTurn; delete card.suspended; delete card.graveyardCastPermission;   // leaving exile/graveyard ends plot, suspend, permissions
   if (card.preparedOf) castPreparedCopy(game, card);   // Prepared: casting the copy unprepares the creature
   card.wasCast = true;   // "if you cast it" (The One Ring); forgotten when it changes zones again
@@ -646,6 +648,7 @@ export function applyEntersChoices(game, card, choices) {
     card.counters['+1/+1'] = Number(card.counters['+1/+1'] || 0) + Number(choices.plusCounters);
   }
   card.devoured = 0;
+  goblinsB198A(game, card, choices?.devour);   // b198A: Voracious Dragon (counted before they are sacrificed)
   if (choices?.devour?.length) {
     // Devour: the chosen creatures still there are sacrificed; counters for each one sacrificed
     let n = 0;

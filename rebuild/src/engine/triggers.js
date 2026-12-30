@@ -10,6 +10,7 @@ import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effect
 import { tallyB181C } from './effects-b181C.js';   // b181C
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { castFitsB197A, partnerFitsB197A, delayFitsB197A, returnedB197A } from './effects-b197A.js';   // b197A
+import { castFitsB198A } from './effects-b198A.js';   // b198A
 import { batchPutB149C } from './effects-b149C.js';   // b149C
 import { batchIdsB151C, batchDamageB151C } from './effects-b151C.js';   // b151C
 import { blockerFitsB146A } from './effects-b146A.js';   // b146A
@@ -560,6 +561,7 @@ function triggerMatches(game, row, ability, event) {
     if (!/^(?:When|Whenever).*\bcast\b/i.test(t))
       return false;
     if (!castFitsB197A(game, t, row, event)) return false;   // b197A: Jackal
+    if (!castFitsB198A(game, t, row, event)) return false;   // b198A: Joyful Stormsculptor
     const spell = eventSpellDef(game, event), st = spell?.typeLine || '';
     if (/you cast/i.test(t) && !your)
       return false;
