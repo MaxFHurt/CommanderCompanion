@@ -820,9 +820,11 @@ export function collectTriggers(game, event) {
   const out = [];
   const seen = new Set();
   for (const row of sourceRows(game, event))
-    for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? [] : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
+    for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? parseTriggeredAbilities(row.definition).filter(a => /^if this card is suspended, remove a time counter from it\.?$/i.test(String(a.effect || '').trim())) /* b193C: Deep-Sea Kraken's own line works while suspended */ : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
       if (!ability.builtin && !triggerMatches(game, row, ability, event))
         continue;
+      if (!ability.builtin && !row.card.suspended && /^if this card is suspended,/i.test(String(ability.effect || '').trim()))
+        continue;   // b193C: an intervening "if this card is suspended" (Deep-Sea Kraken on the battlefield does not trigger)
       if (!ability.builtin && maxSpeedBlockedB155C(game, row, ability))
         continue;   // b155C: a "Max speed — …" trigger works only at speed 4
       if (!ability.builtin && anchorBlockedB180B(row.card, row.definition, ability))

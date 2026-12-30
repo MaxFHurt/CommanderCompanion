@@ -4,6 +4,7 @@
 // game already runs (the same effect for another subject, another player or several targets), so the game's own
 // rules for that effect apply. Every choice stays with the player who makes it in the rules.
 import { gatherGyB192C } from './effects-b192C.js';   // b192C
+import { gatherGyB193C } from './effects-b193C.js';   // b193C
 import { gatherGyB191C } from './effects-b191C.js';   // b191C
 import { gatherGyB187A } from './effects-b187A.js';   // b187A
 import { gatherGyB186B } from './effects-b186B.js';   // b186B
@@ -855,6 +856,7 @@ function unlessDecider(game, req, bindings) {
 export function gatherB101(game, ctx, req, bindings, ask, key, title, base, util) {
   const { player } = ctx;
   if (req.kind === 'b101-gy-cards') {
+    if (req.b193C) return gatherGyB193C(game, ctx, req, bindings, ask, key, title, base, util);   // b193C: Tombstone, Reconstruct History
     if (req.b192C) return gatherGyB192C(game, ctx, req, bindings, ask, key, title, base, util);   // b192C: Smile at Death, Spellstutter Sprite
     if (req.b191C) return gatherGyB191C(game, ctx, req, bindings, ask, key, title, base, util);   // b191C: Groffskithur
     if (req.b187A) return gatherGyB187A(game, ctx, req, bindings, ask, key, title, base, util);   // b187A: All Suns' Dawn

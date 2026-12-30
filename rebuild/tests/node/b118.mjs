@@ -603,7 +603,7 @@ section('batch 38 review: names after "named" keep their letters');
   b[r.requirements[0].bind] = null;
   applyEffects(t.game, me.playerId, r.effects, b);
   check('declined: the card stays in the graveyard', me.deck.graveyard.some(c => c.instanceId === dead.instanceId));
-  check('"target Villain card from your graveyard" stays by hand (Villain is not in the creature-type list)', !comp('Return target Villain card from your graveyard to your hand.').supported);
+  check('"target Villain card from your graveyard" offers Villain cards only (b193C: its own pick, played in b355)', comp('Return target Villain card from your graveyard to your hand.').requirements?.[0]?.b193C === 'sub:Villain');
 }
 
 {

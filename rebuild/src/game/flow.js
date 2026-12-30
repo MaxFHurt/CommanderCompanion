@@ -9,6 +9,7 @@ import { turnStartB190B, leashB190B } from '../engine/effects-b190B.js';   // b1
 import { blockedEventsB190C } from '../engine/effects-b190C.js';   // b190C
 import { noteBlocksB191C, staticNoUntapB191C } from '../engine/effects-b191C.js';   // b191C
 import { lateCombatB192C, canCopyB192C } from '../engine/effects-b192C.js';   // b192C
+import { recordAttacksB193C } from '../engine/effects-b193C.js';   // b193C
 import { noteBlockedB179C } from '../engine/effects-b179C.js';   // b179C
 import { evaluateLosses, validateAttack, validateRequiredAttackers, validateBlockAssignments } from '../engine/rules.js';
 import { phaseLabel } from '../engine/phase.js';
@@ -379,6 +380,7 @@ export function declareAttack(game, playerId, attacks = [], { override = false }
   p.confirmations = { ...(p.confirmations || {}), attackers: true };
   game.combatState = { attackers, defenders, blocks: {}, damage: [], waitingFor: null, resolved: false };
   game.phase = 'declare-attackers';
+  recordAttacksB193C(game, attackers);   // b193C: Ramses
   for (const a of attackers) queueTriggers(game, { type: 'attacks', sourceId: a.instanceId, controllerId: p.playerId, defenderId: a.defenderId, targetId: a.targetId, alone: attackers.length === 1 });   // b117A: "attacks alone" (triggers.js)
   queueTriggers(game, { type: 'attackers-declared', controllerId: p.playerId, attackers: attackers.map(a => a.instanceId), defenders, attacks: attackers.map(a => ({ id: a.instanceId, defenderId: a.defenderId, targetId: a.targetId })) });
   // b115C: once for each player attacked ("Whenever a player attacks you", "one or more Dragons you control attack a player"); directAttackers: those attacking the player itself, not a planeswalker or battle.
