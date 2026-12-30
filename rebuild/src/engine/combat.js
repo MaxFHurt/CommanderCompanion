@@ -241,7 +241,7 @@ function restoreControlWhileInner(game) {
   for (const r of game.controlWhile) {
     const all = bf(), src = all.find(x => x.c.instanceId === r.sourceId), tgt = all.find(x => x.c.instanceId === r.targetId);
     if (!tgt) continue;
-    let holds = r.mode === 'enchanted' ? all.some(x => x.c.attachedTo === tgt.c.instanceId && /\bAura\b/.test(definition(game, x.c)?.typeLine || '')) : src && (r.mode === 'battlefield' ? true : r.mode === 'tapped' ? !!src.c.tapped : r.mode === 'control-tapped' ? !!src.c.tapped && (src.c.controllerId || src.p.playerId) === r.controllerId : (src.c.controllerId || src.p.playerId) === r.controllerId);
+    let holds = r.mode === 'aura-b80' ? !!src && src.c.attachedTo === tgt.c.instanceId && (src.c.controllerId || src.p.playerId) === r.controllerId : r.mode === 'enchanted' ? all.some(x => x.c.attachedTo === tgt.c.instanceId && /\bAura\b/.test(definition(game, x.c)?.typeLine || '')) : src && (r.mode === 'battlefield' ? true : r.mode === 'tapped' ? !!src.c.tapped : r.mode === 'control-tapped' ? !!src.c.tapped && (src.c.controllerId || src.p.playerId) === r.controllerId : (src.c.controllerId || src.p.playerId) === r.controllerId);
     // Old Man of the Sea: "... and that creature's power remains less than or equal to this creature's power"
     if (holds && r.powerLimit) holds = effectivePower(tgt.c, definition(game, tgt.c), game) <= effectivePower(src.c, definition(game, src.c), game);
     if (holds) { keep.push(r); continue; }
@@ -280,8 +280,27 @@ function pruneWhileSourceB135A(game) {
   }
 }
 /** "… for as long as ~ remains tapped" (build 110): effects registered in game.whileTapped end when their source untaps or leaves. */
+// Batch 80 review: "You control enchanted creature/permanent/…" (Control Magic, Mind Control, Treachery, Persuasion … 38 cards) never changed control.
+// The Aura's controller takes what it enchants; it goes back (restoreControlWhile, mode 'aura-b80') when the Aura leaves, moves or changes controller.
+const AURA_CONTROL_B80 = /(?:^|\n)You control enchanted (?:creature|permanent|artifact|land|planeswalker)\.?(?:\n|$)/;
+function auraControlB80(game) {
+  if (RESTORING) return;
+  const all = (game?.players || []).flatMap(p => (p.deck?.battlefield || []).map(c => ({ c, p })));
+  for (const { c: aura, p } of all) {
+    if (!aura.attachedTo || aura.faceDown) continue;
+    const d = definition(game, aura);
+    if (!/\bAura\b/.test(d?.typeLine || '') || !AURA_CONTROL_B80.test(String(d?.oracleText || ''))) continue;
+    const me = aura.controllerId || p.playerId, tgt = all.find(x => x.c.instanceId === aura.attachedTo), to = (game.players || []).find(q => q.playerId === me);
+    if (!tgt || !to || (tgt.c.controllerId || tgt.p.playerId) === me) continue;
+    const prev = tgt.c.controllerId || tgt.p.playerId;
+    tgt.p.deck.battlefield.splice(tgt.p.deck.battlefield.indexOf(tgt.c), 1);
+    tgt.c.controllerId = me; tgt.c.controlSinceTurn = game.turnNumber; to.deck.battlefield.push(tgt.c);
+    game.controlWhile = [...(game.controlWhile || []), { targetId: tgt.c.instanceId, sourceId: aura.instanceId, mode: 'aura-b80', controllerId: me, previousControllerId: prev }];
+  }
+}
 export function pruneWhileTapped(game) {
   restoreControlWhile(game);
+  auraControlB80(game);
   pruneWhileSourceB135A(game);
   const regs = game?.whileTapped;
   if (!regs?.length) return;

@@ -5,6 +5,28 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 80 (29-30 Dec, branch claude/project-thread-049nky, not live; queued with 70-79)
+
+Ranks 26,845-30,691 (src/engine/effects-b190A-C.js, tests b344-b346): about 85 more cards read automatically, every one's compiled
+effects read (Time and Tide, Lobotomy, Shimian Specter, Stangg, Hedron Alignment, Kheru Lich Lord, Energy Vortex, Seraph, Krovikan
+Vampire, Psychic Allergy, Taunt, Dread Charge, Emberwilde Djinn, Pillar Tombs of Aku, Fold into Aether, Urza's Miter, Revenant
+Patriarch, Cankerous Thirst, Wild Might, Rhystic Shield, Midnight Ritual, Parallax Nexus, the "Beam me up" cards …). New: "Beam me up"
+cast from the graveyard (casting.js; Final Frontier and Federation Resupply were counted automatic but never offered it), choices made
+as a spell resolves (ops.js gatherB190A), "unless any player pays", Taunt's forced attacks (rules.js).
+LIVE FIXES. Review: "You control enchanted creature/permanent" (Control Magic, Mind Control, Treachery, Persuasion, Confiscate,
+Enslave, Volition Reins … 38 Auras) never changed control: combat.js auraControlB80 now gives the Aura's controller what it
+enchants and restoreControlWhile (mode 'aura-b80') gives it back when the Aura leaves, moves or changes controller. Audit r51 read
+(batches 70-73: 28,473 automatic, 281 gained, 10 intended by-hand moves): "any number of target … with different controllers /
+controlled by different players" offered nothing (Cloud's Limit Break, Chaos Mutation, Lagrella, Protector of the Wastes):
+requirements.js now matches the rest and keeps one per controller. Agents: "If {C}/{W} was spent to cast this spell" was never true
+for a resolving instant or sorcery (colours come with the stack object now); "until your next turn" keyword grants never ended;
+Guerrilla Tactics did its discard trigger when cast; "a spell or ability an opponent controls causes you to discard" fired on any
+discard (Metrognome, Quagnoth, Spiritual Focus …; now only discards a resolving opponent's effect causes). Old "stays by hand"
+expectations now read and target-checked: b131, b206, b283.
+Leads: "target … with a +1/+1 counter on it" not filtered (Simic Basilisk by hand); "nonwhite creature card from your hand" offers
+nothing; "Exile that token when SELF leaves the battlefield" alone compiles to an immediate exile; a card's own name inside a token
+name was rewritten (fixed for Stangg only); Wellgabber Apothecary "tapped Merfolk or Kithkin"; Boggart Loggers "Treefolk or Forest".
+
 ## Card rules long tail, Phase 14 batch 79 (29 Dec, branch claude/project-thread-049nky, not live; queued with 70-78)
 
 Ranks 23,200-26,844 (src/engine/effects-b189A-C.js, tests b341-b343): about 85 more cards read automatically, every one's compiled
@@ -1328,7 +1350,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-79 (29 Dec, branch) add about 665 more, audit to come. Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-80 (29-30 Dec, branch) add about 750 more (audit r51: batches 70-73 make 28,473). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

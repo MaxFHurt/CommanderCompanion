@@ -257,4 +257,15 @@ run('non-Human and creature-or-enchantment-you-own targets', () => {
   check('non-Spacecraft creature: every creature', ids3.includes(b.instanceId) && ids3.includes(h.instanceId) && ids3.includes(o.instanceId) && !ids3.includes(r.instanceId), JSON.stringify(ids3));
   check('creature or enchantment I own', ids2.includes(b.instanceId) && ids2.includes(e.instanceId) && !ids2.includes(o.instanceId) && !ids2.includes(r.instanceId), JSON.stringify(ids2));
 });
+section('Control Magic: "You control enchanted creature" takes the creature');
+run('Control Magic', () => {
+  const CM = card('Control Magic', 'Enchantment — Aura', 'Enchant creature\nYou control enchanted creature.', { mv: 4, cost: '{4}' });
+  const t = setup(), b = put(t, 1, BEAR);
+  const c = cast(t, 0, CM, { target: b.instanceId });
+  settle(t); const where = [0, 1].map(i => t.P(i).deck.battlefield.some(x => x.instanceId === b.instanceId));
+  check('the bear is on my battlefield', where[0] && !where[1], JSON.stringify(where));
+  check('I control it', at(t, b)?.controllerId === t.P(0).playerId);
+  t.edit({ kind: 'move', instanceId: c.instanceId, to: 'graveyard' }); settle(t);
+  check('the Aura leaves: the bear goes back', t.P(1).deck.battlefield.some(x => x.instanceId === b.instanceId) && !t.P(0).deck.battlefield.some(x => x.instanceId === b.instanceId));
+});
 done();
