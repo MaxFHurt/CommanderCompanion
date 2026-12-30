@@ -109,11 +109,6 @@ export function wholeB194C(text, compileFn, sourceName = 'This card') {
   // Invasion of Tarkir
   if ((m = s.match(/^reveal any number of dragon cards from your hand\. when you do, (.+?) deals x plus 2 damage to any other target, where x is the number of cards revealed this way$/i)) && isSelf(m[1], sourceName))
     return done([{ kind: 'b194C-dragon-damage', bind: 'b194Cdrg', target: 'target0', plus: 2 }], [{ kind: 'target', bind: 'target0', scope: 'any other target', label: 'any other target', notSource: true }, { kind: 'b194C-reveal', bind: 'b194Cdrg', subtype: 'Dragon' }]);
-  // Nalia de'Arnise ("if you have a full party" is read by the condition wrapper)
-  if (l === 'put a +1/+1 counter on each creature you control and those creatures gain deathtouch until end of turn') {
-    const a = c('Put a +1/+1 counter on each creature you control.'), b = c('Creatures you control gain deathtouch until end of turn.');
-    return ok(a) && ok(b) && !a.requirements.length && !b.requirements.length ? done([...a.effects, ...b.effects]) : null;
-  }
   // Vivien on the Hunt +1
   if ((m = l.match(/^mill (two|three|four|five|six) cards, then put any number of creature cards milled this way into your hand$/)))
     return done([{ kind: 'b194C-mill-take', bind: 'b194Cmill', amount: NUM[m[1]] }], [{ kind: 'b194C-mill-take', bind: 'b194Cmill', amount: NUM[m[1]] }]);

@@ -239,17 +239,6 @@ section('Invasion of Tarkir: damage is the Dragons revealed plus 2');
   check('3 damage', t.P(1).life === l - 3, `${l} -> ${t.P(1).life}`);
 }
 
-section('Nalia: counters and deathtouch with a full party only');
-{
-  const txt = 'If you have a full party, put a +1/+1 counter on each creature you control and those creatures gain deathtouch until end of turn.';
-  const t = base(); const a = creature(t, 0, 'C', 1, 1, '', 'Creature — Human Cleric');
-  play(t, txt);
-  check('no full party: nothing', !a.counters?.['+1/+1']);
-  for (const k of ['Rogue', 'Warrior', 'Wizard']) creature(t, 0, k, 1, 1, '', `Creature — Human ${k}`);
-  play(t, txt);
-  check('full party: counter and deathtouch', a.counters?.['+1/+1'] === 1 && cardHasKeyword(a, definitionFor(t.game, a), 'deathtouch', t.game));
-}
-
 section('Vivien on the Hunt +1: milled creature cards to hand');
 {
   const t = base(); top(t, 0, [SC('A', 'Creature — Elf', '', { p: 1, t: 1 }), SC('B', 'Instant'), SC('C', 'Creature — Elf', '', { p: 1, t: 1 }), SC('D', 'Land'), SC('E', 'Land'), SC('F', 'Creature — Elf', '', { p: 1, t: 1 })]);
