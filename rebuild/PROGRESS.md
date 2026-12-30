@@ -5,6 +5,25 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 81 (30 Dec, branch claude/project-thread-049nky, not live; queued with 70-80)
+
+The last 147 ranked cards of the fourth-pass list (ranks after 30,691; src/engine/effects-b191A-C.js, tests b347-b349): about 77 more
+cards read automatically, every one's compiled effects read (the Invasion Battlemages, the Surging Ripple cards, Haunting Echoes,
+Sowing Salt, Thought Hemorrhage, Quash, Living Destiny, Opal Acrolith, Wiitigo, Moratorium Stone, Scour, Heroism, Fettergeist …).
+New: which kicker was paid (transactions.js kickedWith / kickCount), Ripple, "reveal a creature card" as a cost, "Activate only if this
+creature is blocked/blocking …" parts in activation-b64r.js.
+LIVE FIXES. Review: cardHasKeyword read the keyword word anywhere in the rules text, so reminder text and "… with flying" phrases
+granted it: every Reach creature flew (Giant Spider: "can block creatures with flying"), as did Dragon Egg, Hornet Nest, Moonblade
+Shinobi and about 850 other card/keyword pairs (checked on all creature cards: no printed keyword lost). Now reminder text and
+"with/without …" phrases are dropped first, and an animation's own keywords ("becomes a 4/4 creature with flying") are read from the effect. "Each (other) creature you control with a +1/+1 counter on it has X" (Ainok Bond-Kin, Abzan
+Falconer, Hagra Constrictor … 20 cards) was never applied; it is now. Agents: flashback "Pay N life" was never paid (Deep Analysis);
+"Whenever enchanted/equipped creature attacks or blocks" never fired on a block; "Sacrifice a <colour> creature" costs were never paid
+(Homarid Spawning Bed, Thelonite Monk); "<Colour> creatures don't untap" never applied (Wrath of Marit Lage); card.blockedTurn was
+never set; Surging Flame's Ripple did nothing.
+Leads: the other Opals keep the Enchantment type when they become creatures; game.combatState stays set after combat; "target
+face-down creature" and "nonattacking, nonblocking creature" are not filtered; mechanics.js still calls Ripple manual; Magnetic
+Mountain can reuse the Thelon's Curse reader. The fourth-pass by-hand list is finished; the next pass needs a fresh audit.
+
 ## Card rules long tail, Phase 14 batch 80 (29-30 Dec, branch claude/project-thread-049nky, not live; queued with 70-79)
 
 Ranks 26,845-30,691 (src/engine/effects-b190A-C.js, tests b344-b346): about 85 more cards read automatically, every one's compiled
@@ -1350,7 +1369,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-80 (29-30 Dec, branch) add about 750 more (audit r51: batches 70-73 make 28,473). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-81 (29-30 Dec, branch) add about 830 more (audit r51: batches 70-73 make 28,473). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the

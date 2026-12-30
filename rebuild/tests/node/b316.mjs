@@ -268,4 +268,15 @@ run('Control Magic', () => {
   t.edit({ kind: 'move', instanceId: c.instanceId, to: 'graveyard' }); settle(t);
   check('the Aura leaves: the bear goes back', t.P(1).deck.battlefield.some(x => x.instanceId === b.instanceId) && !t.P(0).deck.battlefield.some(x => x.instanceId === b.instanceId));
 });
+section('batch 81 review: "with flying" in other words is not flying (Giant Spider, Dragon Egg)');
+run('with flying', () => {
+  const SP = card('Giant Spider', 'Creature — Spider', 'Reach (This creature can block creatures with flying.)', { mv: 4, pt: ['2', '4'], keywords: ['Reach'] });
+  const EG = card('Dragon Egg', 'Creature — Dragon Egg', 'Defender\nWhen this creature dies, create a 2/2 red Dragon creature token with flying.', { mv: 3, pt: ['0', '2'], keywords: ['Defender'] });
+  const FL = card('Test Bird', 'Creature — Bird', 'Flying', { mv: 1, pt: ['1', '1'], keywords: ['Flying'] });
+  const t = setup(), a = put(t, 0, SP), b = put(t, 0, EG), c = put(t, 0, FL);
+  check('Giant Spider and Dragon Egg do not fly; the bird does', JSON.stringify([a, b, c].map(x => cardHasKeyword(at(t, x), D(t, at(t, x)), 'flying', t.game))) === '[false,false,true]');
+  const HG = card('Hagra Constrictor', 'Creature — Snake', 'Each creature you control with a +1/+1 counter on it has menace.', { mv: 3, pt: ['0', '0'] });
+  const h = put(t, 0, HG), o = put(t, 0, BEAR), o2 = put(t, 0, BEAR); h.counters = { '+1/+1': 2 }; o.counters = { '+1/+1': 1 };
+  check('Hagra: creatures with a +1/+1 counter have menace, others not', JSON.stringify([h, o, o2].map(x => cardHasKeyword(at(t, x), D(t, at(t, x)), 'menace', t.game))) === '[true,true,false]');
+});
 done();
