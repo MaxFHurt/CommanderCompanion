@@ -2039,10 +2039,11 @@ function altList(d, s) {
       cv = n => strValue(find(n), d, true),
       tg = n => (cas ? cv(n) - cv(s.cut) : G(s.cut, n, s.q)),
       need = Math.max(cas ? 1e-4 : SCORE_MIN, 0.5 * tg(s.n)),
-      cutC = find(s.cut);
+      cutC = find(s.cut),
+      JA = analyze(d);
     return L.filter(a => !(d.format === 'commander' && hasCard(d, a.n)))
       .map(a => Object.assign(a, {dScore: G(s.cut, a.n, s.q), str: true}))
-      .filter(a => a.dScore >= SCORE_MIN && tg(a.n) >= need && planSwapOk(cutC, find(a.n), d))
+      .filter(a => a.dScore >= SCORE_MIN && tg(a.n) >= need && planSwapOk(cutC, find(a.n), d) && !cutLosesJob(cutC, find(a.n), JA))
       .sort((a, b) => !!b.theme - !!a.theme || b.dScore - a.dScore) // on-theme cards first, as always
       .slice(0, 6);
   }
