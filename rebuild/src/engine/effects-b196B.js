@@ -31,7 +31,7 @@ const isSelf = (subject, sourceName) => /^this (?:creature|permanent|enchantment
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** Aura put onto the battlefield without being cast: what it can be attached to by this player. */
-function auraHosts(game, card, pid) {
+export function auraHosts(game, card, pid) {   // b197C: exported (Wakanda Forever!)
   const def = definitionFor(game, card), want = enchantTarget(def), who = playerOf(game, pid);
   if (/^(?:player|opponent)$/.test(want)) return living(game).filter(p => want === 'player' || p.playerId !== pid).map(p => ({ id: p.playerId, label: p.displayName }));
   if (/graveyard/.test(want)) return [];

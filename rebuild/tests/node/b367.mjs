@@ -279,6 +279,22 @@ section('Wakanda Forever!');
   check('one to hand, the other four to the graveyard', zone(t, land) === 'hand' && [zap, x1, x2, x3].every(c => zone(t, c) === 'graveyard'));
 }
 
+section('Wakanda Forever!: an Aura and a planeswalker');
+{
+  const txt = 'Reveal the top six cards of your library. You may put a permanent card from among them onto the battlefield with an indestructible counter on it. You may put a permanent card from among them into your hand. Put the rest into your graveyard.';
+  const t = base(); main(t);
+  const host = creature(t, 0, 'Host');
+  const [aura, walker] = top(t, 0, [sp('Cling', 'Enchantment — Aura', 'Enchant creature'), sp('Walker', 'Legendary Planeswalker — Jace', '', { loyalty: '4' })]);
+  cast(t, sp('Wakanda Forever!', 'Sorcery', txt), d => (/onto the battlefield/.test(d.prompt) ? aura.instanceId : /into your hand/.test(d.prompt) ? null : undefined));
+  const a = bf(t, 0).find(c => c.instanceId === aura.instanceId);
+  check('the Aura enters attached', a?.attachedTo === host.instanceId, JSON.stringify(a?.attachedTo));
+  const t2 = base(); main(t2);
+  const [w] = top(t2, 0, [sp('Walker', 'Legendary Planeswalker — Jace', '', { loyalty: '4' })]);
+  cast(t2, sp('Wakanda Forever!', 'Sorcery', txt), d => (/onto the battlefield/.test(d.prompt) ? w.instanceId : /into your hand/.test(d.prompt) ? null : undefined));
+  const on = bf(t2, 0).find(c => c.instanceId === w.instanceId);
+  check('the planeswalker has its loyalty', Number(on?.counters?.loyalty) === 4, JSON.stringify(on?.counters));
+}
+
 section('Thrive');
 {
   const t = base(); main(t);

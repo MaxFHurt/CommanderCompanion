@@ -1,6 +1,8 @@
 // Card rules batch 87 (agent C): popular cards still by hand. All code here; other files have only hook lines.
 // Every reader matches its whole wording, so none of them can take over another card's line.
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { auraHosts } from './effects-b196B.js';
+import { attach } from '../game/attachments.js';
 
 const playerOf = (game, id) => (game.players || []).find(p => p.playerId === id) || null;
 const living = game => (game.players || []).filter(p => !p.eliminated);
@@ -188,9 +190,16 @@ export function gatherB197C(game, ctx, req, bindings, ask, key, title, base, uti
     const perms = top.filter(x => !/\b(?:Instant|Sorcery)\b/.test(headOf(definitionFor(game, x))));
     const shown = `Revealed: ${top.map(x => nameOf(game, x)).join(', ')}.`;
     const pick = (sub, list, prompt) => (list.length ? one(sub, me, `${shown} ${prompt}`, list.map(x => util.cardOption(game, x, me, 'Revealed')), { allowNone: true, noneLabel: 'None' }) || null : null);
-    const field = pick('field', perms, 'Choose a permanent card to put onto the battlefield with an indestructible counter.');
+    // An Aura put onto the battlefield needs something to enchant: one with nothing to enchant isn't offered.
+    const isAura = x => /\bAura\b/.test(definitionFor(game, x)?.typeLine || '');
+    const field = pick('field', perms.filter(x => !isAura(x) || auraHosts(game, x, me.playerId).length), 'Choose a permanent card to put onto the battlefield with an indestructible counter.');
+    let host = null;
+    if (field && isAura(perms.find(x => x.instanceId === field))) {
+      const hosts = auraHosts(game, perms.find(x => x.instanceId === field), me.playerId);
+      host = hosts.length === 1 ? hosts[0].id : one('host', me, 'Attach the Aura to what?', hosts) || hosts[0].id;
+    }
     const hand = pick('hand', perms.filter(x => x.instanceId !== field), 'Choose a permanent card to put into your hand.');
-    return set({ seen: top.map(x => x.instanceId), field, hand });
+    return set({ seen: top.map(x => x.instanceId), field, hand, host });
   }
   if (k === 'b197C-gather-counters') {
     const moves = [];
@@ -291,9 +300,12 @@ export function applyB197C(game, controllerId, effect, bindings, notes, run, emi
       move(pick.field, 'battlefield', { controllerId, counters: { indestructible: 1 } });
       const h = locateCardInGame(game, pick.field);
       if (h && !h.card.counters?.indestructible) h.card.counters = { ...(h.card.counters || {}), indestructible: 1 };
+      const d = h ? definitionFor(game, h.card) : null;
+      if (h && isType(d, 'Planeswalker') && h.card.counters.loyalty == null) h.card.counters = { ...h.card.counters, loyalty: Number(d.loyalty || 0) };   // it enters with its loyalty
+      if (pick.host) attach(game, pick.field, pick.host);
     }
     if (inLib(pick.hand)) { notes.push(`${say(pick.hand)} goes to your hand.`); move(pick.hand, 'hand'); }
-    for (const id of pick.seen) if (id !== pick.field && id !== pick.hand && inLib(id)) move(id, 'graveyard', { moveReason: 'mill-like' });
+    for (const id of pick.seen) if (id !== pick.field && id !== pick.hand && inLib(id)) move(id, 'graveyard');
     return;
   }
   if (k === 'b197C-draw-and-token') {
