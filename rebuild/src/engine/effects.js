@@ -216,7 +216,7 @@ import { wholeB195C, applyB195C } from './effects-b195C.js';   // b195C
 import { wholeB196C, applyB196C } from './effects-b196C.js';   // b196C
 import { wholeB197A, applyB197A, gimliIndestructibleB197A } from './effects-b197A.js';   // b197A
 import { wholeB197B, applyB197B } from './effects-b197B.js';   // b197B
-import { wholeB198B, applyB198B } from './effects-b198B.js';   // b198B
+import { wholeB198B, applyB198B, spellBounceB198B } from './effects-b198B.js';   // b198B
 import { wholeB197C, applyB197C } from './effects-b197C.js';   // b197C
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
@@ -4414,6 +4414,7 @@ export function compileEffectText(text, opts = {}) {
       return { ...made, effects: made.effects.map(e => (e === setX ? { ...e, amount: { kind: 'sum', parts: [base, { kind: 'times', n: per, of: setX.amount }] } } : e)) };
     }
     let r = compileEffectTextB57R(text, opts);
+    r = spellBounceB198B(r);   // b198B: "Return target spell to its owner's hand" offered no target (a permanent lookup)
     // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand
     if (r?.supported && (r.requirements || []).some(q => /\band up to (?:one|two|three|four|five|\w+) (?:other )?target\b/i.test(q.scope || '')))   // batch 76 review: also "and up to two target lands" (Nissa, Genesis Mage +1)
       return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };

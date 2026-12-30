@@ -204,4 +204,112 @@ section('Gift of Perfection');
   check('the next card is now on top', def(t, lib(t, 1)[0]) === 'Next', def(t, lib(t, 1)[0]));
 }
 
+
+section('Saproling Burst');
+{
+  const text = 'Fading 7\nRemove a fade counter from this enchantment: Create a green Saproling creature token. It has "This token\'s power and toughness are each equal to the number of fade counters on Saproling Burst."\nWhen this enchantment leaves the battlefield, destroy all tokens created with this enchantment. They can\'t be regenerated.';
+  const t = base(); main(t);
+  const b = perm(t, 0, 'Saproling Burst', 'Enchantment', text);
+  b.counters = { fade: 7 };
+  activate(t, b, /Saproling/);
+  const sap = () => bf(t, 0).filter(c => c.token);
+  check('one token, 6 fade counters', sap().length === 1 && b.counters.fade === 6, `${sap().length} ${b.counters.fade}`);
+  check('it is a 6/6', sap()[0] && pow(t, sap()[0]) === 6 && tough(t, sap()[0]) === 6);
+  activate(t, b, /Saproling/);
+  check('both are 5/5', sap().length === 2 && sap().every(c => pow(t, c) === 5 && tough(t, c) === 5), sap().map(c => pow(t, c)).join());
+  const bear = creature(t, 1, 'Theirs');
+  die(t, b);
+  check('the Burst left: the tokens are gone', sap().length === 0, sap().length);
+  check('other creatures stay', zone(t, bear) === 'battlefield');
+}
+
+section('Obscura Interceptor');
+{
+  const text = 'When this creature enters, it connives. When it connives this way, return up to one target spell to its owner\'s hand.';
+  const t = base(); main(t); mana(t); mana(t, 1);
+  top(t, 0, [sp('Drawn', 'Artifact', '')]);
+  const spell = mk(t, 1, 'hand', { ...sp('Their Thing', 'Instant', 'Draw a card.'), mana_cost: '{1}' });
+  mk(t, 0, 'hand', sp('Held', 'Instant', 'Draw a card.', { cost: '{1}' }));
+  t.game.flow.priority = { holderId: pid(t, 1), passed: [] };
+  const r = t.ctl.dispatch({ type: 'play', instanceId: spell.instanceId }, t.as(1));
+  const q = perm(t, 0, 'Obscura Interceptor', 'Creature — Octopus Wizard', text, { p: '3', t: '1' });
+  if (process.env.DBG) console.log('STACK', t.game.stack.map(x => x.label), t.game.log.slice(0,6).map(e=>e.text));
+  enters(t, q, d => (/discard/i.test(`${d.title} ${d.prompt}`) ? d.options.filter(o => /Drawn/.test(o.label)).map(o => o.id) : d.options?.find(o => /Their Thing/.test(o.label))?.id));
+  check('cast worked', r.ok, r.error);
+  check('their spell is back in their hand', zone(t, spell) === 'hand', zone(t, spell));
+  check('the nonland discard gave a counter', q.counters?.['+1/+1'] === 1, JSON.stringify(q.counters));
+}
+
+section('Iron Fist');
+{
+  const text = 'Whenever you cast a spell that targets a creature you control, Iron Fist gains "{T}: Iron Fist deals damage equal to his power to any other target" until end of turn.';
+  const t = base(); main(t); mana(t);
+  const f = perm(t, 0, 'Iron Fist, Living Weapon', 'Legendary Creature — Human Warrior Hero', text, { p: '3', t: '3' });
+  const foe = creature(t, 1, 'Foe', 3, 3);
+  check('no ability yet', !abilityRows(t.game, t.P(0), f).some(r => /damage/.test(r.ability.text)));
+  cast(t, sp('Pat', 'Instant', 'Target creature gets +0/+1 until end of turn.'), () => f.instanceId);
+  const row = abilityRows(t.game, t.P(0), f).find(r => /damage/.test(r.ability.text));
+  check('it has the ability now', !!row, JSON.stringify(abilityRows(t.game, t.P(0), f).map(r => r.ability.text)));
+  const life1 = life(t, 1);
+  const res = activate(t, f, /damage/, d => { const o = d.options?.map(x => x.id) || []; check('it cannot target itself', !o.includes(f.instanceId), o.join()); return foe.instanceId; });
+  check('3 damage kills the 3/3', res.ok && zone(t, foe) === 'graveyard', `${JSON.stringify(res)} ${zone(t, foe)}`);
+  check('tapped', f.tapped);
+}
+
+section('Brain Gorgers');
+{
+  const text = 'When you cast this spell, any player may sacrifice a creature of their choice. If a player does, counter Brain Gorgers.\nMadness {1}{B}';
+  for (const sac of [true, false]) {
+    const t = base(); main(t); mana(t);
+    const foe = creature(t, 1, 'Fodder');
+    const x = cast(t, sp('Brain Gorgers', 'Creature — Zombie', text, { p: '4', t: '2' }), d => (/Do you want to/.test(d.prompt) ? (sac ? 'do' : 'no') : undefined));
+    check(`sac=${sac}: Gorgers`, zone(t, x.c) === (sac ? 'graveyard' : 'battlefield'), zone(t, x.c));
+    check(`sac=${sac}: fodder`, zone(t, foe) === (sac ? 'graveyard' : 'battlefield'), zone(t, foe));
+  }
+  { // madness: discarded, it may be cast for its madness cost
+    const t = base(); main(t); mana(t);
+    const g = mk(t, 0, 'hand', { ...sp('Brain Gorgers', 'Creature — Zombie', text, { p: '4', t: '2' }), mana_cost: '{3}{B}' });
+    moveCard(t.game, g.instanceId, 'graveyard', { moveReason: 'discard' });
+    queueTriggers(t.game, { type: 'discard', sourceId: g.instanceId, playerId: pid(t, 0), controllerId: pid(t, 0), definitionId: g.definitionId });
+    settle(t, d => (/Do you want to/.test(d.prompt) ? 'no' : undefined));
+    check('madness: cast onto the battlefield', zone(t, g) === 'battlefield', `${zone(t, g)} ${asked.map(d => d.title).join(' | ')}`);
+  }
+}
+
+section('Nita');
+{
+  const text = '{2}, Sacrifice another creature: Exile target instant or sorcery card from an opponent\'s graveyard. You may cast it this turn, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead. Activate only as a sorcery.';
+  const t = base(); main(t); mana(t);
+  const n = perm(t, 0, 'Nita', 'Legendary Creature — Human Advisor', text, { p: '3', t: '3' });
+  const food = creature(t, 0, 'Food Bear');
+  const bolt = GY(t, 1, sp('Zap', 'Instant', 'Zap deals 2 damage to any target.', { cost: '{R}' }));
+  t.game.phase = 'declare-attackers';
+  check('not at instant speed', !activate(t, n, /Exile target/).ok);
+  main(t);
+  const res = activate(t, n, /Exile target/, d => [bolt.instanceId, food.instanceId].find(id => d.options?.some(o => o.id === id)));
+  check('activated', res.ok, JSON.stringify(res));
+  check('the creature was sacrificed', zone(t, food) === 'graveyard', zone(t, food));
+  check('the card is exiled', zone(t, bolt) === 'exile', zone(t, bolt));
+  const l = life(t, 1);
+  const r = t.ctl.dispatch({ type: 'play', instanceId: bolt.instanceId }, t.as(0));
+  settle(t, () => pid(t, 1));
+  check('cast from their exile', r.ok && life(t, 1) === l - 2, `${r.error} ${l} -> ${life(t, 1)}`);
+  check('then exiled, not put into the graveyard', zone(t, bolt) === 'exile', zone(t, bolt));
+}
+
+
+section('old bug: "Return target spell to its owner\'s hand" offered no target');
+{
+  const t = base(); main(t); mana(t); mana(t, 1);
+  const theirs = mk(t, 1, 'hand', { ...sp('Their Thing', 'Instant', 'Draw a card.'), mana_cost: '{1}' });
+  const rep = mk(t, 0, 'hand', { ...sp('Reprieve', 'Instant', 'Return target spell to its owner\'s hand.\nDraw a card.'), mana_cost: '{1}' });
+  t.game.flow.priority = { holderId: pid(t, 1), passed: [] };
+  t.do(1, { type: 'play', instanceId: theirs.instanceId });
+  if (t.game.flow.priority?.holderId === pid(t, 1)) t.do(1, { type: 'pass' });
+  const r = t.ctl.dispatch({ type: 'play', instanceId: rep.instanceId }, t.as(0));
+  settle(t);
+  check('cast', r.ok, r.error);
+  check('their spell went back to hand', zone(t, theirs) === 'hand', zone(t, theirs));
+}
+
 done();

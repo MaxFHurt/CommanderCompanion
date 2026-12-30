@@ -1,4 +1,5 @@
 import { preventedB195B } from './effects-b195B.js';   // b195B
+import { burstSizeB198B } from './effects-b198B.js';   // b198B
 import { grantedToxicB197A, gimliIndestructibleB197A } from './effects-b197A.js';   // b197A
 import { ptB196B } from './effects-b196B.js';   // b196B
 import { printedDef, withOverlay } from './overlay.js';
@@ -353,6 +354,7 @@ function honeBonus(game, card) {
 const featherB196C = card => Number(card?.counters?.feather || 0) > 0 && (card.temporaryEffects || []).some(e => e?.kind === 'b196C-feather');
 function baseB196C(game, card, key) {
   if (key === 'power' && (card?.temporaryEffects || []).some(e => e?.kind === 'b196C-base-hand')) { const p = controllerOf(game, card); if (p) return (p.deck?.hand || []).length; }
+  { const burst = burstSizeB198B(game, card); if (burst !== null) return burst; }   // b198B: Saproling Burst tokens
   return featherB196C(card) ? (key === 'power' ? 3 : 1) : null;
 }
 function rawPower(card, def, game) {

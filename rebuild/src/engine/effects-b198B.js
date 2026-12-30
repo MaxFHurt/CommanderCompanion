@@ -67,6 +67,33 @@ export function wholeB198B(text, compileFn, sourceName = 'This card') {
   }
   // Gift of Perfection
   if (l === 'each opponent reveals cards from the top of their library until they reveal a creature card. assimilate one of the creature cards revealed this way. then each opponent puts the other cards they revealed this way on the bottom of their library in a random order') return one('b198B-gift');
+  // Nita: the b151A Dire Fleet Daredevil words, with the ability's timing restriction (legal.js reads that from the ability).
+  if ((m = s.match(/^(Exile target instant or sorcery card from an opponent's graveyard\. You may cast it this turn, and mana of any type can be spent to cast that spell\. If that spell would be put into (?:a|your) graveyard, exile it instead)\. Activate only as a sorcery$/i))) {
+    const r = c(`${m[1]}.`);
+    return ok(r) && r.effects.some(e => e.exileInstead) ? done(r.effects, r.requirements) : null;
+  }
+  // Obscura Interceptor: the connive, then the reflexive return (nothing else can join the stack in between).
+  if (l === "it connives. when it connives this way, return up to one target spell to its owner's hand") {
+    const a = c('It connives.'), b = c("Return up to one target spell to its owner's hand.");
+    return ok(a) && ok(b) && b.requirements[0]?.kind === 'stack-target' ? done([...a.effects, ...b.effects.map(e => ({ ...e, bind: 'b198Bspell' }))], [...a.requirements, { kind: 'stack-target', bind: 'b198Bspell', scope: 'spell', label: 'up to one target spell', optional: true }]) : null;
+  }
+  // "<This> deals damage equal to his power to any other target" (Iron Fist's granted ability).
+  if ((m = l.match(/^(.+?) deals damage equal to (?:his|her|its|their) power to any other target$/)) && (m[1] === me || m[1] === me.split(',')[0] || m[1] === 'this creature')) {
+    const r = c('This creature deals damage equal to its power to any target.');
+    return ok(r) && r.requirements.length === 1 ? done(r.effects, [{ ...r.requirements[0], notSource: true, label: 'any other target' }]) : null;
+  }
+  // Iron Fist: it has the ability until end of turn.
+  if ((m = s.match(/^(.+?) gains "(\{T\}: [^"]+ deals damage equal to (?:his|her|its|their) power to any other target)" until end of turn$/i)) && m[1].toLowerCase() === me.split(',')[0]) {
+    return done([{ kind: 'grant-text', bind: 'sourceId', texts: [`${m[2]}.`], until: 'turn' }]);
+  }
+  // Brain Gorgers: a player's sacrifice counters the spell (cast trigger).
+  if (l === `any player may sacrifice a creature of their choice. if a player does, counter ${me}`) {
+    return done([{ kind: 'b161C-any-player', bind: 'b198Bany', skip: 1 }, { kind: 'b198B-counter-self' }],
+      [{ kind: 'b161C-any-player', bind: 'b198Bany', how: 'sacrifice', n: 1, type: 'creature', label: 'sacrifice a creature' }]);
+  }
+  // Saproling Burst
+  if ((m = s.match(/^(Create a green Saproling creature token)\. It has "This token's power and toughness are each equal to the number of fade counters on (.+?)\."?$/i)) && m[2].toLowerCase() === me) return one('b198B-burst-token');
+  if (l === "destroy all tokens created with this enchantment. they can't be regenerated") return one('b198B-burst-end');
   return null;
 }
 
@@ -104,6 +131,26 @@ export function applyB198B(game, controllerId, effect, bindings, notes, apply, e
     const id = bindings[effect.bind], hit = id && locateCardInGame(game, id);
     if (hit?.zone !== 'graveyard') { notes.push('The card is no longer in that graveyard.'); return true; }
     assimilate(game, controllerId, id, notes, emit, apply);
+    return true;
+  }
+  if (effect.kind === 'b198B-counter-self') {
+    const obj = (game.stack || []).find(x => x.kind === 'spell' && x.card?.instanceId === bindings.sourceId);
+    if (!obj) return true;
+    bindings.__b198Bself = obj.id;
+    apply([{ kind: 'counter-spell', bind: '__b198Bself' }]);
+    return true;
+  }
+  if (effect.kind === 'b198B-burst-token') {
+    const before = new Set(game.players.flatMap(p => p.deck.battlefield.map(c => c.instanceId)));
+    apply([{ kind: 'create-token', amount: 1, name: 'Saproling', power: 0, toughness: 0, colors: ['G'], typeLine: 'Token Creature \u2014 Saproling', keywords: [], marksB198B: true }]);
+    for (const c of game.players.flatMap(p => p.deck.battlefield)) if (!before.has(c.instanceId) && c.token) c.burstB198B = bindings.sourceId;
+    return true;
+  }
+  if (effect.kind === 'b198B-burst-end') {
+    for (const c of game.players.flatMap(p => [...p.deck.battlefield]).filter(x => x.burstB198B === bindings.sourceId)) {
+      bindings.__b198Bt = c.instanceId;
+      apply([{ kind: 'destroy', bind: '__b198Bt', noRegen: true }]);
+    }
     return true;
   }
   if (effect.kind === 'b198B-gift') {
@@ -149,4 +196,21 @@ export function revealDragonB198B(game, player, card, def, ask) {
 /** effects-b186C.js uncounterableB186C: the Dragon was revealed, or one was controlled as the spell was cast. */
 export function uncounterableB198B(obj, text) {
   return DRAGON_LINE.test(String(text)) && !!(obj?.effectBindings?.revealedDragonB198B || obj?.castStateB188C?.dragon);
+}
+
+/** combat.js: a Saproling Burst token's power and toughness (the fade counters on the Burst; 0 once it has left). */
+export function burstSizeB198B(game, card) {
+  if (!card?.burstB198B) return null;
+  const hit = onField(game, card.burstB198B);
+  return hit ? Number(hit.card.counters?.fade || 0) : 0;
+}
+
+/** effects.js compileEffectText: a "target spell" that is only bounced is a spell on the stack, not a permanent. */
+export function spellBounceB198B(r) {
+  const spell = q => q.kind === 'target' && /^target spell(?: you don't control)?$/i.test(String(q.scope || '').replace(/\u2019/g, "'"));
+  if (!r?.supported || !(r.requirements || []).some(spell)) return r;
+  return { ...r, requirements: r.requirements.map(q => {
+    if (!spell(q) || !(r.effects || []).some(e => e.kind === 'bounce' && e.bind === q.bind)) return q;
+    return { kind: 'stack-target', bind: q.bind, scope: 'spell', label: q.label, ...(/you don/i.test(q.scope) ? { notYours: true } : {}), ...(q.optional ? { optional: true } : {}) };
+  }) };
 }
