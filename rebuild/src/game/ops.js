@@ -48,6 +48,7 @@ import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
 import { gatherB193B } from '../engine/effects-b193B.js';   // b193B
+import { gatherB194B } from '../engine/effects-b194B.js';   // b194B
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -1123,7 +1124,7 @@ function runActivate(game, op, ask) {
   }
   if (ability.sacrificeMany) {
     const { n, word } = ability.sacrificeMany;
-    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && new RegExp(`\\b${word}s?\\b`, 'i').test(`${defOf(game, c)?.typeLine || ''} ${defOf(game, c)?.name || ''}`));   // a Treasure token's type line has no subtype: its name does
+    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && (!ability.sacrificeMany.tokensOnly || c.token) && new RegExp(`\\b${word}s?\\b`, 'i').test(`${defOf(game, c)?.typeLine || ''} ${defOf(game, c)?.name || ''}`));   // a Treasure token's type line has no subtype: its name does
     if (rows.length < n && !force) throw new GameError(`You need ${n} ${word}s to sacrifice.`);
     if (rows.length) {
       const picked = rows.length === n ? rows.map(c => c.instanceId) : ask('cost:sacrifice-many', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose ${n} ${word}s to sacrifice.`, min: n, max: n, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) }));
@@ -1812,6 +1813,7 @@ function runResolve(game, op, ask) {
   gatherB191B(game, top, player, bindings, ask);   // b191B
   gatherB192B(game, top, player, bindings, ask);   // b192B
   gatherB193B(game, top, player, bindings, ask);   // b193B
+  gatherB194B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b194B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
   // Dredge: for each card a player would draw from this, that player may dredge instead (asked of that player now, done as it

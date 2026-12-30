@@ -330,6 +330,7 @@ function putSpellOnStack(game, player, action, deck) {
     paid.zone = 'graveyard';
     paid.tapped = false;
     const owner = ownerFor(game, paid, player);
+    if (!paid.token) paid.fromBattlefieldTurn = game.turnNumber;   // b194B: sacrificed as a cost: put there from the battlefield this turn
     if (!paid.token)
       owner.deck.graveyard.push(paid);
     emit(game, { type: 'sacrificed', sourceId: paid.instanceId, definitionId: paid.definitionId, controllerId: fromController, ownerId: paid.ownerId, typeLine: def?.typeLine || '', token: !!paid.token, cost: true });
@@ -520,6 +521,7 @@ function payAbilityCosts(game, player, action, deck) {
       if (!paid.token)
         owner.deck.graveyard.push(paid);
       if (fromZone === 'battlefield') {
+        if (!paid.token) paid.fromBattlefieldTurn = game.turnNumber;   // b194B
         emit(game, { type: 'sacrificed', sourceId: paid.instanceId, definitionId: paid.definitionId, controllerId: fromController, ownerId: paid.ownerId, typeLine: def?.typeLine || '', token: !!paid.token, cost: true });
         emit(game, { type: 'leaves-battlefield', sourceId: paid.instanceId, definitionId: paid.definitionId, controllerId: fromController, ownerId: paid.ownerId, destination: 'graveyard', typeLine: def?.typeLine || '', wasTapped });
         if (/Creature/i.test(def?.typeLine || ''))
@@ -537,6 +539,7 @@ function payAbilityCosts(game, player, action, deck) {
       const last = leaveBattlefield(sacrificed);
       action.sacLastCounters = { ...(last.counters || {}) };   // "the number of charge counters on this artifact" (Ratchet Bomb) reads what it had as it was sacrificed
       sacrificed.zone = 'graveyard';
+      if (!sacrificed.token) sacrificed.fromBattlefieldTurn = game.turnNumber;   // b194B
       sacrificed.tapped = false;
       const owner = ownerFor(game, sacrificed, player);
       if (!sacrificed.token)
@@ -1195,6 +1198,7 @@ export function createTransactionEngine(game) {
             if (!paid.token)
               owner.deck.graveyard.push(paid);
             if (fromZone === 'battlefield') {
+              if (!paid.token) paid.fromBattlefieldTurn = game.turnNumber;   // b194B
               emit(game, { type: 'sacrificed', sourceId: paid.instanceId, definitionId: paid.definitionId, controllerId: fromController, ownerId: paid.ownerId, typeLine: def?.typeLine || '', token: !!paid.token, cost: true });
               emit(game, { type: 'leaves-battlefield', sourceId: paid.instanceId, definitionId: paid.definitionId, controllerId: fromController, ownerId: paid.ownerId, destination: 'graveyard', typeLine: def?.typeLine || '', wasTapped });
               if (/Creature/i.test(def?.typeLine || ''))

@@ -171,6 +171,7 @@ export function staticAbilitySupport(definition) {
     }
     if (/^You may cast this card from your graveyard by paying (?:\{[^}]+\})+ and exiling (?:two|three|four|five) other cards from your graveyard rather than paying its mana cost\.$/i.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b181C: casting.js escapeCost (Squee)
     if (/^You may cast this card from your graveyard by discarding two cards in addition to paying its other costs\.$/i.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b185C: casting.js (Rona)
+    if (/^(?:Body Thief \u2014 )?You may play lands and cast spells from among cards exiled with this creature\. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it\.$/i.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b194B: Intellect Devourer (effects-b194B.js grants the permission as it exiles)
     if (isEntryStatic(line)) { rows.push({ text: line, supported: true, family: 'entry-choice' }); continue; }   // entry.js
     if (/^Devoid\b/i.test(line)) { rows.push({ text: line, supported: true, family: 'keyword/colour' }); continue; }   // b172A: the card's colours come from its data (a devoid card has none): Hope-Ender Coatl
     if (/^Mounts and Vehicles you control have haste\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'continuous' }); continue; }   // b170B: combat.js cardHasKeyword (Kolodin)
