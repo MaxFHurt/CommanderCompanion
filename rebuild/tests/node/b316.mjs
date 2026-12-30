@@ -279,4 +279,20 @@ run('with flying', () => {
   const h = put(t, 0, HG), o = put(t, 0, BEAR), o2 = put(t, 0, BEAR); h.counters = { '+1/+1': 2 }; o.counters = { '+1/+1': 1 };
   check('Hagra: creatures with a +1/+1 counter have menace, others not', JSON.stringify([h, o, o2].map(x => cardHasKeyword(at(t, x), D(t, at(t, x)), 'menace', t.game))) === '[true,true,false]');
 });
+section('batch 82 review: "When you next cast an instant or sorcery spell this turn" ends with the turn');
+run('next-cast copy expires', () => {
+  const r = compileEffectText('When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.', { sourceName: 'N' });
+  const t = setup(); applyEffects(t.game, pid(t, 0), r.effects, {});
+  check('the watcher is set', (t.game.delayedTriggers || []).length === 1);
+  t.game.turnNumber += 2;
+  cast(t, 0, card('Test Cantrip', 'Instant', 'Draw a card.', { mv: 1, cost: '{1}' }));
+  check('two turns later it is gone and does not copy', !(t.game.delayedTriggers || []).length && !t.game.stack?.length, JSON.stringify((t.game.delayedTriggers || []).length));
+});
+section('batch 82 review: with power greater than this creature power, targets');
+run('greater power scope', () => {
+  const EW = card('Test Knight', 'Creature — Knight', '', { mv: 4, pt: ['4', '4'] });
+  const t = setup(), me = put(t, 0, EW), small = put(t, 1, BEAR), big = put(t, 1, BIG);
+  const ids = candidatesFor(t.game, { kind: 'target', scope: "target creature an opponent controls with power greater than this creature's power" }, t.P(0), at(t, me)).map(o => o.id);
+  check('only the bigger creature', ids.includes(big.instanceId) && !ids.includes(small.instanceId), JSON.stringify(ids));
+});
 done();

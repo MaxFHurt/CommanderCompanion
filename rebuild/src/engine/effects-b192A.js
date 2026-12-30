@@ -123,6 +123,8 @@ export const WORDING_B192A = /^Whenever (?:a goaded creature attacks|a player at
 export function triggerMatchB192A(game, t, event, row) {
   if (!WORDING_B192A.test(t)) return undefined;
   if (/attacks one of your opponents/i.test(t)) {
+    // batch 82 review: only Breena has the life check; Ellie, Brick Master and Combat Calligrapher keep the general match.
+    if (!/if that opponent has more life than another of your opponents/i.test(String(row?.definition?.oracleText || ''))) return undefined;
     // Breena: one trigger per attacked opponent, and only if they have more life than another of your opponents.
     const mine = row?.player?.playerId, them = playerOf(game, event.defenderId);
     return event.type === 'attacked-player' && !!(event.directAttackers || []).length && !!them && them.playerId !== mine

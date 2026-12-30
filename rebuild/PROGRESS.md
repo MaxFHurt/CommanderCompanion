@@ -5,6 +5,28 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 82 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81)
+
+FIFTH PASS, from the top again: the most popular cards still by hand (list /tmp/p14/rest5.txt = audit r51's by-hand cards minus those
+read in batches 74-81; a fresh audit was killed twice by container restarts). src/engine/effects-b192A-C.js, tests b350-b352: about
+106 more cards read automatically, every one's compiled effects read (Return of the Wildspeaker, Genesis Wave, Past in Flames,
+Settle the Wreckage, Reveillark, Spellstutter Sprite, Teferi Hero of Dominaria, Mimic Vat, Court of Ambition, Thief of Sanity,
+Professor Onyx, Ral Crackling Wit, Eerie Ultimatum, Patriarch's Bidding, Krark the Thumbless, Jodah the Unifier, World at War …).
+LIVE FIXES. Review: "When you next cast an instant or sorcery spell this turn, copy it" never ended and copied a spell turns later
+(triggers.js dueDelayedTriggers: sameTurn spell-cast watchers end with their turn); Breena's life check had been put on every "Whenever a player attacks one of your opponents" trigger (Ellie, Combat Calligrapher). Agents: "You may cast … spells as though they
+had flash" did nothing (Leyline of Anticipation, Vedalken Orrery, Yeva); lands entering with counters got none (Gemstone Mine,
+Vivid lands); "… enters with an additional +1/+1 counter" did nothing (Metallic Mimic, Renata, Giada); "cost {1} less for each …"
+always took off 1 (Animar, Hamza, Mizzix, Magnus …); firebending was not implemented (~26 cards); a copied permanent spell vanished
+instead of becoming a token; "put into a graveyard this way" ignored milled/discarded cards; spell-cast triggers ignored "during your
+turn" and "from your hand/graveyard"; "Creature tokens you control have haste" never applied; Odric counted as having every keyword
+it names; "artifact or creature" activated targets refused with no artifact; "No more than one creature can attack" unenforced;
+Sagas with a named "Search your library" chapter went by hand.
+Leads: "Target Aura or Equipment you control" offers only Equipment; creatures put onto the battlefield from a graveyard skip
+"enters with N counters"; Master Biomancer, Kalain, Dearly Departed not covered by the entry-counter fix; Hinata and The Kenriths'
+Royal Funeral still a flat 1 off; Aluren's flash unread; extra combat from the first main phase loses the main phase between
+(Aggravated Assault); emblem ids can collide; copy-of tokens have no mana value; "Do this only once each turn" used up on decline;
+"When … dies, you may exile that card" compiles as a battlefield exile (fixed for Mimic Vat only).
+
 ## Card rules long tail, Phase 14 batch 81 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43, batches 70-80 are live in 1.0.42)
 
 The last 147 ranked cards of the fourth-pass list (ranks after 30,691; src/engine/effects-b191A-C.js, tests b347-b349): about 77 more
@@ -1386,7 +1408,7 @@ UP.roles2 (reading.js roles2Fix): 417 cards change role, mostly draw -192 and pr
 
 - **Live build:** 1.0.0-rebuild.131 = **version 1.0.2** (Deck Builder 1.0.2, build 233). Before: 1.0.0-rebuild.130 = version 1.0.1 (Deck Builder 1.0.1, build 232); before that: 1.0.0-rebuild.129 = version 1.0 (Deck Builder 1.0.0, build 231)
 - **Top 1,000:** 1,000 run by themselves (all done).
-- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-80 (live in 1.0.42) and 81 (30 Dec, branch) add about 830 more (audit r51: batches 70-73 make 28,473). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
+- **Whole catalog:** 28,202 of 32,309 (about 87%; Scryfall oracle file of 8 Dec 2026; Phase 14 batch 69, live in 1.0.16); batches 70-80 (live in 1.0.42) and 81-82 (30 Dec, branch) add about 935 more (audit r51: batches 70-73 make 28,473). Before: 22,630 of 32,300 (build 103, long-tail batch 2).
   Build 101: 21,958. About 9,670 still need something done by hand, each wording now covering only a
   handful of cards. Of the 272 cards batch 1 sent back to "by hand" for being misread, 178 now run correctly; 94 remain.
 - **Status: active** (owner, 13 Nov): order of work in `ROADMAP.md`. Build 52 fixed the
