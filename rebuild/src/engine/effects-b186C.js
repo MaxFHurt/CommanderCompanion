@@ -4,6 +4,7 @@
 //  Blightning, Caught in the Crossfire, Doom Foretold, Sontaran General, Impetuous Devils, Unyielding Gatekeeper,
 //  Profane Procession, Assimilate Essence, Demonfire, Sadistic Sacrament, Surge Engine, The Biblioplex, Dragonrage, Echo Mage,
 //  Tazri, Mordor on the March.
+import { uncounterableB198B } from './effects-b198B.js';   // b198B
 import { definitionFor, locateCardInGame, moveCard, exiledWith, makeTokenB116B, copyableDef } from './effects.js';
 import { canTarget } from '../game/requirements.js';
 import { cardHasKeyword } from './combat.js';
@@ -113,6 +114,7 @@ export function activationPartB186C(s) {
 /** Demonfire with hellbent can't be countered (effects.js counter-spell). */
 export function uncounterableB186C(game, obj) {
   const text = String(definitionFor(game, obj?.card)?.oracleText || '');
+  if (uncounterableB198B(obj, text)) return true;   // b198B
   if (/Hellbent \u2014 If you have no cards in hand, this spell can[\u2019']t be countered/i.test(text) && !(playerOf(game, obj.controllerId)?.deck?.hand || []).length) return true;
   // batch 76 review: Banefire "If X is 5 or more, this spell can't be countered" (was never counterable at any X); Exquisite Firecraft's spell mastery.
   const bx = text.match(/\bIf X is (\d+) or more, this spell can[\u2019']t be countered/i);
