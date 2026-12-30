@@ -214,7 +214,7 @@ import { wholeB195B, applyB195B, stripCastLineB195B } from './effects-b195B.js';
 import { wholeB196B, applyB196B } from './effects-b196B.js';   // b196B
 import { wholeB195C, applyB195C } from './effects-b195C.js';   // b195C
 import { wholeB196C, applyB196C } from './effects-b196C.js';   // b196C
-import { wholeB197A, applyB197A } from './effects-b197A.js';   // b197A
+import { wholeB197A, applyB197A, gimliIndestructibleB197A } from './effects-b197A.js';   // b197A
 import { wholeB179C, applyB179C, conditionHoldsB179C } from './effects-b179C.js';   // b179C
 import { wholeB168B, conditionHoldsB168B, amountB168B } from './effects-b168B.js';   // b168B
 import { wholeB169A, conditionHoldsB169A, applyB169A } from './effects-b169A.js';   // b169A
@@ -375,9 +375,10 @@ function hasKeyword(card, def, name) {
     return true;
   return (card?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e.enabled !== false && String(e.keyword || '').toLowerCase() === k);
 }
-export function isIndestructible(card, def) {   // b126B: the latest "loses indestructible until end of turn" (Exterminatus, Spectacular Pileup) wins over the printed keyword
+export function isIndestructible(card, def, game = null) {   // b126B: the latest "loses indestructible until end of turn" (Exterminatus, Spectacular Pileup) wins over the printed keyword
   const last = [...(card?.temporaryEffects || [])].reverse().find(e => e?.kind === 'keyword' && String(e.keyword || '').toLowerCase() === 'indestructible');
   if (last && last.enabled === false) return false;
+  if (game && def?.name === 'Gimli, Mournful Avenger') return !!last || gimliIndestructibleB197A(game, card, def);   // b197A: its "as long as" line is no printed keyword
   return hasKeyword(card, def, 'Indestructible');
 }
 /** A card changing zones becomes a new object: it stops being face down and forgets how it was cast. */
@@ -905,7 +906,7 @@ export function checkLethal(game, targetId, notes, bindings) {
   const lethal = toughness <= 0 || Number(hit.card.damageMarked || 0) >= toughness || !!hit.card.deathtouchDamage;
   if (!lethal)
     return;
-  if (toughness > 0 && (isIndestructible(hit.card, d) || regenerates(game, hit.card, notes)))
+  if (toughness > 0 && (isIndestructible(hit.card, d, game) || regenerates(game, hit.card, notes)))
     return;
   const name = d?.name || 'Creature';
   moveCard(game, targetId, 'graveyard', { onEvent: e => emit(bindings, e) });
@@ -1615,7 +1616,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         const hit = locateCardInGame(game, id);
         if (!hit || (hit.zone !== 'battlefield' && !(effect.kind === 'exile-many' && hit.zone === 'graveyard'))) continue;   // batch 10 review: "Exile four target cards from a single graveyard" (Pestilent Cauldron)
         const d = definitionFor(game, hit.card), n = cardName(game, hit.card);
-        if (effect.kind === 'destroy-many' && isIndestructible(hit.card, d)) { notes.push(`${n} is indestructible.`); continue; }
+        if (effect.kind === 'destroy-many' && isIndestructible(hit.card, d, game)) { notes.push(`${n} is indestructible.`); continue; }
         if (effect.kind === 'destroy-many' && regenerates(game, hit.card, notes, !!effect.noRegen)) continue;
         const was = { id, controllerId: hit.card.controllerId || hit.player?.playerId, definitionId: hit.card.definitionId, typeLine: definitionFor(game, hit.card)?.typeLine || '', token: !!hit.card.token };
         moveCard(game, id, effect.kind === 'exile-many' ? 'exile' : 'graveyard', { onEvent: e => emit(bindings, e) });
@@ -1968,7 +1969,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (!hit || hit.zone !== 'battlefield')
           continue;
         const d = definitionFor(game, hit.card);
-        if (effect.to === 'graveyard' && effect.destroy && (isIndestructible(hit.card, d) || (regenerates(game, hit.card, notes, !!effect.noRegen))))
+        if (effect.to === 'graveyard' && effect.destroy && (isIndestructible(hit.card, d, game) || (regenerates(game, hit.card, notes, !!effect.noRegen))))
           continue;
         const was = { id, controllerId: hit.card.controllerId || hit.player?.playerId, definitionId: hit.card.definitionId, typeLine: definitionFor(game, hit.card)?.typeLine || '', token: !!hit.card.token };
         moveCard(game, id, effect.to, { onEvent: e => emit(bindings, e), ...(effect.sacrifice ? { moveReason: 'sacrifice' } : {}) });
@@ -2042,7 +2043,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
         if (!hit || hit.zone !== 'battlefield')
           continue;
         const d = definitionFor(game, hit.card);
-        if (isIndestructible(hit.card, d)) {
+        if (isIndestructible(hit.card, d, game)) {
           notes.push(`${d?.name || 'Permanent'} is indestructible and is not destroyed.`);
           continue;
         }
@@ -2082,7 +2083,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       if (!hit || hit.zone !== 'battlefield')
         throw new Error('The selected permanent is no longer on the battlefield.');
       const d = definitionFor(game, hit.card), name = d?.name || 'Permanent';
-      if (effect.kind === 'destroy' && isIndestructible(hit.card, d)) {
+      if (effect.kind === 'destroy' && isIndestructible(hit.card, d, game)) {
         notes.push(`${name} is indestructible and is not destroyed.`);
         continue;
       }

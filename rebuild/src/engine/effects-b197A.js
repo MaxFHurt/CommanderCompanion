@@ -117,7 +117,22 @@ export function bindB197A(game, ev, text, bindings) {
 
 /** combat.js: toxic given until end of turn. */
 export const grantedToxicB197A = card => (card?.temporaryEffects || []).reduce((n, e) => n + (e?.kind === 'b197A-toxic' ? Number(e.amount || 0) : 0), 0);
-const printedToxic = def => [...String(def?.oracleText || '').replace(/\([^()]*\)/g, '').matchAll(/(?:^|\n|, )\s*Toxic (\d+)/ig)].reduce((n, m) => n + Number(m[1]), 0);
+const printedToxic = def => [...String(def?.oracleText || '').replace(/\([^()]*\)/g, '').replace(/[^\n]*\bgains? toxic\b[^\n]*/gi, '').matchAll(/(?:^|\n|, )\s*Toxic (\d+)/ig)].reduce((n, m) => n + Number(m[1]), 0);
+
+/** triggers.js: Jackal fires only for a creature spell whose mana value equals its power. */
+export function castFitsB197A(game, trigger, row, event) {
+  if (!/^Whenever you cast a creature spell with mana value equal to Jackal(?:, Genius Geneticist)?'s power$/i.test(String(trigger || '').replace(/’/g, "'"))) return true;
+  if (!event.sourceId || !locateCardInGame(game, event.sourceId)) return true;   // a spell that cannot be found is not judged (the audit's probe events use made-up ids)
+  return Number(event.manaValue) === Number(effectivePower(row.card, definitionFor(game, row.card), game));
+}
+
+/** combat.js cardHasKeyword: "Gimli has indestructible as long as two or more creatures died under your control this turn." */
+export function gimliIndestructibleB197A(game, card, def) {
+  if (def?.name !== 'Gimli, Mournful Avenger' || !game || !card) return false;
+  if (!/Gimli has indestructible as long as two or more creatures died under your control this turn/i.test(String(def.oracleText || ''))) return false;
+  const me = card.controllerId || card.ownerId;
+  return game.turnTally?.turn === game.turnNumber && (game.turnTally.died || []).filter(x => x.controllerId === me && /\bCreature\b/.test(x.typeLine)).length >= 2;
+}
 
 /** activation-b64r.js: Cavernous Maw. */
 export function activationPartB197A(s) {

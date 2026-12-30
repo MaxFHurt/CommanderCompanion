@@ -1,5 +1,5 @@
 import { preventedB195B } from './effects-b195B.js';   // b195B
-import { grantedToxicB197A } from './effects-b197A.js';   // b197A
+import { grantedToxicB197A, gimliIndestructibleB197A } from './effects-b197A.js';   // b197A
 import { ptB196B } from './effects-b196B.js';   // b196B
 import { printedDef, withOverlay } from './overlay.js';
 import { selfPtB190A } from './effects-b190A.js';   // b190A
@@ -405,6 +405,7 @@ export function cardHasKeyword(card, def, name, game = null) {
     return false;
   // b195A: "Zurgo and Ojutai has hexproof as long as it entered this turn."
   if (game && low === 'hexproof' && def?.name === 'Zurgo and Ojutai' && card?.enteredTurn === game.turnNumber) return true;
+  if (low === 'indestructible' && gimliIndestructibleB197A(game, card, def)) return true;   // b197A
   // b179C: Mammoth Harness "Enchanted creature loses flying." (an attached Aura/Equipment that takes the keyword away; a keyword granted by a temporary effect still counts)
   if (game && card && low && !tempEffects(card, 'keyword').some(e => e.enabled !== false && String(e.keyword || '').toLowerCase() === low)) {
     for (const q of game.players || []) for (const a of q.deck?.battlefield || []) {
@@ -485,7 +486,7 @@ function locatePlayer(game, id) { return game.players.find(p => p.playerId === i
 function findPermanent(game, id) { for (const player of game.players || []) { const card = (player.deck?.battlefield || []).find(c => c.instanceId === id); if (card) return { player, card }; } return null; }
 function locateCard(player, id) { return player?.deck?.battlefield?.find(c => c.instanceId === id) || null; }
 function commanderFor(player, card) { return player?.commanders?.find(c => c.cardId === card?.definitionId && c.zone === 'battlefield') || null; }
-function toxicValue(def) { const ms = [...String(def?.oracleText || '').matchAll(/\bToxic\s+(\d+)\b/ig)]; return ms.reduce((n, m) => n + Number(m[1] || 0), 0); }
+function toxicValue(def) { const ms = [...String(def?.oracleText || '').replace(/[^\n]*\bgains? toxic\b[^\n]*/gi, '') /* b197A: a line that grants toxic is not the creature's own (Plague Nurse counted 3) */.matchAll(/\bToxic\s+(\d+)\b/ig)]; return ms.reduce((n, m) => n + Number(m[1] || 0), 0); }
 function isIndestructible(card, def, game) { return kw(card, def, 'Indestructible', game); }
 function isDeathtouch(card, def, game) { return kw(card, def, 'Deathtouch', game); }
 function isLifelink(card, def, game) { return kw(card, def, 'Lifelink', game); }
