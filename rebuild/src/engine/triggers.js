@@ -1,6 +1,6 @@
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
 import { triggerMatchB194A } from './effects-b194A.js';   // b194A
-import { triggerMatchB195A } from './effects-b195A.js';   // b195A
+import { triggerMatchB195A, batchB195A } from './effects-b195A.js';   // b195A
 import { dueB190A } from './effects-b190A.js';   // b190A
 import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
 import { entryCountersB192C } from './effects-b192C.js';   // b192C
@@ -852,6 +852,7 @@ export function collectTriggers(game, event) {
         && !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"|eventAmount/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || []))
         && (game.pendingTriggers || []).some(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId && r.event?.controllerId === event.controllerId))
         continue;
+      if (batchB195A(game, row, ability, event)) continue;   // b195A: Zurgo and Ojutai triggers once per damaged player
       const batchIdsB149C = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && (batchPutB149C(ability.effect) || batchIdsB151C(ability.effect));   // b149C   // b151C: Celes needs the cards of the batch: "put them / one of them onto the battlefield" (Hedge Shredder, Colossal Grave-Reaver) need the cards of the batch
       const oneOrMore = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
         && (batchIdsB149C || /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));

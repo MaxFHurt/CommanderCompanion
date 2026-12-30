@@ -95,6 +95,14 @@ export function triggerMatchB195A(game, row, t, event) {
     && Number(event.amount || 0) > 0 && !!event.controllerId && event.controllerId !== row.player.playerId;
 }
 
+/** triggers.js: the Dragons that hit one player at the same time make ONE Zurgo and Ojutai trigger (it was one per Dragon). */
+export function batchB195A(game, row, ability, event) {
+  if (row.definition?.name !== 'Zurgo and Ojutai' || event.type !== 'combat-damage-player') return false;
+  const waiting = (game.pendingTriggers || []).find(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId);
+  if (waiting) waiting.event.cardIds = [...(waiting.event.cardIds || [waiting.event.sourceId]), event.sourceId];
+  return !!waiting;
+}
+
 function auraHosts(game, card, pid) {
   const def = definitionFor(game, card), want = enchantTarget(def), who = playerOf(game, pid);
   if (/^(?:player|opponent)$/.test(want)) return living(game).filter(p => want === 'player' || p.playerId !== pid).map(p => ({ id: p.playerId, label: p.displayName }));

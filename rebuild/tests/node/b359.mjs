@@ -285,6 +285,20 @@ section('Zurgo and Ojutai');
   check('not later', !cardHasKeyword(z, definitionFor(t.game, z), 'Hexproof', t.game));
 }
 
+section('Zurgo and Ojutai in real combat: two Dragons make one trigger');
+{
+  const t = base(); const z = named(t, 0, 'battlefield', 'Zurgo and Ojutai'); const dr = creature(t, 0, 'Drake', 2, 2, { type: 'Creature — Dragon' });
+  flowSettle(t.game);
+  t.do(0, { type: 'next-phase' });
+  t.do(0, { type: 'attack', attacks: ids(z, dr).map(instanceId => ({ instanceId, defenderId: t.P(1).playerId })) });
+  const asked = [], offered = [];
+  for (let i = 0; i < 8 && !asked.some(d => d.key.includes('take')); i++) {
+    asked.push(...drive(t, { 'b195A:dragon': d => { offered.push(...d.options.map(o => o.label)); return dr.instanceId; } }));
+    t.try(1, { type: 'block', assignments: [] }); drive(t); t.try(0, { type: 'next-phase' });
+  }
+  check('one look, both Dragons offered, the chosen one returns', asked.filter(d => d.key.includes('take')).length === 1 && offered.includes('Drake') && offered.includes('Zurgo and Ojutai') && zone(t, 0, 'hand', dr), JSON.stringify(offered));
+}
+
 section('Reality Scramble');
 {
   const t = base(); const c = creature(t, 0, 'Old'); const [i, n] = top(t, 0, [SC('Spell', 'Instant'), SC('New', 'Creature — Elf', '', { p: 1, t: 1 })]);
