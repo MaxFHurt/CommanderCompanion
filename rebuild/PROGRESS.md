@@ -54,6 +54,7 @@ follow a card's job first, then power (claude/project-thread-5solgq 4f15a8c). pl
 Tests (30 Dec): full suites all pass apart from long-standing leftovers (flows_ui 33/34, semantics 61/2); UI 213/216 (UI-B97-01, B103-01,
 B122-01 pass alone); try_ui 20/20; offline 5/5; saves 49/49; twodev 72/72; devices_ui 1854/1854; soak 0 problems; quick 13/13. Gate gameplay
 S21-a (freeze-check) and v4/health.js (5/24, no deck without Sol Ring) read the same on live 1.0.41: old tools, not this batch.
+- Online games server redeployed from 1.0.42 (Aaron's yes, 30 Dec 05:56Z): function version 7; live server answers (unknown code → 404 message).
 
 ## Card rules long tail, Phase 14 batch 80 (29-30 Dec, branch claude/project-thread-049nky, not live; queued with 70-79)
 
