@@ -5,6 +5,7 @@ import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review:
 // No supported player-facing action may resolve as a no-op.
 import { isLeadAnthemB177A } from './effects-b177A.js';   // b177A
 import { parseActivatedAbilities } from './rules.js';
+import { tierModeB203C, kickerPairB203C } from './effects-b203C.js';   // b203C
 import { attachForEachExpr } from '../game/attachments.js';   // batch 74 review
 import { isTextSwapLine } from './text-box.js';
 import { isEntryLine, isEntryStatic } from './entry.js';
@@ -70,7 +71,7 @@ export function modalSpellSpec(definition) {
   // b182B: Tiered: "• Name — {cost} — text" lines; exactly one is chosen and its cost is added (ops.js, as for Spree).
   const tiered = /^Tiered\b/i.test(text) ? [...text.matchAll(/(?:^|\n)\s*•\s*[^\n—]+—\s*((?:\{[^}]+\})+)\s*—\s*([^\n]+)/g)] : [];
   if (tiered.length >= 2) {
-    const modes = tiered.map(x => x[2].trim());
+    const modes = tiered.map(x => tierModeB203C(text, x[2].trim()));   // b203C
     return { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, modes, spreeCosts: tiered.map(x => x[1]), compiledModes: modes.map(mode => compileEffectText(mode, { sourceName: definition?.name || 'Modal spell' })) };
   }
   // "Choose one —", "Choose one or more —" (Farewell), "Choose one. If you control a commander as you cast this
@@ -195,6 +196,7 @@ export function staticAbilitySupport(definition) {
       continue;
     }
     if (staticB198C(line)) { rows.push({ text: line, supported: true, family: 'attack-tax' }); continue; }   // b198C: effects-b198C.js
+    if (kickerPairB203C(line)) { rows.push({ text: line, supported: true, family: 'keyword/kicker' }); continue; }   // b203C: casting.js extraCosts
     // Rules text that changes permissions/restrictions may still require rule-specific support.
     rows.push({ text: line, supported: false, family: 'static/permission', guidedFallback: true });
   }
