@@ -1057,14 +1057,15 @@ function recsFor(d) {
   return recsFor.v;
 }
 // The picks from the strength builds for the cards the deck has now, made on a background core and put where strengthPaths looks
-// for them (strPicks keeps them under a key, and makes them itself when these are not the ones it needs).
+// for them (strPicks keeps them under a key, and makes them itself when these are not the ones it needs; those are light: made without
+// the practice games, so the background core's take their place).
 async function picksSoon(d) {
   const SR = wkGet() && strengthOn(d) ? strengthRef(d) : null;
   if (!SR) return;
   const x = await wkSend({kind: 'strpicks', d: deckCopy(d), ref: apexFor(d)});
   try {
     const P = x && x.r && strUnpack(x.r);
-    if (P && P.key === SR.key && !(SR.picks && SR.picks.k === P.picks.k)) SR.picks = P.picks;
+    if (P && P.key === SR.key && !(SR.picks && SR.picks.k === P.picks.k && !SR.picks.light)) SR.picks = P.picks;
   } catch (e) {}
 }
 // The score check without holding the page (owner, 27 Dec: "the app is lagging"): it ran here in one piece after every change, and

@@ -432,6 +432,7 @@ function deckCore(d) {
 // swap mends it; those go before every other card. A job a card or two over is not a problem, and moves only the 15%.
 // play: read the practice games now (the background core does); otherwise they count only when they are already known.
 // Returns {name: {w, p, g, h, fix, why}}.
+const CUT_PLAY = typeof document === 'undefined'; // the page itself never plays the games (owner, 27 Dec: "the app is lagging")
 const CUT_W = new Map();
 function cutWorth(d, play) {
   const U = d.cards.length ? (play ? cardUse(d) : CU_M.get(cuKey(d))) : null,
@@ -868,14 +869,14 @@ function strPicks(d, SR) {
   const L = leanOf(d),
     pool = SR.pool.filter(ok).concat(L && L.sig ? L.sig.map(find).filter(c => c && ok(c) && !SR.pool.includes(c)) : []), // signature cards join the pool
     same = !leanOf(d) && pool.length === SR.pool.length && SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])); // a pinned reference from other cards: the picks are the builds from the deck as it is now
-  const W = UP.worst && upSetOf(d) && !d.__fin && !d.__ref ? cutWorth(d, true) : null,
+  const W = UP.worst && upSetOf(d) && !d.__fin && !d.__ref ? cutWorth(d, CUT_PLAY) : null,
     B = same && !W
     ? {apex: SR.apex, mid: SR.mid, budget: SR.budget}
     : (() => {
         const core = new Set([...(SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? SR.core : deckCore(d)), ...strKept(d), ...(W ? d.cards.filter(e => e.l).map(e => (find(e.n) || e).n) : [])]); // a locked card stays
         return {apex: strBuild(d, null, false, pool, core, W), mid: strBuild(d, 12, true, pool, core, W), budget: strBuild(d, 3, true, pool, core, W)};
       })();
-  SR.picks = {k, pool, worth: W, apex: strNet(d, B.apex), mid: strNet(d, B.mid), budget: strNet(d, B.budget)};
+  SR.picks = {k, light: !!W && !CUT_PLAY, pool, worth: W, apex: strNet(d, B.apex), mid: strNet(d, B.mid), budget: strNet(d, B.budget)};
   return SR.picks;
 }
 // A generated deck finished on the strength scale (owner, 12 Nov: "I generated an apex deck with heroes in a half shell. It says
