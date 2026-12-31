@@ -203,6 +203,11 @@ function selfScalingPt(game, card, def) {
     toughness += Number(m[2]) * n;
   }
   { const n = selfPtB184C(game, card, def); power += n; toughness += n; }   // b184C: Alrund
+  // b207B: Lumbering Battlement "This creature gets +2/+2 for each card exiled with it." was never applied.
+  if ((m = text.match(/(?:^|\n)This creature gets \+(\d+)\/\+(\d+) for each card exiled with it\./i))) {
+    const n = (game?.players || []).reduce((k, p) => k + (p.deck?.exile || []).filter(c => c.exiledBy === card?.instanceId).length, 0);
+    power += Number(m[1]) * n; toughness += Number(m[2]) * n;
+  }
   { const n = selfPtB190A(game, card, def); power += n; toughness += n; }   // b190A: Entropic Specter, Skyshroud War Beast
   { const n = selfPtB201A(game, card, def); power += n; toughness += n; }   // b201A: Lost Order of Jarkeld
   power += powerB191B(game, card, def);   // b191B: Pallimud

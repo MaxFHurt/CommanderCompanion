@@ -373,6 +373,7 @@ function putSpellOnStack(game, player, action, deck) {
     const at = locate(deck, o.id);
     if (!at) throw new Error('A card chosen to pay the cost is gone.');
     if (o.op === 'tap') { if (at.z !== 'battlefield' || at.card.tapped) throw new Error('The creature chosen to tap is gone.'); at.card.tapped = true; continue; }
+    if (o.op === 'blight') { if (at.z !== 'battlefield') throw new Error('The creature chosen to blight is gone.'); at.card.counters = at.card.counters || {}; at.card.counters['-1/-1'] = Number(at.card.counters['-1/-1'] || 0) + Number(o.amount || 0); continue; }   // b207B
     if (o.op === 'discard') { const to = graveyardDestination(game, at.card); const [gone] = at.a.splice(at.i, 1); gone.zone = to; deck[to].push(gone); emit(game, { type: 'discard', playerId: player.playerId, sourceId: gone.instanceId, definitionId: gone.definitionId, cost: true }); continue; }
     if (o.op === 'exile-gy') game.leftGraveyard = { ...(game.leftGraveyard || {}), [player.playerId]: game.turnNumber };
     moveCard(game, o.id, o.op === 'return' ? 'hand' : o.op === 'sacrifice' ? 'graveyard' : 'exile', { onEvent: e => emit(game, { ...e, cost: true }), ...(o.op === 'sacrifice' ? { moveReason: 'sacrifice' } : {}) });

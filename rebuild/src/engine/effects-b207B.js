@@ -84,7 +84,30 @@ export function wholeB207B(text, compileFn, sourceName = 'This card') {
     const a = c('Destroy target creature or planeswalker.'), b = c('Draw a card.');
     return ok(a) && ok(b) ? done([...a.effects, { kind: 'b207B-if-sac-modified', skip: b.effects.length }, ...b.effects], a.requirements) : null;
   }
+  // Aisha of Sparks and Smoke (the damage dealt is the trigger's amount)
+  if (/^you may cast a sorcery spell from your hand with mana value less than or equal to that damage without paying its mana cost$/i.test(s)) {
+    const r = c('You may cast a spell with mana value 3 or less from your hand without paying its mana cost.');
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'free-cast-hand' || r.requirements.length !== 1 || r.requirements[0].kind !== 'hand-card') return null;
+    return done(r.effects, [{ ...r.requirements[0], fitsWords: 'sorcery with mana value EVENTAMOUNT or less', label: 'a sorcery with mana value up to that damage to cast free' }]);
+  }
+  // Cinder Strike
+  if ((m = s.match(/^(.+ deals (\d+) damage to target creature)\. It deals (\d+) damage to that creature instead if this spell's additional cost was paid$/i))) {
+    const r = c(`${m[1]}.`);
+    if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'damage' || r.requirements.length !== 1) return null;
+    return done([{ kind: 'b207B-blight-damage', damage: r.effects[0], paid: Number(m[3]) }], r.requirements);
+  }
   return null;
+}
+
+/** "As an additional cost to cast this spell, you may blight N." (a -1/-1 counters on a creature you control): { id, amount } or null. */
+export function askBlightB207B(game, player, card, def, ask) {
+  const m = String(def?.oracleText || '').match(/As an additional cost to cast this spell, you may blight (\d+)\./i);
+  if (!m) return null;
+  const rows = (player.deck.battlefield || []).filter(c => /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('\u2014')[0]));
+  if (!rows.length) return null;
+  const pick = ask('cost:blight', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 additional cost`, prompt: `You may blight ${m[1]}: put that many -1/-1 counters on a creature you control.`,
+    options: [{ id: 'none', label: 'Don\u2019t blight' }, ...rows.map(c => ({ id: c.instanceId, label: nameOf(game, c), instanceId: c.instanceId, definitionId: c.definitionId }))] }));
+  return rows.some(c => c.instanceId === pick) ? { id: pick, amount: Number(m[1]) } : null;
 }
 
 // ---- choices made as the ability resolves (ops.js) ----
@@ -164,6 +187,9 @@ export function applyB207B(game, controllerId, effect, bindings, notes, emit, ap
       });
       return;
     }
+    case 'b207B-blight-damage':
+      applyFx([{ ...effect.damage, amount: bindings.blightedB207B ? effect.paid : effect.damage.amount }]);
+      return;
     case 'b207B-if-sac-modified':
       if (!bindings.sacrificedModifiedB207B) bindings.skipEffects = Number(effect.skip || 0);
       return;

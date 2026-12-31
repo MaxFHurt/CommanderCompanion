@@ -82,6 +82,12 @@ export function modalSpellSpec(definition) {
   // "Choose one —", "Choose one or more —" (Farewell), "Choose one. If you control a commander as you cast this
   // spell, you may choose both instead." (Jeska's Will, Akroma's Will).
   // "Choose three. You may choose the same mode more than once." (the Confluences)
+  // b207B: Pyrrhic Strike "Choose one. If this spell's additional cost was paid, choose both instead." (both, not "may", when blight was paid)
+  const paidB207B = text.replace(/^As an additional cost to cast this spell, you may blight \d+\.[^\n]*\n/i, '').replace(/^\s*\([^)]*\)\s*/, '');
+  if (/^Choose one\. If this spell was blighted, choose both instead\./i.test(paidB207B) || (paidB207B !== text && /^Choose one\. If this spell's additional cost was paid, choose both instead\./i.test(paidB207B))) {
+    const modes = [...paidB207B.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
+    return modes.length === 2 ? { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, bothIfPaidB207B: true, modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) } : null;
+  }
   const repeat = /^Choose\s+\w+\.\s*You may choose the same mode more than once\./i.test(text);
   const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If (?:you control a commander|you control an artifact and an enchantment|an opponent has eight or more cards in their graveyard) as you cast this spell, you may choose both instead\.|If you control a Wizard as you cast this spell, you may choose two instead\.|If you descended this turn, you may choose both instead\.))\s*([\s\S]+)$/i);
   if (!m)
@@ -167,7 +173,7 @@ function staticLines(definition) {
   const bare = x => x.replace(/\s*\([^()]*\)/g, '').trim(), isActivatedWord = line => /^(?:Metalcraft|Threshold|Delirium|Hellbent|Ferocious|Formidable|Revolt|Raid|Morbid|Spell mastery|Max speed|Descend \d+) — /.test(line) && [...activated].some(a => bare(a) === bare(line));
   // b207B: a spell with a "Discard this card:" ability: its other lines are the spell, judged by spellSupport.
   const whole = oracle(definition), spellPart = stripHandAbilityB207B(whole);
-  const spellLines = /Instant|Sorcery/.test(definition?.typeLine || '') && spellPart !== whole.replace(/\n+$/, '') && spellSupport(definition).supported ? new Set(spellPart.split('\n').map(x => x.trim())) : new Set();
+  const spellLines = /Instant|Sorcery/.test(definition?.typeLine || '') && (spellPart !== whole.replace(/\n+$/, '') || /may blight \d/i.test(whole)) && spellSupport(definition).supported ? new Set(spellPart.split('\n').map(x => x.trim())) : new Set();
   return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line) && !spellLines.has(line));
 }
 export function staticAbilitySupport(definition) {
