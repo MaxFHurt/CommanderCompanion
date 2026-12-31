@@ -188,7 +188,10 @@ async def deck_builder(browser):
     check('no console errors (decks)', not page.errors, str(page.errors[:3]))
     await page.click('[data-act="deck-builder"]')
     await page.wait_for_url('**/deck/'); await page.wait_for_selector('.top [data-act="cc-home"]')
-    check('Deck Builder opens with the Commander Companion header', 'DECK BUILDER' in (await page.locator('.brand').text_content()).upper())
+    # the header is the Commander Companion logo and the title of the screen it is on (ui/views.js): from a seat, My Decks
+    title = (await page.locator('.brand b').text_content()).strip()
+    logo = await page.locator('.brand img[alt="Commander Companion"]').is_visible()
+    check('Deck Builder opens with the Commander Companion header', logo and title == 'My Decks', f'logo {logo}, title {title}')
     await page.click('[data-act="cc-home"]')
     await page.wait_for_function('window.__ccReady === true', timeout=15000)
     check('Home returns to player setup', await page.evaluate("document.getElementById('app').dataset.screen") == 'player-setup')

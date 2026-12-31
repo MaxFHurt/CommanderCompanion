@@ -402,6 +402,7 @@ suite time), change only what the numbers point to, and prove each step with the
 
 ## Done (recent, newest first)
 - **Version 1.0.35 (build 164, Deck Builder 266), 28 Dec:** Every menu screen works upright; Profile shows every tool on a phone. Details and tests: PROGRESS.md.
+- **Version 1.0.45 (build 174, Deck Builder 276), 31 Dec:** card batches 89-98 with live rules fixes (049nky), test tools follow the app (0g3ect).
 - **Version 1.0.44 (build 173, Deck Builder 275), 31 Dec:** hotfix: iPhone Build tab no longer blank below an opened section (1b5lqx).
 - **Version 1.0.43 (build 172, Deck Builder 274), 31 Dec:** card batches 81-88 with attack taxes and live rules fixes (049nky), pasted decks start on their own plan (e3ce9c), counters strategy reads Doubling Season and others (p776rh).
 - **Version 1.0.42 (build 171, Deck Builder 273), 30 Dec:** card batches 70-80 with live rules fixes (049nky), suggested cuts follow a card's job (5solgq).

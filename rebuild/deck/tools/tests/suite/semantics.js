@@ -30,13 +30,16 @@ let pass = 0, fail = 0; const ok = (name, cond, info) => { if (cond) pass++; els
   ok('Divine Visitation needs creature tokens', needs('Divine Visitation').includes('creatureTokens')); }
 // Selvala, Heart of the Wilds — "Whenever another creature enters, its controller may draw a card if its power is greater than
 // each other creature's power. {G}, {T}: Add X mana in any combination of colors, where X is the greatest power among creatures you control."
-{ const f = fx('Selvala, Heart of the Wilds'); ok('Selvala: the draw is symmetric (its controller), not yours', f.effects.some(e => e.kind === 'draw' && e.symmetric), f.effects); ok('Selvala does not count as your card draw', !roles('Selvala, Heart of the Wilds').includes('draw'));
+{ const f = fx('Selvala, Heart of the Wilds'); ok('Selvala: the draw is symmetric (its controller), not yours', f.effects.some(e => e.kind === 'draw' && e.symmetric), f.effects); ok('Selvala draws again and again, so it keeps the draw job (owner, 28 Nov: a repeating draw for every player counts)', roles('Selvala, Heart of the Wilds').includes('draw'), roles('Selvala, Heart of the Wilds'));
   ok('Selvala: mana costs {G} and a tap, X = greatest power, summoning sick', f.effects.some(e => e.kind === 'mana' && e.amount === 'X' && /\{G\}/.test(e.cost) && e.sick), f.effects); ok('Selvala counts as ramp', roles('Selvala, Heart of the Wilds').includes('ramp')); }
 // Greater Good — "Sacrifice a creature: Draw cards equal to the sacrificed creature's power, then discard three cards."
 { const f = fx('Greater Good'); ok('Greater Good: draw scales with sacrificed power, then discards three', f.effects.some(e => e.kind === 'draw' && e.discard === 3 && /power/.test(e.scale) && /Sacrifice a creature/.test(e.cost)), f.effects);
   ok('Greater Good is a sacrifice outlet', f.effects.some(e => e.kind === 'sac-outlet' && e.what === 'creature'), f.effects); ok('Greater Good wants big creatures', needs('Greater Good').includes('bigPower')); }
-// Filtering is not card draw: Merfolk Looter "{T}: Draw a card, then discard a card."; connive.
-{ ok('Looting is filtering', kinds('Merfolk Looter').includes('filter') && !roles('Merfolk Looter').includes('draw')); ok('Target player draws (Sign in Blood) is still your draw', roles('Sign in Blood').includes('draw'));
+// Filtering is read apart from drawing: Merfolk Looter "{T}: Draw a card, then discard a card."; connive.
+{ ok('Looting is read as filtering, not as a draw effect', kinds('Merfolk Looter').includes('filter') && !kinds('Merfolk Looter').includes('draw'), kinds('Merfolk Looter'));
+  // its job is still card draw: the rules reading adds it (UP.v2r 'draw+', chosen on the benchmark). 181 cards are draw for this alone; taking
+  // them out changes builds and scores, so that is Aaron's choice (idea lootdraw, 31 Dec)
+  ok('Looting counts toward the draw job (UP.v2r draw+)', roles('Merfolk Looter').includes('draw'), roles('Merfolk Looter')); ok('Target player draws (Sign in Blood) is still your draw', roles('Sign in Blood').includes('draw'));
   ok('Smothering Tithe: an opponent drawing is the trigger, not your draw', !fx('Smothering Tithe').effects.some(e => e.kind === 'draw')); ok('Beast Within\'s token is the opponent\'s', fx('Beast Within').effects.some(e => e.kind === 'token' && !e.mine)); }
 // Commander profiles: reviewed against the current text, with their needs met by the retail decks.
 for (const [slug, cmd] of [['avengers-assemble', 'Captain America, Team Leader'], ['doom-prevails', 'Doctor Doom, King of Latveria'], ['tramplesaurus-rex', 'Ghalta, Primal Hunger'], ['turtle-power', 'Leonardo, the Balance'], ['wakanda-forever', 'T\'Challa, the Black Panther']]){

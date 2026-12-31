@@ -11,8 +11,7 @@ const H = require('../h.js')(path.resolve(process.argv[2] || '../candidate')), X
 const list = (v, d) => (v || d).split(',');
 const blob = JSON.parse(zlib.gunzipSync(fs.readFileSync(SD + '/strength.json.gz')));
 if (E.UP) { X.__up = JSON.parse(E.UP); run('Object.assign(UP, __up)'); }
-// the Health tab's own levels (ui/health.js hpLevel): Good and Great are healthy, Okay and Bad are not
-run(/^function hpLevel[\s\S]*?^}/m.exec(fs.readFileSync(path.join(path.resolve(process.argv[2] || '../candidate'), 'ui/health.js'), 'utf8'))[0]);
+require('./healthread.js')(run, path.resolve(process.argv[2] || '../candidate')); // what counts as a problem: the Health tab's own reading
 let n = 0, bad = 0;
 for (const slug of process.argv[3].split(',')) {
   const sf = SD + '/strength/' + slug + '.json';
@@ -41,9 +40,7 @@ for (const slug of process.argv[3].split(',')) {
       if (__sets.length) k.sources = [{types: ['creature'], sets: __sets, universes: [], by: 'set', level: 4}];
       const own = new Set(__own ? LIB.filter(c => c.r && c.r < 4000).filter((c, i) => i % __own === 0).map(c => c._n) : []);
       genDeck(d, [], __own ? own : null, own, 'apex');
-      const rows = x => { const A = analyze(x), e = evaluateDeck(x); return deckHealth(x, A, e).map(y => Object.assign(y, {lv: hpLevel(y, x, A, e)})).filter(y => y.s !== 'good'); },
-        read = x => rows(x).filter(y => (y.lv === 'okay' || y.lv === 'bad' || y.k === 'Legal') && (UP.hOver || y.side !== 'over')).filter(y => y.k !== 'Main plan' || UP.planFill).map(y => y.k + ' ' + y.t)
-          .concat(UP.hUse ? cardUse(x).list.filter(y => !entryOf(x, y.n).l).map(y => 'Card use ' + y.n) : []),
+      const rows = hrRows, read = hrRead,
         h0 = read(d), go = !__b && EDH.key === d.commander && EDH.state === 'ok' && EDH.decks > 0 && !__own;
       if (go) genFinish(d, 'apex', new Set(), own);
       return JSON.stringify({h0: go ? h0 : undefined, h: read(d), good: rows(d).filter(y => y.lv === 'good').map(y => y.k + ' ' + y.t), pw: __pw ? goalPower(d) : undefined, cost: deckCost(d, own), n: d.cards.reduce((s, y) => s + y.q, 0), core: [...CORE].filter(n => entryOf(d, n)).length, bad: validateDeck(d), fin: d.healthFin, cards: d.cards.map(y => y.n + '×' + y.q)}); })()`));
