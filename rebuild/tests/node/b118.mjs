@@ -329,7 +329,8 @@ section('batch 22 review');
     check('Ral Zarek: "tap target permanent, then untap another target permanent" has its own second target', r.supported && r.requirements.length === 2 && r.requirements[0].bind !== r.requirements[1].bind && r.requirements[1].excludeBind === r.requirements[0].bind, JSON.stringify(r.requirements)); }
   { const h = comp('Until end of turn, target token you control becomes a green Bear creature with base power and toughness 4/4 in addition to its other colors and types.').effects;
     check('Halsin: base 4/4 green Bear, green added to its colours', h.length === 1 && h[0].kind === 'animate' && +h[0].power === 4 && +h[0].toughness === 4 && h[0].addColors?.[0] === 'G' && !h[0].keywords.length, JSON.stringify(h)); }
-  check('"… with base power and toughness 5/5 for as long as this creature remains …" stays by hand (Skilled Animator)', !comp('Target artifact you control becomes an artifact creature with base power and toughness 5/5 for as long as this creature remains on the battlefield.').supported);
+  { const r = comp('Target artifact you control becomes an artifact creature with base power and toughness 5/5 for as long as this creature remains on the battlefield.');   // b208B: brought back, the duration is kept
+    check('Skilled Animator: the 5/5 lasts only while the source stays', r.supported && r.effects.length === 1 && r.effects[0].kind === 'b208B-animate-while', JSON.stringify(r.effects)); }
   { const t = base(), rock = mk(t, 0, 'battlefield', { ...SC('Rock', 'Artifact', ''), cmc: 4 });
     const r = comp('Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/4 and gains flying.');
     applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: null, target0: rock.instanceId });

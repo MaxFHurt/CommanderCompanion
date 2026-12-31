@@ -1,6 +1,6 @@
 // Phase 14 batch 98, agent B: single-card and small-family wordings (whole-text readers).
-//  - Skilled Animator, Unctus's Retrofitter, The Blackstaff of Waterdeep: an artifact becomes a creature while the source stays
-//    on the battlefield / stays tapped.
+//  - Skilled Animator, Unctus's Retrofitter: an artifact becomes a creature while the source stays on the battlefield.
+//    (The Blackstaff's "while tapped" stays by hand: "You may choose not to untap" is never offered.)
 //  - Haunted Plate Mail: the Equipment becomes a Spirit artifact creature and is no longer an Equipment.
 //  - Quicksmith Spy: a quoted ability for as long as you control the source (b178A-grant-while).
 //  - Shatter the Oath: destroy, then a Wicked Role on up to one creature you control.
@@ -15,8 +15,11 @@
 //  - Porphyry Nodes: destroy the creature with the least power (you choose among ties).
 //  - Bullseye: sacrifice an artifact or discard a nonland card; when you do, damage any target.
 //  - Strax: a player at random, then Strax fights another creature they control.
+//  - Flame Discharge: X, or X plus 2 with a modified creature as it was cast.
+//  - Time Reaper: a face-up exiled card of the damaged player goes to the bottom of their library; then 3 life.
+//  - Goblin Maskmaker: face-down spells cost {1} less this turn.
 //  - Tezzeret, Cruel Machinist: cards from your hand onto the battlefield face down as 5/5 artifact creatures.
-import { definitionFor, locateCardInGame } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { effectivePower } from './combat.js';
 import { manifestInto } from './effects-b142A.js';
 
@@ -53,9 +56,9 @@ export function wholeB208B(text, compileFn, sourceName = 'This card') {
   const asked = (kind, extra = {}, reqs = []) => done([{ kind, pickBind: 'pickB208B', ...extra }], reqs);
   let m;
 
-  if ((m = l.match(/^(up to one )?(another )?target (nontoken )?artifact you control becomes (?:an artifact creature with base power and toughness (\d+)\/(\d+)|a (\d+)\/(\d+) artifact creature) for as long as (.+?) (remains on the battlefield|remains tapped)$/)) && self(m[8])) {
+  if ((m = l.match(/^(up to one )?(another )?target (nontoken )?artifact you control becomes (?:an artifact creature with base power and toughness (\d+)\/(\d+)|a (\d+)\/(\d+) artifact creature) for as long as (.+?) remains on the battlefield$/)) && self(m[8])) {
     const scope = `${m[2] ? 'another ' : ''}target ${m[3] ? 'nontoken ' : ''}artifact you control`;
-    return done([{ kind: 'b208B-animate-while', bind: 'target0', power: m[4] || m[6], toughness: m[5] || m[7], tapped: m[9] === 'remains tapped', ...(m[1] ? { optionalTarget: true } : {}) }],
+    return done([{ kind: 'b208B-animate-while', bind: 'target0', power: m[4] || m[6], toughness: m[5] || m[7], ...(m[1] ? { optionalTarget: true } : {}) }],
       [target('target0', scope, { ...(m[1] ? { optional: true } : {}), ...(m[2] ? { notSource: true } : {}) })]);
   }
   if ((m = l.match(/^until end of turn, (.+?) becomes a (\d+)\/(\d+) spirit artifact creature that's no longer an equipment$/)) && self(m[1])) {
@@ -99,8 +102,17 @@ export function wholeB208B(text, compileFn, sourceName = 'This card') {
   if ((m = l.match(/^(?:you may )?sacrifice an artifact or discard a nonland card\. (?:when|if) you do, (.+?) deals (\d+) damage to any target$/)) && (self(m[1]) || m[1] === first)) return asked('b208B-bullseye', { amount: Number(m[2]) });
   if ((m = l.match(/^choose a player at random\. (?:when|if) you do, (.+?) fights another target creature that player controls$/)) && self(m[1])) return asked('b208B-strax');
   if (l === "put any number of cards from your hand onto the battlefield face down. they're 5/5 artifact creatures") return asked('b208B-facedown');
+  if ((m = l.match(/^(.+?) deals x damage to target creature or planeswalker\. if you controlled a modified creature as you cast this spell, it deals x plus 2 damage instead$/)) && self(m[1])) {
+    const a = c(`${s.slice(0, s.indexOf('. '))}.`);
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'damage' || a.effects[0].amount !== 'X') return null;
+    return done([{ kind: 'b208B-discharge', bind: a.effects[0].bind }], a.requirements);
+  }
+  if (l === 'put target face-up card they own in exile on the bottom of their library. if you do, you gain 3 life') return asked('b208B-reap');
+  if (l === 'face-down spells you cast this turn cost {1} less to cast') return done([{ kind: 'b208B-maskmaker' }]);
   return null;
 }
+
+const faceUpExile = p => (p?.deck?.exile || []).filter(c => !c.token && !c.faceDown && !c.faceDownExile && !c.faceDownKind && !c.foretold);
 
 /** Choices made as the ability resolves (ops.js, before the effects are applied). */
 export function gatherB208B(game, top, you, bindings, ask, util) {
@@ -149,6 +161,9 @@ export function gatherB208B(game, top, you, bindings, ask, util) {
       if (mine(game, pid).some(c => c.instanceId !== bindings.sourceId && isType(game, c, 'Creature'))) {
         if (!util.targets([{ kind: 'target', bind: 'targetB208B', scope: 'target creature that player controls', label: 'another target creature that player controls', notSource: true }])) bindings.targetB208B = null;
       }
+    } else if (e.kind === 'b208B-reap') {
+      const rows = faceUpExile(playerOf(game, bindings.eventPlayer));
+      if (rows.length) bindings[e.pickBind] = one('card', you, 'Put which face-up exiled card on the bottom of their library?', rows.map(c => opt(c)), { private: false });
     } else if (e.kind === 'b208B-facedown') {
       const hand = you.deck.hand || [];
       if (hand.length) bindings[e.pickBind] = many('hand', you, 'Put any number of cards from your hand onto the battlefield face down.', hand.map(c => opt(c)), 0, hand.length);
@@ -172,14 +187,10 @@ export function applyB208B(game, controllerId, effect, bindings, notes, run, emi
       if (!bindings[effect.bind]) { notes.push('No artifact was chosen.'); return; }
       const tgt = onField(game, bindings[effect.bind]), src = onField(game, bindings.sourceId);
       if (!tgt) { notes.push('The target is no longer on the battlefield.'); return; }
-      if (!src || (effect.tapped && !src.card.tapped)) { notes.push(`The source ${src ? 'is no longer tapped' : 'has left the battlefield'}, so nothing happens.`); return; }
+      if (!src) { notes.push('The source has left the battlefield, so nothing happens.'); return; }
       const fx = { kind: 'animate', addTypes: ['Artifact', 'Creature'], subtypes: [], keywords: [], colors: null, power: effect.power, toughness: effect.toughness };
-      if (effect.tapped) {
-        addFx(tgt.card, { ...fx, expires: 'b208B-tapped', whileTappedOf: src.card.instanceId });
-        game.whileTapped = game.whileTapped || [];
-        if (!game.whileTapped.some(r => r.sourceId === src.card.instanceId)) game.whileTapped.push({ sourceId: src.card.instanceId });
-      } else addFx(tgt.card, { ...fx, expires: 'while-source', whileSource: src.card.instanceId });
-      notes.push(`${nameOf(game, tgt.card)} is a ${effect.power}/${effect.toughness} artifact creature while ${nameOf(game, src.card)} ${effect.tapped ? 'stays tapped' : 'stays on the battlefield'}.`);
+      addFx(tgt.card, { ...fx, expires: 'while-source', whileSource: src.card.instanceId });
+      notes.push(`${nameOf(game, tgt.card)} is a ${effect.power}/${effect.toughness} artifact creature while ${nameOf(game, src.card)} stays on the battlefield.`);
       return;
     }
     case 'b208B-plate': {
@@ -190,6 +201,22 @@ export function applyB208B(game, controllerId, effect, bindings, notes, run, emi
       notes.push(`${nameOf(game, h.card)} is a ${effect.power}/${effect.toughness} Spirit artifact creature until end of turn.`);
       return;
     }
+    case 'b208B-discharge': {
+      const n = Math.max(0, Number(bindings.X || 0)) + (Number(bindings.modifiedB188C || 0) > 0 ? 2 : 0);
+      run([{ kind: 'damage', amount: n, bind: effect.bind, sourceName: 'Flame Discharge' }]);
+      return;
+    }
+    case 'b208B-reap': {
+      const them = playerOf(game, bindings.eventPlayer);
+      if (!pick || !faceUpExile(them).some(c => c.instanceId === pick)) { notes.push('No face-up card is put into a library.'); return; }
+      moveCard(game, pick, 'library', { position: 'bottom', onEvent: emit });
+      run([{ kind: 'life', scope: 'you', amount: 3, deltaSign: 1 }]);
+      return;
+    }
+    case 'b208B-maskmaker':
+      if (me) me.temporaryPermissions = [...(me.temporaryPermissions || []), { kind: 'b208B-facedown-less', amount: 1, expires: 'cleanup' }];
+      notes.push('Face-down spells you cast this turn cost {1} less.');
+      return;
     case 'b208B-enter-tapped':
       game.enterTappedB208B = game.turnNumber;
       notes.push('Permanents enter tapped this turn.');

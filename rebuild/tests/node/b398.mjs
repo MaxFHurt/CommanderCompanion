@@ -7,6 +7,8 @@ import { applyEffects, compileEffectText, moveCard } from '../../src/engine/effe
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { withOverlay } from '../../src/engine/overlay.js';
+import { castModes, modeCost } from '../../src/game/casting.js';
+import { faceDownLessB204B, useFaceDownLessB204B } from '../../src/engine/effects-b204B.js';
 import { effectivePower, pruneWhileTapped } from '../../src/engine/combat.js';
 
 let uid = 0;
@@ -27,6 +29,7 @@ function base() {
   return t;
 }
 const pid = (t, i) => t.P(i).playerId;
+const faceDownCost = (t, c) => { const d = def(t, c); const m = castModes(t.game, t.P(0), c, d).find(x => x.faceDown); return m && modeCost(t.game, t.P(0), c, d, m).cost; };
 /** The card object as it is now (a replayed operation swaps the objects). */
 const now = (t, c) => t.game.players.flatMap(p => ['battlefield', 'hand', 'graveyard', 'exile', 'remainingLibrary'].flatMap(z => p.deck[z] || [])).find(x => x.instanceId === c.instanceId);
 const comp = (text, name) => compileEffectText(text, { sourceName: name });
@@ -56,7 +59,6 @@ const pick = id => d => d.options?.some(o => o.id === id) ? id : undefined;
 const TEXT = {
   'Skilled Animator': ['Creature — Human Artificer', 'When this creature enters, target artifact you control becomes an artifact creature with base power and toughness 5/5 for as long as this creature remains on the battlefield.'],
   "Unctus's Retrofitter": ['Creature — Phyrexian Artificer', 'Toxic 1\nWhen this creature enters, up to one target artifact you control becomes an artifact creature with base power and toughness 4/4 for as long as this creature remains on the battlefield.'],
-  'The Blackstaff of Waterdeep': ['Legendary Artifact', 'You may choose not to untap The Blackstaff of Waterdeep during your untap step.\nAnimate Walking Statue — {1}{U}, {T}: Another target nontoken artifact you control becomes a 4/4 artifact creature for as long as The Blackstaff of Waterdeep remains tapped. Activate only as a sorcery.'],
   'Haunted Plate Mail': ['Artifact — Equipment', 'Equipped creature gets +4/+4.\n{0}: Until end of turn, this permanent becomes a 4/4 Spirit artifact creature that\'s no longer an Equipment. Activate only if you control no creatures.\nEquip {4}'],
   'Quicksmith Spy': ['Creature — Human Artificer', 'When this creature enters, target artifact you control gains "{T}: Draw a card" for as long as you control this creature.'],
   'Shatter the Oath': ['Sorcery', 'Destroy target creature or enchantment. Create a Wicked Role token attached to up to one target creature you control.'],
@@ -72,6 +74,9 @@ const TEXT = {
   'Porphyry Nodes': ['Enchantment', "At the beginning of your upkeep, destroy the creature with the least power. It can't be regenerated. If two or more creatures are tied for least power, you choose one of them.\nWhen there are no creatures on the battlefield, sacrifice this enchantment."],
   'Bullseye, Death Dealer': ['Legendary Creature — Human Assassin', 'When Bullseye enters, you may sacrifice an artifact or discard a nonland card. When you do, Bullseye deals 2 damage to any target.'],
   'Strax, Sontaran Nurse': ['Legendary Creature — Alien Cleric', 'Vigilance, trample\nGrenades! — {2}, {T}, Sacrifice an artifact: Choose a player at random. When you do, Strax fights another target creature that player controls.\nGlory of Battle — Whenever Strax deals damage to a creature, put a +1/+1 counter on Strax.'],
+  'Flame Discharge': ['Instant', 'Flame Discharge deals X damage to target creature or planeswalker. If you controlled a modified creature as you cast this spell, it deals X plus 2 damage instead.'],
+  'Time Reaper': ['Creature — Alien Horror', 'Flying, haste\nConsume Anomaly — Whenever this creature deals combat damage to a player, put target face-up card they own in exile on the bottom of their library. If you do, you gain 3 life.'],
+  'Goblin Maskmaker': ['Creature — Goblin Citizen', 'Whenever this creature attacks, face-down spells you cast this turn cost {1} less to cast.'],
   'Tezzeret, Cruel Machinist': ['Legendary Planeswalker — Tezzeret', "+1: Draw a card.\n0: Until your next turn, target artifact you control becomes a 5/5 creature in addition to its other types.\n−7: Put any number of cards from your hand onto the battlefield face down. They're 5/5 artifact creatures."]
 };
 const card = (t, i, zone, name, x = {}) => mk(t, i, zone, SC(name, TEXT[name][0], TEXT[name][1], { cost: '{0}', ...x }));
@@ -102,20 +107,8 @@ for (const [name, size] of [['Skilled Animator', 5], ["Unctus's Retrofitter", 4]
   check('source gone before resolving: the artifact stays as it is', !/Creature/.test(def(t, rock).typeLine));
 }
 
-section('The Blackstaff of Waterdeep: while it stays tapped');
-{
-  const t = base(); const rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact')); const token = mk(t, 0, 'battlefield', SC('Gear', 'Artifact')); token.token = true;
-  const staff = card(t, 0, 'battlefield', 'The Blackstaff of Waterdeep'); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island', '{T}: Add {U}.')); mk(t, 0, 'battlefield', SC('Island', 'Basic Land — Island', '{T}: Add {U}.'));
-  t.autoPass = false;
-  const ab = abilityOf(t, staff, /Walking Statue|artifact creature/i);
-  check('offered', !!ab, JSON.stringify(t.view(0).players[0].battlefield.find(x => x.id === staff.instanceId)?.abilities));
-  t.do(0, { type: 'activate', instanceId: staff.instanceId, abilityId: ab.id });
-  const asks = settle(t, pick(rock.instanceId));
-  check('neither itself nor a token is offered', !asks.some(d => (d.options || []).some(o => o.id === token.instanceId || o.id === staff.instanceId)));
-  check('4/4 while tapped', staff.tapped && /Creature/.test(def(t, rock).typeLine) && effectivePower(rock, def(t, rock), t.game) === 4, def(t, rock).typeLine);
-  staff.tapped = false; pruneWhileTapped(t.game);
-  check('ends when the Blackstaff untaps', !/Creature/.test(def(t, rock).typeLine), def(t, rock).typeLine);
-}
+section('The Blackstaff of Waterdeep stays by hand: the choice not to untap is never offered');
+check('its ability is not read', !comp('Another target nontoken artifact you control becomes a 4/4 artifact creature for as long as The Blackstaff of Waterdeep remains tapped.', 'The Blackstaff of Waterdeep').supported);
 
 section('Haunted Plate Mail');
 {
@@ -244,6 +237,19 @@ for (const sac of [true, false]) {
   check(`sac=${sac}: ${sac ? 'it resolves, the land is gone' : 'countered, the land stays'}`, sac ? at(t, 0, sp, 'battlefield') && at(t, 0, land, 'graveyard') : at(t, 0, sp, 'graveyard') && at(t, 0, land, 'battlefield'), t.game.log.slice(0, 5).map(e => e.text).join(' / '));
 }
 
+section("Mana Vortex's and Porphyry Nodes' other lines");
+{
+  const t = base(); const land = mk(t, 0, 'battlefield', SC('Field', 'Land')); const other = mk(t, 1, 'battlefield', SC('Field', 'Land')); const v = card(t, 0, 'battlefield', 'Mana Vortex');
+  upkeep(t, 1); settle(t, pick(other.instanceId));
+  check('the player whose upkeep it is sacrifices a land', at(t, 1, other, 'graveyard') && at(t, 0, land, 'battlefield'), t.game.log.slice(0, 4).map(e => e.text).join(' / '));
+  upkeep(t, 0); settle(t, pick(land.instanceId));
+  check('no lands left: Mana Vortex is sacrificed', at(t, 0, v, 'graveyard'), t.game.log.slice(0, 4).map(e => e.text).join(' / '));
+}
+{
+  const t = base(); const only = mk(t, 1, 'battlefield', BEAR()); const n = card(t, 0, 'battlefield', 'Porphyry Nodes'); upkeep(t, 0); settle(t);
+  check('no creatures left: Porphyry Nodes is sacrificed', at(t, 1, only, 'graveyard') && at(t, 0, n, 'graveyard'), t.game.log.slice(0, 4).map(e => e.text).join(' / '));
+}
+
 section('Devouring Sugarmaw');
 for (const sac of [true, false]) {
   const t = base(); const rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact')); const bear = mk(t, 0, 'battlefield', BEAR()); const maw = card(t, 0, 'battlefield', 'Devouring Sugarmaw', { p: '6', t: '6' });
@@ -282,7 +288,40 @@ section('Strax');
   const asks = settle(t);
   const who = asks.find(d => /random/.test(d.prompt))?.options[0].id, victim = who === pid(t, 0) ? mine : theirs;
   check('a player is chosen at random, then a creature of theirs (never Strax)', !!who && !asks.some(d => d.options.some(o => o.id === strax.instanceId)), JSON.stringify(asks.map(d => d.prompt)));
+  check('Glory of Battle still counts the fight', now(t, strax).counters?.['+1/+1'] === (who === pid(t, 0) ? 1 : 1), JSON.stringify(now(t, strax).counters));
   check('the chosen creature fought and died', at(t, who === pid(t, 0) ? 0 : 1, victim, 'graveyard') && strax.damageMarked === 2, `${strax.damageMarked} ${t.game.log.slice(0, 5).map(e => e.text).join(' / ')}`);
+}
+
+section('Flame Discharge');
+for (const modified of [true, false]) {
+  const t = base(); const mine = mk(t, 0, 'battlefield', BEAR()); if (modified) mine.counters = { '+1/+1': 1 };
+  const big = mk(t, 1, 'battlefield', SC('Big', 'Creature — Beast', '', { p: '9', t: '9' }));
+  for (let i = 0; i < 3; i++) mk(t, 0, 'battlefield', SC('Mountain', 'Basic Land — Mountain', '{T}: Add {R}.'));
+  const sp = card(t, 0, 'hand', 'Flame Discharge', { cost: '{X}' }); t.do(0, { type: 'play', instanceId: sp.instanceId });
+  settle(t, d => d.kind === 'number' ? 3 : pick(big.instanceId)(d));
+  check(`modified=${modified}: ${modified ? 5 : 3} damage`, now(t, big).damageMarked === (modified ? 5 : 3), `${now(t, big).damageMarked}`);
+}
+
+section('Time Reaper');
+{
+  const t = base(); const r = card(t, 0, 'battlefield', 'Time Reaper', { p: '4', t: '4' }); const up = mk(t, 1, 'exile', BEAR()); const down = mk(t, 1, 'exile', BEAR()); down.faceDownExile = true; const own = mk(t, 0, 'exile', BEAR());
+  const life = t.P(0).life;
+  const hit = () => queueTriggers(t.game, { type: 'combat-damage-player', sourceId: r.instanceId, definitionId: r.definitionId, controllerId: pid(t, 0), playerId: pid(t, 1), amount: 4 });
+  hit(); const asks = settle(t, pick(up.instanceId));
+  check('only the damaged player\'s face-up card is offered', !asks.some(d => d.options.some(o => o.id === down.instanceId || o.id === own.instanceId)));
+  check('it goes to the bottom of their library, you gain 3', t.P(1).deck.remainingLibrary.at(-1).instanceId === up.instanceId && t.P(0).life === life + 3, `${t.P(0).life} ${t.game.log.slice(0, 4).map(e => e.text).join(' / ')}`);
+  hit(); settle(t);
+  check('no face-up card: no life', t.P(0).life === life + 3);
+}
+
+section('Goblin Maskmaker');
+{
+  const t = base(); const g = card(t, 0, 'battlefield', 'Goblin Maskmaker', { p: '1', t: '2' });
+  queueTriggers(t.game, { type: 'attacks', sourceId: g.instanceId, attackerId: g.instanceId, playerId: pid(t, 0), controllerId: pid(t, 0), defenderId: pid(t, 1) }); settle(t);
+  const morph = mk(t, 0, 'hand', SC('Morpher', 'Creature — Beast', 'Morph {2}', { cost: '{5}', p: '4', t: '4', keywords: ['Morph'] }));
+  check('a face-down spell costs {2}', faceDownLessB204B(t.P(0)) === 1 && faceDownCost(t, morph) === '{2}', `${faceDownCost(t, morph)}`);
+  useFaceDownLessB204B(t.P(0));
+  check('still {1} less after one face-down spell', faceDownLessB204B(t.P(0)) === 1);
 }
 
 section('Tezzeret, Cruel Machinist −7');

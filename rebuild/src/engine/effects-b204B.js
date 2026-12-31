@@ -41,7 +41,7 @@ export function castModesB204B(game, player, card, def, text, keywordCost) {
 }
 
 /** casting.js modeCost: Panoptic Projektor, "The next face-down creature spell you cast this turn costs {3} less to cast." */
-export const faceDownLessB204B = player => (player?.temporaryPermissions || []).reduce((n, x) => n + (x?.kind === 'b204B-facedown-less' ? Number(x.amount || 0) : 0), 0);
+export const faceDownLessB204B = player => (player?.temporaryPermissions || []).reduce((n, x) => n + (x?.kind === 'b204B-facedown-less' || x?.kind === 'b208B-facedown-less' /* b208B: Goblin Maskmaker, every face-down spell this turn */ ? Number(x.amount || 0) : 0), 0);
 /** ops.js: a face-down spell was cast, so the reduction is used up. */
 export function useFaceDownLessB204B(player) {
   if (player?.temporaryPermissions?.some(x => x?.kind === 'b204B-facedown-less')) player.temporaryPermissions = player.temporaryPermissions.filter(x => x?.kind !== 'b204B-facedown-less');
