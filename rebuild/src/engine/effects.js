@@ -4476,6 +4476,9 @@ export function compileEffectText(text, opts = {}) {
     const volley = compileVolleyB204C(text);   // b204C
     if (volley) return volley;
     let r = compileEffectTextB57R(text, opts);
+    // batch 94 review: "Each creature you control deals 1 damage to target creature" dealt the damage once, from the spell (every creature's own damage lost)
+    if (r?.supported && typeof text === 'string' && /^Each (?:other )?(?:[a-z]+ )?creatures? (?:you control|your opponents control|target player controls) deals? \d+ damage\b/i.test(text.trim()) && (r.effects || []).some(e => e.kind === 'damage'))
+      return { ...r, supported: false, unsupported: [...(r.unsupported || []), String(text)] };
     r = spellBounceB198B(r);   // b198B: "Return target spell to its owner's hand" offered no target (a permanent lookup)
     // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand
     if (r?.supported && (r.requirements || []).some(q => /\band up to (?:one|two|three|four|five|\w+) (?:other )?target\b/i.test(q.scope || '')))   // batch 76 review: also "and up to two target lands" (Nissa, Genesis Mage +1)

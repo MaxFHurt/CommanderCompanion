@@ -429,7 +429,7 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   if (kind === 'land') {
     if (!active || !main || !stackEmpty)
       reasons.push('A land can normally be played only during your own main phase while the stack is empty.');
-    const landLimit = (game.rulesConfig?.allowExtraLand ? 2 : 1) + Number(player.counters?.extraLandPlaysThisTurn || 0);
+    const landLimit = (game.rulesConfig?.allowExtraLand ? 2 : 1) + Number(player.counters?.extraLandPlaysThisTurn || 0) + staticExtraLandsB94r(game, player);
     if (player.noLandPlayTurn === game.turnNumber)
       reasons.push('You can\'t play lands this turn.');
     if ((player.counters?.landsPlayedThisTurn || 0) >= landLimit)
@@ -1147,4 +1147,23 @@ function equippedMustBeBlockedB175C(game, card) {
   const d = printedDef(game, card);
   if (!/(?:^|\n)\s*As long as [^,\n]+ is equipped, (?:it|this creature) must be blocked if able\.?\s*(?:$|\n)/i.test(String(d?.oracleText || ''))) return false;
   return (game.players || []).some(q => (q.deck?.battlefield || []).some(e => e.attachedTo === card.instanceId && /\bEquipment\b/.test(String(game.cardDefinitions?.[e.definitionId]?.typeLine || ''))));
+}
+
+// batch 94 review: "You may play an additional land on each of your turns" (Exploration, Oracle of Mul Daya, Dryad of the
+// Ilysian Grove …), "two additional lands" (Azusa) and "Each player may play an additional land on each of their turns"
+// (Rites of Flourishing) were never applied: only one-turn extra land plays were counted.
+const XLAND_N = { an: 1, one: 1, two: 2, three: 3 };
+export function staticExtraLandsB94r(game, player) {
+  let n = 0;
+  for (const q of game?.players || []) for (const c of q.deck?.battlefield || []) {
+    if (c.phasedOut) continue;
+    const text = String(nowDef(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '');
+    const ctl = c.controllerId || q.playerId;
+    for (const line of text.split('\n').map(x => x.trim())) {
+      let m;
+      if (ctl === player.playerId && (m = line.match(/^You may play (an|one|two|three) additional lands? on each of your turns\.?$/i))) n += XLAND_N[m[1].toLowerCase()];
+      else if (/^Each player may play an additional land (?:on|during) each of their turns\.?$/i.test(line)) n += 1;
+    }
+  }
+  return n;
 }

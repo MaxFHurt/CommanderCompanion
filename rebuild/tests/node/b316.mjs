@@ -9,6 +9,7 @@ import { defOf } from '../../src/game/helpers.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { candidatesFor } from '../../src/game/requirements.js';
+import { staticExtraLandsB94r } from '../../src/engine/rules.js';
 import { faceDownDefinition } from '../../src/engine/face-down.js';
 import { attach } from '../../src/game/attachments.js';
 
@@ -365,5 +366,17 @@ section('batch 93 review, b204C: a Case whose To solve condition is not read sta
 run('Cases', () => {
   const d = scryfallToDefinition({ name: 'Case of the Test', type_line: 'Enchantment — Case', oracle_text: 'When this Case enters, draw a card.\nTo solve — You have visited every plane. (If unsolved, solve at the beginning of your end step.)\nSolved — {T}: Add {G}.', mana_cost: '{1}{G}', cmc: 2, colors: ['G'], color_identity: ['G'], legalities: { commander: 'legal' } });
   check('a Case is by hand', !analyzeDefinitionSupport(d).fullyAutomated);
+});
+section('batch 94 review: "You may play an additional land on each of your turns" counts');
+run('extra land drops', () => {
+  const EXP = card('Exploration', 'Enchantment', 'You may play an additional land on each of your turns.', { mv: 1, cost: '{G}' });
+  const AZ = card('Azusa', 'Legendary Creature — Human Monk', 'You may play two additional lands on each of your turns.', { mv: 3, pt: ['1', '2'] });
+  const RITES = card('Rites', 'Enchantment', 'Each player may play an additional land on each of their turns.', { mv: 3 });
+  const t = setup(); put(t, 0, EXP); put(t, 0, AZ); put(t, 1, RITES);
+  check('mine: 1 + 2 + 1', staticExtraLandsB94r(t.game, t.P(0)) === 4, String(staticExtraLandsB94r(t.game, t.P(0))));
+  check('theirs: only the each-player one', staticExtraLandsB94r(t.game, t.P(1)) === 1, String(staticExtraLandsB94r(t.game, t.P(1))));
+});
+run('each creature deals damage', () => {
+  check('"Each creature you control deals 1 damage to target creature" is not one damage', !compileEffectText("Each creature you control deals 1 damage to target creature you don't control.", { sourceName: 'N' }).supported);
 });
 done();
