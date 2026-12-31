@@ -1441,7 +1441,7 @@ export function applyCatalogSequenceEffect(game, controllerId, effect, bindings,
         if (d.to === 'battlefield') (bindings.digMoved = bindings.digMoved || []).push(id);   // b129B: "untap those lands" (Animist's Awakening)
         // Expressive Iteration: "exile one of them. You may play the exiled card this turn."
         if (d.to === 'exile-play' && mv?.card) mv.card.playPermission = { playerId: controllerId, until: 'turn', grantedTurn: game.turnNumber, castOnly: false, free: false };
-        notes.push(`${controller.displayName} puts ${nameOf(id)} ${d.to === 'hand' ? 'into their hand' : d.to === 'battlefield' ? 'onto the battlefield' : d.to === 'graveyard' ? 'into their graveyard' : d.to === 'bottom' ? 'on the bottom of their library' : 'on top of their library'}.`);
+        notes.push(`${controller.displayName} puts ${nameOf(id)} ${d.to === 'hand' ? 'into their hand' : d.to === 'battlefield' ? 'onto the battlefield' : d.to === 'graveyard' ? 'into their graveyard' : d.to === 'bottom' ? 'on the bottom of their library' : d.to === 'exile' ? 'into exile' /* b201A */ : 'on top of their library'}.`);
       }
     });
     let rest = (answer.rest && answer.rest.length ? answer.rest : [...top]).filter(id => top.has(id));
@@ -1549,7 +1549,7 @@ export function gatherCatalogSequenceRequirement(game, ctx, req, bindings, ask, 
       if (p.all) { groups.push(fits.map(c => c.instanceId)); for (const c of fits) left.splice(left.indexOf(c), 1); return; }
       const max = Math.min(p.max === 'X' ? Number(bindings.X || 0) : p.max, fits.length), min = Math.min(p.min === 'X' ? Number(bindings.X || 0) : p.min, max);
       if (max === 0) { groups.push([]); return; }
-      const where = p.to === 'cast-free' ? 'to cast without paying its mana cost' : p.to === 'hand' ? 'into your hand' : p.to === 'battlefield' ? `onto the battlefield${p.tapped ? ' tapped' : ''}` : p.to === 'graveyard' ? 'into your graveyard' : p.to === 'exile-play' ? 'to play' : p.to === 'bottom' ? 'on the bottom' : 'on top';
+      const where = p.to === 'cast-free' ? 'to cast without paying its mana cost' : p.to === 'hand' ? 'into your hand' : p.to === 'battlefield' ? `onto the battlefield${p.tapped ? ' tapped' : ''}` : p.to === 'graveyard' ? 'into your graveyard' : p.to === 'exile-play' ? 'to play' : p.to === 'bottom' ? 'on the bottom' : p.to === 'exile' ? 'into exile' /* b201A */ : 'on top';
       const picked = ask(`${key}:${g}`, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title: `${ctx.sourceName} — ${req.label}`,
         prompt: `${req.reveal ? 'You reveal' : 'You look at'} ${util.plural(cards.length, 'card')}. Choose ${min === max ? max : min ? `${min} to ${max}` : `up to ${max}`}${p.filter ? ` ${p.filter}` : ''} card${max === 1 ? '' : 's'} to put ${where}.`,
         options: left.map(c => ({ ...util.cardOption(game, c, player, util.defOf(game, c)?.typeLine || ''), disabled: !fits.includes(c) })), min, max }));

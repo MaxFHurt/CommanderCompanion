@@ -27,6 +27,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 /** Damage prevention shields made here: "to creatures" / "by creatures your opponents control" (Forfend, Thwart the Enemy). */
 export function shieldFitsB111(game, shield, targetId, sourceId, combat = false) {
   if (shield.b196Aexcept && !shieldFitsB196A(game, shield, sourceId, combat)) return false;   // b196A: Terrifying Presence (combat damage by other creatures)
+  if (shield.b201A && game.combatState?.shieldB201A !== shield.b201A) return false;   // b201A: Sewers of Estark (this combat only)
   if (shield.b200C && !shieldFitsB200C(game, shield, sourceId)) return false;   // b200C: Circle of Solace
   if (shield.b195B && !(combat && (game.players || []).some(p => p.playerId === targetId))) return false;   // b195B: Ria Ivor (combat damage to a player)
   if (shield.b127A && !shieldFitsB127A(game, shield, targetId, sourceId, combat)) return false;   // b127A: combat only / by colours / you and your permanents

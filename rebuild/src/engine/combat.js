@@ -4,6 +4,7 @@ import { grantedToxicB197A, gimliIndestructibleB197A } from './effects-b197A.js'
 import { ptB196B } from './effects-b196B.js';   // b196B
 import { printedDef, withOverlay } from './overlay.js';
 import { selfPtB190A } from './effects-b190A.js';   // b190A
+import { selfPtB201A } from './effects-b201A.js';   // b201A
 import { powerB191B } from './effects-b191B.js';   // b191B
 import { selfPowerB191C } from './effects-b191C.js';   // b191C
 import { anthemB192B } from './effects-b192B.js';   // b192B
@@ -196,6 +197,7 @@ function selfScalingPt(game, card, def) {
   }
   { const n = selfPtB184C(game, card, def); power += n; toughness += n; }   // b184C: Alrund
   { const n = selfPtB190A(game, card, def); power += n; toughness += n; }   // b190A: Entropic Specter, Skyshroud War Beast
+  { const n = selfPtB201A(game, card, def); power += n; toughness += n; }   // b201A: Lost Order of Jarkeld
   power += powerB191B(game, card, def);   // b191B: Pallimud
   power += selfPowerB191C(game, card, def);   // b191C: Haunting Apparition
   { const n = anthemB192B(game, card, def, definition); power += n; toughness += n; }   // b192B: Jodah, the Unifier

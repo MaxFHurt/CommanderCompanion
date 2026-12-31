@@ -65,6 +65,7 @@ import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effect
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { gatherB199C } from '../engine/effects-b199C.js';   // b199C
 import { gatherB200B } from '../engine/effects-b200B.js';   // b200B
+import { gatherB201A } from '../engine/effects-b201A.js';   // b201A
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -865,6 +866,7 @@ function runPlay(game, op, ask) {
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
   if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
+  if (extras.multikicker) bindings.timesPaidB201A = kickCount;   // b201A: Taste of Paradise
   if (kickedWith.length) bindings.kickedWithB200C = [...kickedWith];   // b200C: Illuminate reads which kickers were paid as it resolves
   if (!faceDown && revealDragonB198B(game, player, card, def, ask)) { bindings.revealedDragonB198B = true; log(game, `${player.displayName} reveals a Dragon card from their hand.`, { type: 'cast' }); }   // b198B
   if (costChosenPower !== null) bindings.costChosenPower = costChosenPower;   // Monstrous Emergence: the chosen creature's (or revealed card's) power
@@ -1852,6 +1854,7 @@ function runResolve(game, op, ask) {
   gatherB196A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b196A
   gatherB199B(game, top, player, bindings, ask);   // b199B
   gatherB200B(game, top, player, bindings, ask);   // b200B
+  gatherB201A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: 0 }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b201A
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.

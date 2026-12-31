@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { anyTimesCostB201A } from '../engine/effects-b201A.js';   // b201A
 import { costLessB199B } from '../engine/effects-b199B.js';   // b199B
 import { optionalArtifactB198B, costLessB198B } from '../engine/effects-b198B.js';   // b198B
 import { lessForEachB192C } from '../engine/effects-b192C.js';   // b192C
@@ -434,7 +435,7 @@ export function extraCosts(def) {
   const kickers = strip(text).match(/(?:^|\n)\s*Kicker ((?:\{[^}]+\})+) and\/or ((?:\{[^}]+\})+)/i);
   return {
     kicker: kickers ? kickers[1] : keywordCost(text, 'Kicker'), kicker2: kickers ? kickers[2] : null,
-    multikicker: keywordCost(text, 'Multikicker'),
+    multikicker: keywordCost(text, 'Multikicker') || anyTimesCostB201A(text),   // b201A: Taste of Paradise
     buyback: keywordCost(text, 'Buyback'),
     // Build 49: Entwine / Escalate (modal spells), Replicate (copies), Offspring and Squad (token copies as it enters),
     // Casualty N and Bargain (optional sacrifices as you cast it).
