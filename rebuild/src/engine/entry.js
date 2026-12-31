@@ -7,6 +7,7 @@
 //   shape  { typeAdd, kw, pt } what it became (Primal Clay): part of what a copy copies
 //   land   { types, set }    its land type
 // Then this file applies the static lines of these cards: here (syncEntries, called by attachments.js) and in the readers named below.
+import { fromChosenPlayerB205B, controllerOfSourceB205B } from './effects-b205B.js';   // b205B
 import { nameBanB190B } from './effects-b190B.js';   // b190B
 import { withOverlay } from './overlay.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';   // b197C
@@ -340,7 +341,7 @@ export function protectionTests(game, card) {
   }
   return out;
 }
-export const protectedFromDef = (game, card, src) => !!src && protectionTests(game, card).some(f => f(src));
+export const protectedFromDef = (game, card, src) => !!src && (fromChosenPlayerB205B(game, card, src.controllerId || src.ownerId) /* b205B */ || protectionTests(game, card).some(f => f(src)));
 /** A player with protection from a card type (Serra's Emissary). */
 export function playerProtected(game, player, src) {
   if (!src || !player) return false;
@@ -351,6 +352,7 @@ export function damageStopped(game, targetId, sourceId) {
   if (!sourceId || !targetId || game.unpreventableTurn === game.turnNumber) return false;
   const player = (game.players || []).find(p => p.playerId === targetId), hit = player ? null : onField(game, targetId);
   if (!player && !hit) return false;
+  if (hit && hit.card.chosenPlayerId && fromChosenPlayerB205B(game, hit.card, controllerOfSourceB205B(game, sourceId))) return true;   // b205B: True-Name Nemesis
   if (player && !(player.deck?.battlefield || []).some(c => c.entry)) return false;
   const src = sourceDef(game, sourceId);
   return player ? playerProtected(game, player, src) : protectedFromDef(game, hit.card, src);

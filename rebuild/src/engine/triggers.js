@@ -75,6 +75,7 @@ import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
 import { triggerMatchB189B } from './effects-b189B.js';   // b189B
 import { triggerMatchB204B } from './effects-b204B.js';   // b204B
 import { triggerMatchB205A } from './effects-b205A.js';   // b205A
+import { triggerMatchB205B, batchB205B, triggerKnownB205B } from './effects-b205B.js';   // b205B
 import { triggerMatchB192A, WORDING_B192A } from './effects-b192A.js';   // b192A
 import { triggerMatchB193B } from './effects-b193B.js';   // b193B
 import { triggerMatchB203C, dueB203C } from './effects-b203C.js';   // b203C
@@ -203,6 +204,7 @@ function abilityZones(definition, ability) {
   let t = selfText(definition, `${ability?.trigger || ''}, ${ability?.effect || ''}`);   // b116C: joined with a comma, as the card says it ("When the Ring tempts you, return this card from your graveyard …")
   { const first = String(definition?.name || '').split(/[ ,]/)[0]; if (first.length > 2) t = t.replace(new RegExp(`\\bif ${escRe(first)} is (?=in the command zone|on the battlefield)`, 'g'), 'if this card is '); }   // b116C: "if Edgar is in the command zone or on the battlefield" (Edgar Markov)
   if (definition?.name === "Kozilek's Return" && /exile this card from your graveyard/i.test(t)) return new Set(['graveyard']);   // b204B
+  if (definition?.name === "Council's Deliberation" && /exile this card from your graveyard/i.test(t)) return new Set(['graveyard']);   // b205B
   const m = t.match(ZONE_RX);
   if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
   if (GENJU_B200B.test(String(ability?.trigger || ''))) return null;   // b200B
@@ -216,7 +218,7 @@ const ZONE_WORDS = new Map();
 function selfZoneWords(definition) {
   const out = new Set();
   const text = String(definition?.oracleText || '');
-  if (!definition || !/ is (?:the only creature card )?in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(selfText(definition, text)) && definition.name !== "Kozilek's Return" /* b204B */) return out;   // b163B: Nether Spirit; b163A: Akuta says "return Akuta from your graveyard" (the card's own name)
+  if (!definition || !/ is (?:the only creature card )?in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(selfText(definition, text)) && definition.name !== "Kozilek's Return" /* b204B */ && definition.name !== "Council's Deliberation" /* b205B */) return out;   // b163B: Nether Spirit; b163A: Akuta says "return Akuta from your graveyard" (the card's own name)
   const key = `${definition.name}|${text}`;
   if (ZONE_WORDS.has(key)) return ZONE_WORDS.get(key);
   for (const a of parseTriggeredAbilities(definition)) for (const z of abilityZones(definition, a) || []) out.add(z);
@@ -306,6 +308,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB204A(game, row, t, event); if (c !== undefined) return c; }   // b204A: Puppet Master
   { const c = triggerMatchB204B(game, row, t, event); if (c !== undefined) return c; }   // b204B: Legolas
   { const c = triggerMatchB205A(game, row, t, event); if (c !== undefined) return c; }   // b205A: The Foretold Soldier
+  { const c = triggerMatchB205B(game, row, t, event); if (c !== undefined) return c; }   // b205B: Tamiyo
   { const c = triggerMatchB200B(game, t, row, event); if (c !== undefined) return c; }   // b200B: Genju of the Falls / Fens, Krovikan Horror
   { const c = triggerMatchB199B(game, t, row, event); if (c !== undefined) return c; }   // b199B: Genju of the Cedars
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
@@ -882,6 +885,7 @@ export function collectTriggers(game, event) {
         && (game.pendingTriggers || []).some(r => r.sourceId === row.card.instanceId && r.abilityId === ability.id && r.event?.type === event.type && !r.onStack && r.event?.playerId === event.playerId && r.event?.controllerId === event.controllerId))
         continue;
       if (batchB195A(game, row, ability, event)) continue;   // b195A: Zurgo and Ojutai triggers once per damaged player
+      if (batchB205B(game, row, ability, event)) continue;   // b205B: Tamiyo, one trigger per damage step
       const batchIdsB149C = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0]) && (batchPutB149C(ability.effect) || batchIdsB151C(ability.effect));   // b149C   // b151C: Celes needs the cards of the batch: "put them / one of them onto the battlefield" (Hedge Shredder, Colossal Grave-Reaver) need the cards of the batch
       const oneOrMore = BATCH_TYPES.has(event.type) && /\bone or more\b/i.test(String(ability.trigger || ability.text || '').split(',')[0])
         && (batchIdsB149C || /\bthat (?:many|much)\b/i.test(String(ability.effect || '')) || !/"(?:bind|[a-zA-Z]+Bind)":"(?:eventCard|thatCard|eventLast|eventLinked)"|"eventCard"/.test(JSON.stringify((ability.compiled || compileEffectText(ability.effect, { sourceName: row.definition?.name || 'Triggered ability' })).effects || [])));
@@ -1148,6 +1152,7 @@ export function triggerCanFire(definition, ability) {
   if (/^Whenever you cast a spell that targets a creature you don['’]t control$/i.test(String(ability?.trigger || ''))) return true;   // b204B: matched in effects-b204B.js (played in tests/node/b387.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
+  if (triggerKnownB205B(ability?.trigger)) return true;   // b205B: matched in effects-b205B.js (played in tests/node/b390.mjs)
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
   if (WORDING_B195C.test(String(ability?.trigger || ''))) return true;   // b195C: matched in effects-b195C.js (played in tests/node/b361.mjs)
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)

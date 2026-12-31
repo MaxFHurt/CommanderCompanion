@@ -49,6 +49,7 @@ import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
 import { gatherB204B, useFaceDownLessB204B } from '../engine/effects-b204B.js';   // b204B
 import { gatherB205A, bindingsB205A } from '../engine/effects-b205A.js';   // b205A
+import { gatherB205B, ninjutsuReturnOkB205B } from '../engine/effects-b205B.js';   // b205B
 import { gatherB201B, noteTappedB201B } from '../engine/effects-b201B.js';   // b201B
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
@@ -103,14 +104,14 @@ import { mayPayCostB189C } from '../engine/effects-b189C.js';   // b189C
 import { activationOnlyReasonB64R } from '../engine/activation-b64r.js';   // b187C
 
 /** Source qualities targeting checks need (protection, hexproof from a color). */
-const sourceOf = def => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '' });
+const sourceOf = (def, controllerId = null) => ({ colors: def?.colors || [], typeLine: def?.typeLine || '', name: def?.name || '', ...(controllerId ? { controllerId } : {}) });   // b205B: who controls the source (protection from the chosen player)
 
 /** A card resolved by hand still chooses its targets now; returns the chosen ids with labels. */
 function guidedTargets(game, player, def, text, bindings, ask, { cancellable = true } = {}) {
   const reqs = targetRequirementsFromText(text);
   if (!reqs.length) return [];
   try {
-    gatherRequirements(game, { player, sourceName: def?.name || 'Effect', cancellable, source: sourceOf(def) }, reqs, bindings, ask, 'guided');
+    gatherRequirements(game, { player, sourceName: def?.name || 'Effect', cancellable, source: sourceOf(def, player.playerId) }, reqs, bindings, ask, 'guided');
   } catch (error) {
     if (error instanceof NoLegalChoice) throw new GameError(error.message);
     throw error;
@@ -741,7 +742,7 @@ function runPlay(game, op, ask) {
   const guidedPicks = guided ? guidedTargets(game, player, castDef, guided.oracleText || castDef.oracleText, bindings, ask) : [];
   if (guided) guided.targets = guidedPicks;
   try {
-    gatherRequirements(game, { player, sourceName: def.name, source: sourceOf(castDef), cancellable: true }, cast, bindings, ask, 'cast');
+    gatherRequirements(game, { player, sourceName: def.name, source: sourceOf(castDef, player.playerId), cancellable: true }, cast, bindings, ask, 'cast');
   } catch (error) {
     if (error instanceof NoLegalChoice) throw new GameError(error.message);
     throw error;
@@ -1324,7 +1325,7 @@ function runActivate(game, op, ask) {
   castReqsB191A(cast, resolve);   // b191A: Keeper of the Flame
   if (guided) guided.targets = guidedTargets(game, player, def, effectText, bindings, ask);
   try {
-    gatherRequirements(game, { player, sourceName: def.name, source: sourceOf(def) }, cast, bindings, ask, 'cast');
+    gatherRequirements(game, { player, sourceName: def.name, source: sourceOf(def, player.playerId) }, cast, bindings, ask, 'cast');
   } catch (error) {
     if (error instanceof NoLegalChoice) throw new GameError(error.message);
     throw error;
@@ -1534,7 +1535,7 @@ function runSpecialAction(game, op, ask, player, card, def, force) {
     const cs = game.combatState;
     const blocked = new Set(Object.values(cs?.blocks || {}).flatMap(b => (b.assignments || []).map(a => a.attackerId)));
     const rows = (cs?.attackers || []).filter(a => a.playerId === player.playerId && !blocked.has(a.instanceId))
-      .map(a => { const c = player.deck.battlefield.find(x => x.instanceId === a.instanceId); return c && { id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `attacking ${playerById(game, a.defenderId)?.displayName || ''}`, instanceId: c.instanceId, definitionId: c.definitionId }; }).filter(Boolean);
+      .map(a => { const c = player.deck.battlefield.find(x => x.instanceId === a.instanceId); return c && ninjutsuReturnOkB205B(game, def, c) /* b205B */ && { id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `attacking ${playerById(game, a.defenderId)?.displayName || ''}`, instanceId: c.instanceId, definitionId: c.definitionId }; }).filter(Boolean);
     if (!rows.length) throw new GameError('You have no unblocked attacker.');
     const back = ask('ninjutsu', () => ({ ...base, kind: 'choose-one', title: `${def.name} — ninjutsu`, prompt: 'Return an unblocked attacker to your hand.', options: rows }));
     commit(game, { type: 'special-action', kind: 'ninjutsu', playerId: player.playerId, instanceId: card.instanceId, returnId: back, payment, label: `${player.displayName} uses ninjutsu: ${def.name} enters tapped and attacking.` });
@@ -1895,6 +1896,7 @@ function runResolve(game, op, ask) {
   gatherB202C(game, top, player, bindings, ask);   // b202C
   gatherB203C(game, top, player, bindings, ask);   // b203C
   gatherB204B(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b204B'));   // b204B
+  gatherB205B(game, top, player, bindings, ask);   // b205B
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.

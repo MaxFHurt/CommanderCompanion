@@ -1,4 +1,5 @@
 import { abilityTextB204A, powerBlockLinesB204A } from './effects-b204A.js';   // b204A
+import { reverseLossB205B, fromChosenPlayerB205B, isZarethLineB205B } from './effects-b205B.js';   // b205B
 import { effectivePower as powerNowB204A } from './combat.js';   // b204A
 import { attackablePermanents } from '../game/helpers.js';   // b198C
 import { flashNextB203A } from './effects-b203A.js';   // b203A
@@ -83,6 +84,7 @@ export function evaluateLosses(game) {
       reason = 'drew from an empty library';
     else if (p.counters?.lostGame)
       reason = String(p.counters.lostGame);
+    if (reason && reverseLossB205B(game, p)) continue;   // b205B: Stunning Reversal
     if (reason) {
       p.eliminated = true;
       p.eliminationReason = reason;
@@ -565,7 +567,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (combatRestriction(blocker, 'cant-block') || combatRestriction(blocker, 'cant-attack-or-block'))
     reasons.push('This creature cannot block this turn.');
   const bt = withoutConditionalLinesB117C(definition), at = withoutConditionalLinesB117C(attackerDefinition);   // b117C: the conditional lines are checked below
-  if (game && attacker && protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
+  if (game && attacker && (protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition) || fromChosenPlayerB205B(game, attacker, blocker?.controllerId) /* b205B */)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
   if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '')) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
@@ -795,7 +797,7 @@ export function parseActivatedAbilities(definition) {
   for (const line of lines) {
     // A colon inside quotes is an ability granted to something else ('Equipped creature has "{T}: …"').
     const quoteAt = line.indexOf('"');
-    const looksActivated = line.includes(':') && !(quoteAt >= 0 && quoteAt < line.indexOf(':')) && !/^[•—-]/.test(line) && !/^(When|Whenever|At)\b/i.test(line) && !/(?:^|[—-]\s*)(When|Whenever|At)\b/i.test(line);
+    const looksActivated = !isZarethLineB205B(line) /* b205B: a hand ability, offered by legal.js */ && line.includes(':') && !(quoteAt >= 0 && quoteAt < line.indexOf(':')) && !/^[•—-]/.test(line) && !/^(When|Whenever|At)\b/i.test(line) && !/(?:^|[—-]\s*)(When|Whenever|At)\b/i.test(line);
     if (looksActivated) {
       if (current)
         abilities.push(current);
