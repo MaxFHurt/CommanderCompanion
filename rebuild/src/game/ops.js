@@ -1169,8 +1169,9 @@ function runActivate(game, op, ask) {
   }
   if (ability.discardCount && fromZone !== 'hand') {
     const discardWords = ((String(ability.cost || '').match(/Discard\s+an?\s+([A-Za-z ]+?) card\b/i) || [])[1] || '').trim().toLowerCase();   // "Discard a Spirit or Arcane card" (Slumbering Tora)
-    const rows = player.deck.hand.filter(c => !discardWords || cardFitsWords(defOf(game, c), discardWords));
-    if (!rows.length) throw new GameError(`You have no ${discardWords ? `${discardWords} ` : ''}card to discard.`);
+    const sameName = /Discard another card named /i.test(String(ability.cost || ''));   // b209B: Grandeur
+    const rows = player.deck.hand.filter(c => (!sameName || defOf(game, c)?.name === def.name) && (!discardWords || cardFitsWords(defOf(game, c), discardWords)));
+    if (!rows.length) throw new GameError(sameName ? `You have no other ${def.name} to discard.` : `You have no ${discardWords ? `${discardWords} ` : ''}card to discard.`);
     const randomDiscard = /Discard\s+(?:a|one)\s+card at random/i.test(String(ability.cost || ''));   // b178C: "Discard a card at random" (Pyromancy, Barbarian Bully): the game picks
     const discardedId = randomDiscard ? rows[Math.floor(Math.random() * rows.length)].instanceId : ask('cost:discard', () => ({ ...base, kind: 'choose-one', private: true, title: `${def.name} — pay cost`, prompt: 'Choose a card to discard.', options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Your hand', instanceId: c.instanceId, definitionId: c.definitionId })) }));
     costMoveIds.push(discardedId);

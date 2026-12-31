@@ -138,6 +138,7 @@ export function wholeB179B(text, compileFn, sourceName = 'This card') {
 export function shieldFitsB179B(game, shield) {
   const to = shield.b179B?.to;
   if (!to) return false;
+  if (shield.b179B.keep) return true;   // b209B: Vengeful Archon prevents the damage even if its target is gone
   const p = (game.players || []).find(x => x.playerId === to);
   if (p) return !p.eliminated;
   const hit = locateCardInGame(game, to);
@@ -147,7 +148,7 @@ export function shieldFitsB179B(game, shield) {
 /** A redirect shield took `used` damage: remember it, to be dealt to the new target once the prevention loop ends. */
 export function queueRedirectB179B(game, shield, used, sourceId) {
   if (!(used > 0)) return;
-  (game.pendingRedirectB179B = game.pendingRedirectB179B || []).push({ amount: used, to: shield.b179B.to, controllerId: shield.b179B.controllerId, sourceId: sourceId || null });
+  (game.pendingRedirectB179B = game.pendingRedirectB179B || []).push({ amount: used, to: shield.b179B.to, controllerId: shield.b179B.controllerId, sourceId: shield.b179B.dealer || sourceId || null });   // b209B: dealer (Vengeful Archon deals it itself)
 }
 
 export function flushRedirectB179B(game) {

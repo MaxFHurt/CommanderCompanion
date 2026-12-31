@@ -515,7 +515,7 @@ function instanceKeyword(instance, definition, name) {
   // "loses defender" / "can attack as though it didn't have defender" wins over every source of the keyword.
   if ((instance?.temporaryEffects || []).some(e => e?.kind === 'keyword' && e?.enabled === false && String(e.keyword || '').toLowerCase() === n))
     return false;
-  if (new RegExp(`\\b${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(String(definition?.oracleText || '').split('\n').filter(l => !/^Max speed — /.test(l)).join('\n')))   // b116C: a Max speed line is only true at max speed (combat.js)
+  if (new RegExp(`\\b${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(String(definition?.oracleText || '').split('\n').filter(l => !/^Max speed — /.test(l)).map(l => (n === 'defender' ? l.replace(/\btokens? with [^.\n]*/gi, '') : l)) /* b209B: a token "with defender" does not give its maker defender (Basalt Golem) */.join('\n')))   // b116C: a Max speed line is only true at max speed (combat.js)
     return true;
   if ((definition?.keywords || []).some(x => String(x).toLowerCase() === n))
     return true;
@@ -578,7 +578,10 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
   if (powerB204A.limits.length) { const p = game ? powerNowB204A(blocker, definition, game) : Number(definition?.power || 0); if (powerB204A.limits.some(x => x.less ? p <= x.n : p >= x.n)) reasons.push('This attacker cannot be blocked by a creature with that power.'); }
-  if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text).replace(/can['\u2019]?t be blocked by more than one creature/gi, '') /* b205A: a blocker limit, was read as unblockable */) || combatRestriction(attacker, 'cant-be-blocked'))
+  // b209B: "This creature can't be blocked by artifact creatures." (Basalt Golem) was read as fully unblockable.
+  const noArtifactBlockB209B = /can['\u2019]?t be blocked by artifact creatures/gi;
+  if (/can['\u2019]?t be blocked by artifact creatures/i.test(at) && /\bArtifact\b/.test(definition?.typeLine || '')) reasons.push('This attacker cannot be blocked by artifact creatures.');
+  if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text).replace(/can['\u2019]?t be blocked by more than one creature/gi, '') /* b205A: a blocker limit, was read as unblockable */.replace(noArtifactBlockB209B, '')) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
@@ -844,7 +847,7 @@ export function parseActivatedAbilities(definition) {
       // "Sacrifice two Treasures" (Olivia, Opulent Outlaw): several permanents of one kind, chosen as the cost is paid.
       sacrificeMany: (m2 => (m2 ? { n: { a: 1, an: 1, another: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m2[1].toLowerCase()] || Number(m2[1]), word: m2[2].replace(/s$/i, '').toLowerCase(), ...(/ tokens$/i.test(m2[0]) ? { tokensOnly: true } /* b194B */ : {}) } : null))(cost.match(/Sacrifice (two|three|four|five|six|\d+) (?!of\b)([A-Za-z]+?s?)(?: tokens)?(?=[,:]|$|\s*\{)/i) /* b194B: "Sacrifice six Blood tokens" (Shilgengar) was never paid */ || cost.match(/Sacrifice (an?) (?!(?:creature|artifact|enchantment|land|permanent|planeswalker|nonland|another|other)\b)([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) || cost.match(/Sacrifice (another) ([A-Z][a-z]+)(?=[,:]|$|\s*\{)/) /* b180A: "Sacrifice another Serpent" (Koma) was never paid */),
       discards: /Discard\b/i.test(cost),
-      discardCount: /Discard\s+(?:a|one)\s+card/i.test(cost) || /Discard\s+an?\s+[A-Za-z ]+? card\b/i.test(cost) ? 1 : 0,
+      discardCount: /Discard another card named /i.test(cost) /* b209B: Grandeur was never paid */ || /Discard\s+(?:a|one)\s+card/i.test(cost) || /Discard\s+an?\s+[A-Za-z ]+? card\b/i.test(cost) ? 1 : 0,
       // Tidal Control: "Pay 2 life or {2}": one or the other (the player who activates picks); no life is owed until they choose it.
       costChoice: (m3 => (m3 ? { life: Number(m3[1]), mana: m3[2] } : null))(cost.match(/^Pay (\d+) life or ((?:\{[^}]+\})+)$/i)),
       lifeCost: /^Pay \d+ life or (?:\{[^}]+\})+$/i.test(cost) ? 0 : Number((cost.match(/Pay\s+(\d+)\s+life/i) || [])[1] || 0),
