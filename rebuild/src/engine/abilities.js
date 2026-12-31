@@ -290,6 +290,7 @@ export function analyzeDefinitionSupport(definition) {
   if (/\bexile a card from your graveyard for each 1 damage prevented this way\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Replacement: damage prevented this way is not applied');
   if (report.spell?.supported && report.spell.compiled && /\bthat (?:many|much)\b/i.test(String(definition?.oracleText || '')) && readsMissingAmountB114(report.spell.compiled.effects)) { report.spell = { ...report.spell, supported: false, reasons: ['"that many" has no amount to read in a spell'] }; report.unsupported.push(`Spell: ${report.spell.reasons[0]}`); }
   for (const l of unreadEntryLines(definition)) report.unsupported.push(`Other: not carried out as it enters: ${l}`);
+  if (/\bCase\b/.test(String(definition?.typeLine || '')) && /(?:^|\n)Solved —/.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: a Case is never solved by the game, so its Solved ability would work unsolved.');   // batch 93 review (Case of the Locked Hothouse …)
   report.fullyAutomated = report.unsupported.length === 0; report.guidedFallbackAvailable = report.unsupported.length > 0;
   return report;
 }
