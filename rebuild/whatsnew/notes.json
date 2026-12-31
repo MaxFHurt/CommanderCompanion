@@ -2,6 +2,23 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.175",
+      "version": "1.0.46",
+      "date": "2026-12-31",
+      "items": [
+        {
+          "text": "Upgrades now replace the card your deck can best spare, judged by power, game plan and health.",
+          "open": "my-decks"
+        },
+        {
+          "text": "A card you own that's already in another deck no longer shows as available. You'll see which deck it's in, and it counts as a card to buy.",
+          "open": "my-decks"
+        },
+        "Decks that need several colors at once now get multicolor lands before basics, and every card that discards counts toward a discard plan.",
+        "Decks open without freezing, and a small message says what is loading. About 100 more cards play by their own rules in games."
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.174",
       "version": "1.0.45",
       "date": "2026-12-31",

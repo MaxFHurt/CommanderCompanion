@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.46 live (31 Dec, build 1.0.0-rebuild.175, Deck Builder 277)
+
+Batch on 1.0.45: card batches 99-100 and the games server packing (claude/project-thread-049nky 67e08366), upgrades replace the card a deck can best spare (5solgq e5e26d4), multicolor lands first (io0cop 0c84491d), loading messages and no freeze on open (claude/project-thread-cfbc1x 752e60c8, which holds the two before), owned cards in other decks count as buys (claude/project-thread-pamvs6 d6e9753e), every discard card counts for discard plans (claude/project-thread-p776rh d3beb487). Entries below ("In version 1.0.46").
+- Tests: (filled in after the full run).
+
 ## Online games server bundle under Supabase's 5 MB limit (31 Dec, branch claude/project-thread-049nky)
 
 The games function bundle reached 5.1 MB (the rules engine is 4.7 MB minified) and Supabase refused it: functions it
@@ -245,7 +250,7 @@ Cursed and Wicked Roles (Spiteful Hexmage, Eriette's Whisper), Aether Rift, Vizk
 Review fix (live bug): "Gain control of target … until the end of your next turn" (and other durations longer than this turn)
 was read as gaining control for good (Stilt-Man, Squidnapper, Wyll); effects.js now leaves such lines to their own readers.
 Test b316 "control durations". Quick tests: about 250 test files pass (A, B, C).
-## Next release — Loading messages, and no freeze on the first open (31 Dec, branch claude/project-thread-cfbc1x, not live)
+## In version 1.0.46 — Loading messages, and no freeze on the first open (31 Dec, branch claude/project-thread-cfbc1x, not live)
 
 Owner, 31 Dec: "some lag when opening decks for the first time today and reloading upgrades. A little is probably unavoidable but it acts like
 the app crashed. Pop up loading messages when loading."
@@ -261,7 +266,7 @@ the app crashed. Pop up loading messages when loading."
   and upgrades identical on three states of one deck. Not measured on a real iPhone or iPad.
 - Checks: UI-LOAD-01 new; UI-LAG-01, UI-ASYNC-01, UI-READS-01, UI-DEV, UI-BUNDLE and 11 upgrade screen tests pass. Full run still to do with the batch.
 
-## Next release — Multicolor lands for decks that need several colors at once (31 Dec, branch claude/project-thread-io0cop, not live)
+## In version 1.0.46 — Multicolor lands for decks that need several colors at once (31 Dec, branch claude/project-thread-io0cop, not live)
 
 Owner, 31 Dec, on a Peter Parker deck: "I will want lands in lots of each color once. The deck should want multicolored mana way more than basic lands."
 - engine/generator.js keyActions(c) reads the action a commander repeats and its price (a cost it gives other cards like web-slinging {G}{W}{U}, an
@@ -277,7 +282,7 @@ Owner, 31 Dec, on a Peter Parker deck: "I will want lands in lots of each color 
 - Mana target, not changed (question from the owner: is 50 normal?): 15 ramp is what Peter Parker's players run (EDHREC play rates x 1.15), not the price of the legends. About
   3,960 real 3-color decks: 36 lands and 14 ramp on average, 48% at 50 or more. Counting web-slung legends at 3 mana would lower the land target to 32; players run 34, so don't.
 
-## Next release — Upgrades replace the worst card, not the weakest (31 Dec, branch claude/project-thread-5solgq, not live)
+## In version 1.0.46 — Upgrades replace the worst card, not the weakest (31 Dec, branch claude/project-thread-5solgq, not live)
 
 Owner, 31 Dec: "Upgrades shouldn't replace the lowest powered card. It should replace the worst card with power, gameplan, and health considered."
 Then: "Deck health should change priority based on if it fixes a health issue or just slightly makes it better ... a slight health gain
@@ -304,7 +309,7 @@ shouldn't outweigh a good ramp spell replacing a poor one."
   Health fixes, money to spend, the card window, Card search, the Buy List, Versions, builds from your cards and Decks you can build.
 - Tests: UI-INUSE-01 new, COL-31 to 35 new, UI-CS-OWN-01 and UI-B112-01 updated; 18 related screen tests pass. Full run not done.
   v4/architect.js ARH-01 fails the same way without this change.
-## Next release — every card that discards counts for a discard plan (branch claude/project-thread-p776rh, 31 Dec 2026, on 1.0.44)
+## In version 1.0.46 — every card that discards counts for a discard plan (branch claude/project-thread-p776rh, 31 Dec 2026, on 1.0.44)
 
 Aaron, 31 Dec, declining idea lootdraw: "This still allows players to get through more cards and they draw. Leave it and count any card that
 discards towards discard game plans." Looting stays card draw. discards(c) (engine/strats.js) reads who a card makes discard: 215 more cards
