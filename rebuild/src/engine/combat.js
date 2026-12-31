@@ -1,3 +1,4 @@
+import { combatPreventsB204A } from './effects-b204A.js';   // b204A
 import { preventedB195B } from './effects-b195B.js';   // b195B
 import { burstSizeB198B } from './effects-b198B.js';   // b198B
 import { grantedToxicB197A, gimliIndestructibleB197A } from './effects-b197A.js';   // b197A
@@ -153,6 +154,11 @@ function selfScalingPt(game, card, def) {
   // b170B: "This creature's power and toughness are each equal to your life total." (Ajani Goldmane's Avatar)
   if (/(?:This creature's|This token's) power and toughness are each equal to your life total/i.test(text)) {
     const n = Math.max(0, Number(controllerOf(game, card)?.life || 0));
+    power += n; toughness += n;
+  }
+  // b204A: Mordenkainen's Dog Illusion token
+  if (/(?:This creature's|This token's) power and toughness are each equal to twice the number of cards in your hand/i.test(text)) {
+    const n = 2 * (controllerOf(game, card)?.deck?.hand || []).length;
     power += n; toughness += n;
   }
   // "This creature's power and toughness are each equal to the number of lands you control." (Druid Class's land, build 79)
@@ -473,6 +479,8 @@ export function cardHasKeyword(card, def, name, game = null) {
             if (ms) { if (source.instanceId !== card.instanceId && (/\bSoldier\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '') || /\bChangeling\b/i.test(String(def?.oracleText || ''))) && ms[1].split(/,\s*(?:and\s+)?/).some(x => x.toLowerCase() === low)) return true; continue; } }
           // b170B: "Mounts and Vehicles you control have haste." (Kolodin, Triumph Caster)
           if (low === 'haste' && /^Mounts and Vehicles you control have haste\.?$/i.test(line.trim())) { if (/\b(?:Mount|Vehicle)\b/.test(String(def?.typeLine || '').split('—')[1] || '')) return true; continue; }
+          // b204A: "Creatures you control with three or more +1/+1 counters on them have haste." (Runadi)
+          if (low === 'haste' && /^Creatures you control with three or more \+1\/\+1 counters on them have haste\.?$/i.test(line.trim())) { if (Number(card.counters?.['+1/+1'] || 0) >= 3) return true; continue; }
           // b185B: "Horses you control have haste." (Shadowfax)
           if (low === 'haste' && /^Horses you control have haste\.?(?:\s*\(|$)/i.test(line.trim())) { if (/\bHorse\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '') || /\bChangeling\b/.test(String(def?.oracleText || ''))) return true; continue; }
           if (low === 'haste' && /^Other Daleks you control have haste\.?$/i.test(line.trim())) { if (source.instanceId !== card.instanceId && /\bDalek\b/.test(String(def?.typeLine || '').split('\u2014')[1] || '')) return true; continue; }   // b184A: The Dalek Emperor
@@ -575,7 +583,7 @@ function applyQueue(game, queue, events, onEvent) {
     const targetId = hit.kind === 'player' ? hit.targetPlayer.playerId : hit.target.instanceId;
     const tripleB151C = hit.kind === 'player' && (source?.temporaryEffects || []).some(e => e?.kind === 'b151C-triple-damage' && e.ownerId !== targetId) ? 3 : 1;   // b151C: Jeska, Thrice Reborn: "it deals triple that damage to that player instead" (one of the effect owner's opponents)
     const boosted = damageAmount(game, { sourceControllerId: sourcePlayer.playerId, colors: sourceDef?.colors || [], targetPlayerId: hit.kind === 'player' ? targetId : null, targetControllerId: hit.kind === 'player' ? null : (hit.target.controllerId || null) }, Number(hit.amount || 0) * tripleB151C);
-    const fog = (game.combatPrevention || []).some(x => x.turn === game.turnNumber && game.unpreventableTurn !== game.turnNumber && (x.scope === 'all' || (x.scope === 'you' && hit.kind === 'player' && x.playerId === targetId) || (x.scope === 'card' && (x.cardId === targetId || x.cardId === source?.instanceId)) || (x.scope === 'by-card' && x.cardId === source?.instanceId) || (x.scope === 'not-card' && x.cardId !== source?.instanceId) || (x.scope === 'to-card' && x.cardId === targetId) || (x.scope === 'players' && hit.kind === 'player') || (x.scope === 'power-le' && Number(effectivePower(source, sourceDef, game)) <= Number(x.limit)) || combatPreventsB121A(x, hit) || combatPreventsB188C(x, source, sourceDef) /* b188C */ || combatPreventsB199A(game, x, source, sourceDef) /* b199A */ || (x.scope === 'b145B' && (game.combatState?.attackers || []).some(a => a.instanceId === source?.instanceId))))   // b145B: Harmless Assault   // b121A: by / to a set of creatures;
+    const fog = (game.combatPrevention || []).some(x => x.turn === game.turnNumber && game.unpreventableTurn !== game.turnNumber && (x.scope === 'all' || (x.scope === 'you' && hit.kind === 'player' && x.playerId === targetId) || (x.scope === 'card' && (x.cardId === targetId || x.cardId === source?.instanceId)) || (x.scope === 'by-card' && x.cardId === source?.instanceId) || (x.scope === 'not-card' && x.cardId !== source?.instanceId) || (x.scope === 'to-card' && x.cardId === targetId) || (x.scope === 'players' && hit.kind === 'player') || (x.scope === 'power-le' && Number(effectivePower(source, sourceDef, game)) <= Number(x.limit)) || combatPreventsB121A(x, hit) || combatPreventsB188C(x, source, sourceDef) /* b188C */ || combatPreventsB204A(game, x, hit) /* b204A */ || combatPreventsB199A(game, x, source, sourceDef) /* b199A */ || (x.scope === 'b145B' && (game.combatState?.attackers || []).some(a => a.instanceId === source?.instanceId))))   // b145B: Harmless Assault   // b121A: by / to a set of creatures;
     const sokB151C = hit.kind === 'player' && boosted > 0 && game.unpreventableTurn !== game.turnNumber && (source?.temporaryEffects || []).some(e => e?.kind === 'b151C-sokrates');   // b151C: Sokrates: prevent that damage; its controller and that player each draw half that many cards
     const original = boosted, amount = fog || sokB151C ? 0 : combatDamageAfterPrevention(game, targetId, original, source?.instanceId), prevented = original - amount;
     if (sokB151C && Math.floor(boosted / 2) > 0) {

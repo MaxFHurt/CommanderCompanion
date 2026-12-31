@@ -6,6 +6,7 @@ import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review:
 import { isLeadAnthemB177A } from './effects-b177A.js';   // b177A
 import { parseActivatedAbilities } from './rules.js';
 import { tierModeB203C, kickerPairB203C } from './effects-b203C.js';   // b203C
+import { dieTableReadB204A } from './effects-b204A.js';   // b204A
 import { attachForEachExpr } from '../game/attachments.js';   // batch 74 review
 import { isTextSwapLine } from './text-box.js';
 import { isEntryLine, isEntryStatic } from './entry.js';
@@ -248,7 +249,7 @@ export function analyzeDefinitionSupport(definition) {
     for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   if (anchorLinesB180B(definition) && !anchorAllTriggersB180B(definition)) report.unsupported.push('Other: a line under the chosen word is not tracked (a static line, or "it" read as this card)');   // b180B (Monastery, Windcrag, Frostcliff, Frontier Siege)
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
-  if (hasUnreadDieTableB118C(String(definition?.oracleText || ''))) {   // b118C: only tables that could not be folded
+  if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
     for (const t of report.triggers) if (t.supported && ROLL.test(t.effect || '')) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
     for (const a of report.activated) if (a.supported && ROLL.test(a.ability?.effect || a.ability?.text || '')) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }

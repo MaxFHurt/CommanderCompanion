@@ -1,3 +1,5 @@
+import { abilityTextB204A, powerBlockLinesB204A } from './effects-b204A.js';   // b204A
+import { effectivePower as powerNowB204A } from './combat.js';   // b204A
 import { attackablePermanents } from '../game/helpers.js';   // b198C
 import { flashNextB203A } from './effects-b203A.js';   // b203A
 import { goadersB203B } from './effects-b203B.js';   // b203B
@@ -568,7 +570,9 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '')) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
     reasons.push('This creature cannot block.');
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
-  if (/can'?t be blocked/i.test(withoutExceptLinesB135B(at)) || combatRestriction(attacker, 'cant-be-blocked'))
+  const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
+  if (powerB204A.limits.length) { const p = game ? powerNowB204A(blocker, definition, game) : Number(definition?.power || 0); if (powerB204A.limits.some(x => x.less ? p <= x.n : p >= x.n)) reasons.push('This attacker cannot be blocked by a creature with that power.'); }
+  if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text)) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
@@ -812,6 +816,7 @@ export function parseActivatedAbilities(definition) {
     // "…, where X is the number of cards exiled this way" after a cost that exiled, sacrificed or removed them: the cost's count
     // (ops.js remembers it as costCount), written "as a cost" so the amount reader can tell it from an effect's own "this way".
     let effect = [m?.[2] || '', ...a.continuations].filter(Boolean).join('\n').trim();
+    effect = abilityTextB204A(definition, effect);   // b204A: Sandman
     [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());

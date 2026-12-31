@@ -131,12 +131,14 @@ export function castStateB188C(game, player) {
   return {
     dragon: mine.some(c => hasSub(definitionFor(game, c), 'Dragon')),   // b198B: Dragonlord's Prerogative
     mount: mine.some(c => hasSub(definitionFor(game, c), 'Mount')),
+    faerie: mine.some(c => hasSub(definitionFor(game, c), 'Faerie')),   // b204A: Faerie Fencing
     modified: mine.filter(c => isType(definitionFor(game, c), 'Creature') && isModifiedB125B(game, c)).length,
   };
 }
 export function castBindingsB188C(top, bindings) {
   const s = top.kind === 'spell' && !top.isCopy ? top.castStateB188C : null;
   bindings.steerB188C = s?.mount ? 4 : 2;
+  bindings.faerieB204A = !!s?.faerie;   // b204A
   bindings.modifiedB188C = Number(s?.modified || 0);
 }
 
