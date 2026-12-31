@@ -1,4 +1,5 @@
 import { attackablePermanents } from '../game/helpers.js';   // b198C
+import { goadersB203B } from './effects-b203B.js';   // b203B
 import { attackBanB198C, freeAttackB198C, freeAnyB198C, blockTaxB198C, hasTax, activationIncreaseB198C } from './effects-b198C.js';   // b198C
 import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
 import { advocateB197C } from './effects-b197C.js';   // b197C
@@ -1092,6 +1093,7 @@ export function goadersOf(game, card, controllerId) {
   // b181A: a static "Enchanted creature gets +1/+1 and is goaded." (the Impetus Auras) goads it while attached; by the Aura's controller.
   if (card?.instanceId) for (const p of game?.players || []) for (const a of p.deck?.battlefield || [])
     if (a.attachedTo === card.instanceId && /(?:^|\n)(?:Enchanted|Equipped) creature (?:(?:gets [+-](?:\d+|X)\/[+-](?:\d+|X)|has [a-z ]+)(?:, has [a-z ]+)?,? and )?is goaded\b/i.test(String(printedDef(game, a)?.oracleText || ''))) by.add(a.controllerId || p.playerId);
+  for (const id of goadersB203B(game, card)) by.add(id);   // b203B: Hot Pursuit
   return by;
 }
 export function validateRequiredAttackers({ game, player, draft = [] } = {}) {
