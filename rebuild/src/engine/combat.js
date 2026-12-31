@@ -351,11 +351,13 @@ function honeBonus(game, card) {
   for (const p of game.players || []) for (const e of p.deck?.battlefield || []) if (e.attachedTo === card.instanceId && Number(e.counters?.hone || 0) > 0) n += Number(e.counters.hone);
   return n;
 }
+const cursedB199B = (game, card) => !!card?.attachments?.length && card.attachments.some(id => game.players.some(p => (p.deck?.battlefield || []).some(a => a.instanceId === id && a.attachedTo === card.instanceId && game.cardDefinitions?.[a.definitionId]?.name === 'Cursed Role')));
 // b196C: base power/toughness set by Aven Mimeomancer (while the feather counter stays) and Ms. Marvel (cards in hand, this turn).
 const featherB196C = card => Number(card?.counters?.feather || 0) > 0 && (card.temporaryEffects || []).some(e => e?.kind === 'b196C-feather');
 function baseB196C(game, card, key) {
   if (key === 'power' && (card?.temporaryEffects || []).some(e => e?.kind === 'b196C-base-hand')) { const p = controllerOf(game, card); if (p) return (p.deck?.hand || []).length; }
   { const burst = burstSizeB198B(game, card); if (burst !== null) return burst; }   // b198B: Saproling Burst tokens
+  if (cursedB199B(game, card)) return 1;   // b199B: a Cursed Role makes its creature 1/1
   return featherB196C(card) ? (key === 'power' ? 3 : 1) : null;
 }
 function rawPower(card, def, game) {

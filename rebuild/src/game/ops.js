@@ -49,6 +49,7 @@ import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
 import { gatherB195A } from '../engine/effects-b195A.js';   // b195A
 import { gatherB196A } from '../engine/effects-b196A.js';   // b196A
 import { gatherB197A, bindB197A } from '../engine/effects-b197A.js';   // b197A
+import { gatherB199B } from '../engine/effects-b199B.js';   // b199B
 import { gatherB198A, bindB198A } from '../engine/effects-b198A.js';   // b198A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
@@ -1034,6 +1035,7 @@ function runActivate(game, op, ask) {
   if (card.attachedTo && /other than enchanted creature/i.test(ability.effect || '')) bindings.hostB191C = card.attachedTo;   // b191C: Kjeldoran Pride
   if (ability.loyaltyX && card.linkedExile?.length) bindings.eventLinked = [...card.linkedExile];   // b184C: Ashiok −X can put her in the graveyard before it resolves
   if (/for each blood counter on this Equipment/i.test(String(effectText || ''))) bindings.bloodB189C = Math.max(0, Number(card.counters?.blood || 0));   // b189C: Rakdos Riteknife is sacrificed as a cost
+  if (/where X is the number of verse counters on this enchantment/i.test(String(effectText || ''))) bindings.verseB199B = Math.max(0, Number(card.counters?.verse || 0));   // b199B: Vile Requiem (sacrificed as a cost)
   if (/discards a card for each charge counter on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b164A: Shrine of Limitless Power (the artifact is sacrificed as a cost)
   if (/mana value equal to the number of charge counters on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b152C: Aether Vial (the hand-card requirement reads X)
   const xInCost = /\{X\}/i.test(ability.cost);
@@ -1834,6 +1836,7 @@ function runResolve(game, op, ask) {
   gatherB194A(game, top, player, bindings, ask);   // b194A: choices made as it resolves
   gatherB195A(game, top, player, bindings, ask);   // b195A: choices made as it resolves
   gatherB196A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b196A
+  gatherB199B(game, top, player, bindings, ask);   // b199B
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.

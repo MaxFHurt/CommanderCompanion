@@ -9,6 +9,7 @@
 // The watcher is a delayed trigger (game.delayedTriggers) whose `when.b128C` names what it watches and the turn it lasts for.
 // triggers.js dueDelayedTriggers asks dueB128C about each one. Creatures die while the spell is still resolving (damage, counters),
 // before the watcher exists, so applyB128C also looks through the resolution's own event log (bindings.__log) for a death it missed.
+import { fitsB199B } from './effects-b199B.js';   // b199B
 import { locateCardInGame } from './effects.js';
 import { fitsB153A } from './effects-b153A.js';   // b153A
 import { fitsB159C } from './effects-b159C.js';   // b159C
@@ -98,6 +99,7 @@ export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
 }
 
 function fits(w, ev, controllerId, game) {
+  { const h = fitsB199B(w, ev, game); if (h !== undefined) return h; }   // b199B: Shriveling Rot
   { const h = fitsB153A(w, ev, controllerId, game); if (h !== undefined) return h; }   // b153A: Theoretical Duplication
   { const h = fitsB159C(w, ev); if (h !== undefined) return h; }   // b159C: Melira, the Living Cure
   { const h = fitsB192C(w, ev, controllerId); if (h !== undefined) return h; }   // b192C: Dalkovan Encampment, All-Out Assault

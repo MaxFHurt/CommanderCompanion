@@ -1,3 +1,4 @@
+import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
 import { triggerMatchB195C, WORDING_B195C, leaveB195C } from './effects-b195C.js';   // b195C
 import { triggerMatchB194A } from './effects-b194A.js';   // b194A
@@ -195,6 +196,7 @@ function abilityZones(definition, ability) {
   { const first = String(definition?.name || '').split(/[ ,]/)[0]; if (first.length > 2) t = t.replace(new RegExp(`\\bif ${escRe(first)} is (?=in the command zone|on the battlefield)`, 'g'), 'if this card is '); }   // b116C: "if Edgar is in the command zone or on the battlefield" (Edgar Markov)
   const m = t.match(ZONE_RX);
   if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
+  if (/^When enchanted Forest is put into a graveyard$/i.test(String(ability?.trigger || ''))) return null;   // b199B: Genju of the Cedars triggers while the Aura is still on the battlefield
   if (/attached to a creature that shares a creature type with that creature/i.test(String(ability?.effect || ''))) return null;   // b189B: Reins of the Vinesteed triggers from the battlefield (the Aura has not left yet)
   if (/^(?:when|whenever) (?:this|it)\b/i.test(selfText(definition, ability?.trigger || ''))) return null;   // its own dies / leaves trigger: last-known rows already cover it
   if (/^(?:when|whenever|at)\b/i.test(String(ability?.trigger || '')) && /(?:^|[,.] |\bmay )return this card from your graveyard to (?:your hand|the battlefield)/i.test(t)) return new Set(['graveyard']);
@@ -290,6 +292,7 @@ function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   { const c = triggerMatchB195C(game, row, t, event); if (c !== undefined) return c; }   // b195C
+  { const c = triggerMatchB199B(game, t, row, event); if (c !== undefined) return c; }   // b199B: Genju of the Cedars
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
   { const c = triggerMatchB192A(game, t, event, row); if (c !== undefined) return c; }   // b192A: Vengeful Ancestor
   { const c = triggerMatchB193B(game, t, event); if (c !== undefined) return c; }   // b193B: Norin the Wary
@@ -1042,6 +1045,7 @@ function queueTriggersInner(game, event) {
   if (event?.type === 'life-gained' && Number(event.amount || 0) > 0 && event.playerId) { const was = game.gainedLifeTurn?.[event.playerId]; game.gainedLifeTurn = { ...(game.gainedLifeTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
   // Damage each player was dealt this turn (Spinerock Knoll) and how many creatures each player attacked with (Windbrisk Heights).
   if (['damage-player', 'combat-damage-player'].includes(event?.type) && Number(event.amount || 0) > 0 && event.playerId) { const was = game.damageTakenTurn?.[event.playerId]; game.damageTakenTurn = { ...(game.damageTakenTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
+  if (event?.type === 'attackers-declared' && event.controllerId) noteAttackB199B(game, event);   // b199B: Own the Day
   if (event?.type === 'attackers-declared' && event.controllerId) { const wasB = game.attackedDefB154C; game.attackedDefB154C = { turn: game.turnNumber, playerId: event.controllerId, defenders: [...new Set([...(wasB?.turn === game.turnNumber && wasB.playerId === event.controllerId ? wasB.defenders : []), ...(event.defenders || [])])] }; }   // b154C: "if that player attacked you during their last turn" (phase.js keeps it at turn end)
   if (event?.type === 'attackers-declared' && event.controllerId) { const was = game.attackedWithTurn?.[event.controllerId]; game.attackedWithTurn = { ...(game.attackedWithTurn || {}), [event.controllerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + (event.attackers || []).length } }; }
   // "venture into the dungeon" in the middle of an ability: its own step with the room choice (ops.js runSpecial).
@@ -1115,6 +1119,7 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'unblocked', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
+  if (/^When enchanted Forest is put into a graveyard$/i.test(String(ability?.trigger || ''))) return true;   // b199B: Genju of the Cedars (played in tests/node/b372.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)

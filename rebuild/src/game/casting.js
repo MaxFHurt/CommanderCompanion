@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { costLessB199B } from '../engine/effects-b199B.js';   // b199B
 import { optionalArtifactB198B, costLessB198B } from '../engine/effects-b198B.js';   // b198B
 import { lessForEachB192C } from '../engine/effects-b192C.js';   // b192C
 import { costLessB187A, corruptedFlashbackB187A } from '../engine/effects-b187A.js';   // b187A
@@ -147,6 +148,7 @@ export function costChanges(game, player, def, card) {
   { const n = costLessB154B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (total power)`); } }   // b154B: Volcanic Salvo "costs {X} less, where X is the total power of creatures you control"
   { const n = costLessB147C(game, player, def); if (n) { delta -= n; notes.push(`${n} less (differently named lands)`); } }   // b147C: Cloak and Phaser
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
+  { const n = costLessB199B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (attacked)`); } }   // b199B: Own the Day
   { const n = costLessB189A(player, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b115X: b189A: The End
   { const n = costLessB198B(game, def); if (n) { delta -= n; notes.push(`${n} less (Cheering Fanatic)`); } }   // b198B
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
