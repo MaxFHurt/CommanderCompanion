@@ -204,6 +204,18 @@ Test b316 "control durations". Quick tests: about 250 test files pass (A, B, C).
 
 Aaron 31 Dec 04:42Z: regenerating picks on iPhone showed a page cut off at Filters. Cause: in Safari's engine the Build panel kept its old height when a section inside it opened, and .app clipped everything below. Fix (claude/project-thread-1b5lqx 8ab8adc3): 4 CSS lines in deck/index.html phone-only media blocks; check script deck/tools/tests/suite/webkit-panel.py (WebKitGTK: cut-off 853 px on 1.0.43, 0 after). Shipped alone on quick checks.
 - Tests: Deck Builder quick 13/13 on the stamped build; WebKitGTK panel check by the fix thread (phone upright and sideways 0 px cut off, iPad portrait unchanged).
+## Next release — old test misses and the deck health tool brought up to date (31 Dec, branch claude/project-thread-0g3ect, tests and tools only)
+
+No app file changed; on 1.0.43 (7e0b728c). Every one was the test or the tool, not the app:
+- flows_ui "Commander Companion header": the title names the screen since the visual rebuild (ui/views.js), so a seat's Deck Builder button shows My Decks. The test now
+  checks the logo and that title. 34/34.
+- semantics "Selvala …": a repeating draw for every player keeps the draw job (owner, 28 Nov). "Looting is filtering": looting is still read as filtering, but the rules
+  reading adds the draw job (UP.v2r draw+). The test now states both. 64/0.
+- v4/health.js read 4 of 24 because it counted "too many" as a problem, which Aaron left as a warning (28 Dec, UP.hOver 0). It and genhealth.js now share one reading of the
+  Health tab (v4/healthread.js); too many is listed as "over". 24 of 24 healthy; a deck stripped of draw and lands still reads as a problem.
+- Open (idea lootdraw, Aaron's choice): 181 cards count as card draw for looting alone. Left out in a trial, 11 of 13 built decks changed, scores moved -3 to +2, none fell
+  short on draw.
+- Not run: full suites. V4/freeze-check.sh (S21-a) still fails: it guards a freeze that ended 6 Dec; not touched.
 
 ## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
 
