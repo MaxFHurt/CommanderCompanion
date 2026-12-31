@@ -403,4 +403,15 @@ run('one blocker', () => {
   const GLOR = scryfallToDefinition({ name: 'Glorfindel, Dauntless Rescuer', type_line: 'Legendary Creature — Elf Noble', mana_cost: '{2}{G}', oracle_text: 'Whenever you scry, choose one and Glorfindel gets +1/+1 until end of turn.\n• Glorfindel must be blocked this turn if able.\n• Glorfindel can\'t be blocked by more than one creature each combat this turn.', power: '3', toughness: '2', colors: ['G'], color_identity: ['G'], keywords: [], cmc: 3 });
   check('Glorfindel is by hand', !analyzeDefinitionSupport(GLOR).fullyAutomated);
 });
+section('batch 97 review: "target unblocked creature" offers only unblocked attackers');
+run('unblocked', () => {
+  const t = setup(); const a = put(t, 0, BEAR), b = put(t, 0, BIG), bl = put(t, 1, BEAR), idle = put(t, 0, BEAR);
+  const def = t.P(1).playerId;
+  t.game.combatState = { attackers: [{ instanceId: a.instanceId, defenderId: def }, { instanceId: b.instanceId, defenderId: def }], blocks: { [def]: { confirmed: true, assignments: [{ attackerId: b.instanceId, blockerId: bl.instanceId }] } } };
+  const ids = candidatesFor(t.game, { kind: 'target', bind: 't', scope: 'target unblocked attacking creature' }, t.P(1)).map(o => o.id ?? o.instanceId ?? o);
+  check('the unblocked attacker is offered', ids.includes(a.instanceId), JSON.stringify(ids));
+  check('the blocked one and a non-attacker are not', !ids.includes(b.instanceId) && !ids.includes(idle.instanceId));
+  const ids2 = candidatesFor(t.game, { kind: 'target', bind: 't', scope: 'target blocked creature' }, t.P(1)).map(o => o.id ?? o.instanceId ?? o);
+  check('"target blocked creature": only the blocked one', ids2.includes(b.instanceId) && !ids2.includes(a.instanceId), JSON.stringify(ids2));
+});
 done();

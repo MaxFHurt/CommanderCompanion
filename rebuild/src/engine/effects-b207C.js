@@ -61,7 +61,7 @@ export function wholeB207C(text, compileFn, sourceName = 'This card') {
   }
   if (l === 'prevent all combat damage that would be dealt by unblocked creatures this turn') return done([{ kind: 'b207C-snag' }]);
   if (l === 'all combat damage that would be dealt to you this turn by target unblocked creature is dealt to its controller instead') {
-    return done([{ kind: 'b207C-mirror', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target attacking creature', label: 'target unblocked creature' }]);
+    return done([{ kind: 'b207C-mirror', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target unblocked attacking creature' /* batch 97 review: requirements.js filters unblocked */, label: 'target unblocked creature' }]);
   }
   if (/^(?:you may )?return a nonland permanent you own to your hand\. if you do, draw a card$/.test(l)) return asked('b207C-bounce-own');
   if (l === 'target opponent puts a creature card of their choice from their graveyard onto the battlefield under your control') {
@@ -88,7 +88,7 @@ export function wholeB207C(text, compileFn, sourceName = 'This card') {
 
 // ---------------------------------------------------------------------------------------------
 /** Is this card an attacker that nobody blocked (blocks already declared)? */
-function isUnblockedB207C(game, id) {
+export function isUnblockedB207C(game, id) {
   const cs = game.combatState, a = cs?.attackers?.find(x => x.instanceId === id);
   if (!a || a.blocked === true) return false;
   if (!(a.blocksConfirmed || cs.blocks?.[a.defenderId]?.confirmed)) return false;
