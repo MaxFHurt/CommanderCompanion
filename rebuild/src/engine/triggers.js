@@ -74,6 +74,7 @@ import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
 import { triggerMatchB189B } from './effects-b189B.js';   // b189B
 import { triggerMatchB192A, WORDING_B192A } from './effects-b192A.js';   // b192A
 import { triggerMatchB193B } from './effects-b193B.js';   // b193B
+import { triggerMatchB203C, dueB203C } from './effects-b203C.js';   // b203C
 function defFor(game, card) { return withOverlay(card, plainDefFor(game, card)); }
 function plainDefFor(game, card) { if (!card)
   return null; const base = game.cardDefinitions?.[card.definitionId] || null, i = Number.isInteger(card?.activeFaceIndex) ? card.activeFaceIndex : null, face = i === null ? null : base?.cardFaces?.[i]; return face ? { ...base, ...face, definitionId: base.definitionId, colorIdentity: base.colorIdentity, cardFaces: base.cardFaces, set: base.set, collectorNumber: base.collectorNumber, printing: base.printing, legalities: base.legalities, hydrationStatus: base.hydrationStatus } : base; }
@@ -296,6 +297,7 @@ function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   { const c = triggerMatchB195C(game, row, t, event); if (c !== undefined) return c; }   // b195C
+  { const c = triggerMatchB203C(game, row, t, event); if (c !== undefined) return c; }   // b203C: Cemetery Gatekeeper
   { const c = triggerMatchB200B(game, t, row, event); if (c !== undefined) return c; }   // b200B: Genju of the Falls / Fens, Krovikan Horror
   { const c = triggerMatchB199B(game, t, row, event); if (c !== undefined) return c; }   // b199B: Genju of the Cedars
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
@@ -918,6 +920,7 @@ function dueDelayedTriggers(game, event) {
     { const r = dueB201B(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b201B: Goblin Flotilla, Kjeldoran Guard
     { const r = dueB133C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b133C: Saffi Eriksdotter
     { const r = dueB128C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b128C: "When that creature dies this turn, …"
+    { const r = dueB203C(game, d, event); if (r) { if (r.due) due.push(r.due); if (r.keep) keep.push(d); continue; } }   // b203C: Basri Ket, Golden Guardian
     // Batch 82 review: "When you next cast … this turn" (sameTurn) used to wait for ever and copied a spell turns later: it ends with its turn.
     if (w.sameTurn && w.event === 'spell-cast' && Number(game.turnNumber || 0) > Number(w.afterTurn || 0) + 1) continue;
     // spell-cast: "When you next cast an instant or sorcery spell this turn" (the event names its caster as controllerId; w.spell narrows the spell)
@@ -1137,6 +1140,7 @@ export function triggerCanFire(definition, ability) {
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
   if (WORDING_B195C.test(String(ability?.trigger || ''))) return true;   // b195C: matched in effects-b195C.js (played in tests/node/b361.mjs)
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)
+  if (/^Whenever a player plays a land or casts a spell$/i.test(String(ability?.trigger || '')) && definition?.name === 'Cemetery Gatekeeper') return true;   // b203C: needs the linked exiled card (played in tests/node/b385.mjs)
   if (isDiscardCauseB190B(ability?.trigger)) return true;   // b190B: the cause is checked in triggers.js (played in tests/node/b345.mjs)
   if (WORDING_B127C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B127C, [{}, ...PROBE_VARIANTS_B127C])) return true;   // b127C: a short probe first
   if (WORDING_B139C.test(String(ability?.trigger || '')) && probeTrigger(definition, ability, wideProbeTypes(ability), PROBE_EVENTS_FAST_B139C, [{}, ...PROBE_VARIANTS_B139C])) return true;   // b139C
