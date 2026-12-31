@@ -17,6 +17,7 @@ import { evaluateLosses } from './rules.js';
 import { clearCastState, applyEffects, parseCondition, conditionHolds } from './effects.js';
 import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
+import { preventedB192A } from './effects-b192A.js';   // b200A
 import { shieldFitsB111 } from './effects-b111.js';
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 import { bladeAnthemB184C, selfPtB184C } from './effects-b184C.js';   // b184C
@@ -554,6 +555,7 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
   shield.amount = shield.oneShot ? 0 : shield.amount - used;   // "the next time … prevent that damage" is used up by the first damage
   left -= used;
   if (shield.b190B) preventedB190B(game, shield, sourceId, used);   // b190B: Samite Ministration
+  if (shield.b192A) preventedB192A(game, shield, sourceId, used);   // b200A: Deflecting Palm / Honorable Passage against combat damage too
   if (shield.b195B) preventedB195B(game, shield, used);   // b195B: Ria Ivor
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }

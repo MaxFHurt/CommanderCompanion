@@ -141,12 +141,13 @@ export function preventedB192A(game, shield, sourceId, used) {
   if (!x || used <= 0) return;
   const hit = sourceId ? locateCardInGame(game, sourceId) : null;
   const spell = (game.stack || []).find(s => s.card?.instanceId === sourceId);
+  if (x.redOnly) { const card = spell?.card || hit?.card; if (!card || !(definitionFor(game, card)?.colors || []).includes('R')) return; }   // b200A
   const who = playerOf(game, spell ? spell.controllerId : hit ? (hit.card.controllerId || hit.player.playerId) : null);
   if (!who || who.eliminated) return;
   const dealt = preventDamage(game, who.playerId, used, x.sourceId);
   if (!dealt || lifeFixed(game, who)) return;
   who.life = Math.max(0, Number(who.life || 0) - dealt);
-  game.log?.unshift?.({ text: `Deflecting Palm deals ${dealt} damage to ${who.displayName}.`, turn: game.turnNumber, at: new Date().toISOString() });
+  game.log?.unshift?.({ text: `${x.name || 'Deflecting Palm'} deals ${dealt} damage to ${who.displayName}.`, turn: game.turnNumber, at: new Date().toISOString() });
 }
 
 // --- Cast locks -----------------------------------------------------------------------------------------------------------------
@@ -701,8 +702,10 @@ export function applyB192A(game, controllerId, effect, bindings, notes, run, emi
       const id = bindings[effect.pickBind];
       if (!id) { notes.push('There is no source to choose.'); return; }
       game.damagePrevention = game.damagePrevention || [];
-      game.damagePrevention.push({ targetId: controllerId, sourceId: id, amount: 99999, oneShot: true, expires: 'cleanup', b192A: { sourceId: bindings.sourceId } });
-      notes.push('The next damage that source would deal to you this turn is prevented.');
+      const to = effect.targetBind ? bindings[effect.targetBind] : controllerId;   // b200A: Honorable Passage protects any target
+      if (!to) return;
+      game.damagePrevention.push({ targetId: to, sourceId: id, amount: 99999, oneShot: true, expires: 'cleanup', b192A: { sourceId: bindings.sourceId, redOnly: !!effect.redOnly, name: effect.name || null } });
+      notes.push(effect.targetBind ? 'The next damage that source would deal to the target this turn is prevented.' : 'The next damage that source would deal to you this turn is prevented.');
       return;
     }
     case 'b192A-well': {

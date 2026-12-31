@@ -256,6 +256,7 @@ import { QUICK_B123A, compileB123A, compileSeqB123A, applyB123A } from './effect
 import { QUICK_B130B, compileB130B, QUICK_NUM_B130B, compileNumB130B, parseConditionB130B, conditionHoldsB130B } from './effects-b130B.js';   // b130B
 import { compileB198C, applyTaxB198C, treasureCountB198C } from './effects-b198C.js';   // b198C
 import { wholeB199C, applyB199C } from './effects-b199C.js';   // b199C
+import { wholeB200A, applyB200A, conditionHoldsB200A } from './effects-b200A.js';   // b200A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -1525,6 +1526,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b198B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB198B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b198B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199A(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b200A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB200A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b200A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199C
     if (effect.kind === 'b198C-tax') { applyTaxB198C(game, controllerId, effect, bindings, notes); continue; }
@@ -2686,13 +2688,14 @@ export function parseCondition(text) {
 const INTERVENING = /^(?:b110-(?:amount|mana-from|left-graveyard|event-mv|event-damage|control-or-gy|monarch|source-here|cost-discarded|hand-at-most|gy-type|gy-types|kick-count|source-counters|card-flag)|b49-color-spent)$/;
 export function interveningIfFails(game, controllerId, effects, bindings) {
   const fx = (effects || []).filter(e => e.kind !== 'set-x'), first = fx[0];
-  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C|180C|184A|185C|189B|191B)-/.test(first.test || '')))) return false;
+  if (!first || first.noIv /* b124A: "… unless …" is checked as it resolves */ || first.kind !== 'condition' || first.skip < fx.length - 1 || !(INTERVENING.test(first.test || '') || (first.iv && /^b(?:11[34]|129C|131A|133C|136A|137B|140B|143C|147C|154C|158B|159B|163C|180C|184A|185C|189B|191B|200A)-/.test(first.test || '')))) return false;
   const holds = conditionHolds(game, controllerId, first, bindings);
   return first.negate ? !!holds : !holds;
 }
 export function checkCondition(game, controllerId, text, bindings = {}) { const c = parseCondition(text); return c ? conditionHolds(game, controllerId, c, bindings) : null; }
 export function conditionHolds(game, controllerId, effect, bindings) {
   const me = game.players.find(p => p.playerId === controllerId);
+  { const v = conditionHoldsB200A(game, controllerId, effect); if (v !== undefined) return v; }   // b200A
   const b189B = conditionHoldsB189B(game, controllerId, effect, bindings);   // b189B
   if (b189B !== undefined) return b189B;
   { const v = conditionHoldsB191B(game, controllerId, effect, bindings); if (v !== undefined) return v; }   // b191B
@@ -4470,6 +4473,7 @@ export function compileEffectText(text, opts = {}) {
 function compileEffectTextB57R(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
   { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
+  { const w00A = typeof text === 'string' ? wholeB200A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w00A) return w00A; }   // b200A
   { const w99B = typeof text === 'string' ? wholeB199B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w99B) return w99B; }   // b199B
   { const w98A = typeof text === 'string' ? wholeB198A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w98A) return w98A; }   // b198A
   { const w97A = typeof text === 'string' ? wholeB197A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w97A) return w97A; }   // b197A

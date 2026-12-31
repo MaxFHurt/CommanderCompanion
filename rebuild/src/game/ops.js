@@ -50,6 +50,7 @@ import { gatherB195A } from '../engine/effects-b195A.js';   // b195A
 import { gatherB196A } from '../engine/effects-b196A.js';   // b196A
 import { gatherB197A, bindB197A } from '../engine/effects-b197A.js';   // b197A
 import { gatherB199B } from '../engine/effects-b199B.js';   // b199B
+import { gatherB200A } from '../engine/effects-b200A.js';   // b200A
 import { gatherB198A, bindB198A } from '../engine/effects-b198A.js';   // b198A
 import { gatherB191B } from '../engine/effects-b191B.js';   // b191B
 import { gatherB192B } from '../engine/effects-b192B.js';   // b192B
@@ -1839,6 +1840,7 @@ function runResolve(game, op, ask) {
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
+  gatherB200A(game, top, player, bindings, ask);   // b200A: Mist of Stagnation
   gatherB193A(game, top, player, bindings, ask);   // b193A: choices made as it resolves
   gatherB194A(game, top, player, bindings, ask);   // b194A: choices made as it resolves
   gatherB195A(game, top, player, bindings, ask);   // b195A: choices made as it resolves

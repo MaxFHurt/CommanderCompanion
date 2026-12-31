@@ -1,4 +1,5 @@
 import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
+import { noteB200A } from './effects-b200A.js';   // b200A
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
 import { triggerMatchB195C, WORDING_B195C, leaveB195C } from './effects-b195C.js';   // b195C
 import { triggerMatchB194A } from './effects-b194A.js';   // b194A
@@ -140,7 +141,7 @@ export function parseTriggeredAbilities(definition) {
         out.push(current);
       current = start;
     }
-    else if (current && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line) && !/^You may play lands and cast spells from among cards exiled with\b/i.test(line) /* b154C: Nightveil Specter's static line is not part of the trigger */ && !/^You may cast this card from your graveyard by discarding two cards\b/i.test(line) /* b185C: Rona */) || /^this ability triggers only once each turn\.?$/i.test(line))) {
+    else if (current && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line) && !/^You may play lands and cast spells from among cards exiled with\b/i.test(line) /* b154C: Nightveil Specter's static line is not part of the trigger */ && !/^You may cast this card from your graveyard by discarding two cards\b/i.test(line) /* b185C: Rona */ && !/^You may cast (?:[A-Za-z, -]+ )?spells(?: with enchant creature)? as though they had flash\.$/i.test(line) /* b200A: a static line of its own (Blur of Heroism, Rattlechains, Singer of Swift Rivers) */) || /^this ability triggers only once each turn\.?$/i.test(line))) {
       current += `\n${line}`;
     }
     else if (current) {
@@ -1012,6 +1013,7 @@ export function queueTriggers(game, event) {
   noteB178A(game, event);   // b178A: creatures that dealt combat damage to a creature this turn (Thirsting Axe)
   noteB175C(game, event);   // b175C: creatures each source dealt damage to this turn (Touch of Moonglove)
   noteB190B(game, event);   // b190B: noncombat damage, blocks, The Fallen, Krovikan Vampire
+  noteB200A(game, event);   // b200A: noncombat damage to permanents, lands to graveyards, upkeeps, Naya Soulbeast's counters
   noteB163C(game, event);   // b163C: players dealt damage this turn, cards put into a graveyard from the battlefield (Antagonism, Fell Shepherd)
   noteB144A(game, event);   // b144A: which permanents dealt damage this turn (Restore the Peace)
   noteB121C(game, event);   // b121C: the owner of a spell cast

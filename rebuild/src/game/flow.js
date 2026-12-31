@@ -172,8 +172,10 @@ export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   }
   for (const { q, c } of out) { c.phasedOut = true; const holder = playerById(game, c.controllerId) || q; holder.deck.phasedOut = [...(holder.deck.phasedOut || []), c]; }
   if (out.length) log(game, `${plural(out.length, 'permanent')} with phasing phase out for ${p.displayName}.`);
+  // b200A: "Permanents don't untap during their controllers' untap steps." (Mist of Stagnation)
+  const stagnantB200A = game.players.some(q => (q.deck?.battlefield || []).some(c => /(?:^|\n)\s*Permanents don['’]t untap during their controllers['’] untap steps\.?\s*(?:$|\n)/i.test(String(defOf(game, c)?.oracleText || ''))));
   for (const c of p.deck.battlefield) {
-    if (!c.tapped) continue;
+    if (!c.tapped || stagnantB200A) continue;
     if (/doesn['’]t untap during your untap step/i.test(defOf(game, c)?.oracleText || '')) continue;
     if (staticNoUntapB191C(game, c)) continue;   // b191C: Thelon's Curse
     if (landsDontUntapB174A(game, c, defOf(game, c))) continue;   // b174A: Rising Waters, Hokori, Choke, Back to Basics, Curse of Marit Lage
