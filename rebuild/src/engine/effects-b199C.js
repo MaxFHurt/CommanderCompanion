@@ -7,7 +7,6 @@
 import { definitionFor, locateCardInGame, moveCard, conditionHolds } from './effects.js';
 import { planMana, playerManaAvailability } from './rules.js';
 import { shuffleLibrary } from './deck.js';
-import { CREATURE_TYPES } from '../data/creature-types.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'").trim().replace(/\.$/, '');
@@ -25,14 +24,12 @@ const planFor = (game, p, cost) => planMana(playerManaAvailability(p, game), cos
 /** The creature an Aura is (or was last) attached to. */
 const hostOf = (game, sourceId) => { const h = sourceId && locateCardInGame(game, sourceId); return h ? (h.card.attachedTo || h.card.lastKnown?.attachedTo || null) : null; };
 const isBlue = (game, c) => (c.faceDownKind ? false : (definitionFor(game, c)?.colors || []).includes('U'));
-/** Creature types a creature has (changelings have every one). */
-function creatureTypesOf(game, c) {
-  if (c.faceDownKind) return [];
-  const d = definitionFor(game, c);
-  if (/(?:^|\n)Changeling\b/.test(String(d?.oracleText || '')) || (d?.keywords || []).some(k => /^changeling$/i.test(k))) return [...CREATURE_TYPES];
-  const subs = ` ${String(d?.typeLine || '').split('//')[0].split('—').slice(1).join(' ').replace(/\s+/g, ' ').trim()} `;
-  return [...CREATURE_TYPES].filter(t => subs.includes(` ${t} `));
-}
+// Subtypes that belong to another card type, so are not creature types on an artifact, enchantment or land creature.
+const OTHER_SUBTYPES = new Set('Aura Background Saga Shrine Class Case Curse Role Room Cartouche Rune Shard Equipment Vehicle Food Clue Treasure Blood Gold Map Powerstone Contraption Fortification Attraction Spacecraft Plains Island Swamp Mountain Forest Desert Gate Lair Locus Mine Tower Urza\u2019s Cave Sphere Siege'.split(' '));
+/** A changeling is every creature type. */
+const isChangeling = d => /(?:^|\n)Changeling\b/.test(String(d?.oracleText || '')) || (d?.keywords || []).some(k => /^changeling$/i.test(k));
+/** The creature types printed on (or given to) a creature; newer types (Borg, Vulcan …) are not in CREATURE_TYPES, so the type line is read. */
+const creatureTypesOf = d => String(d?.typeLine || '').split('//')[0].split('\u2014').slice(1).join(' ').replace(/Time Lord/g, 'Time-Lord').split(/\s+/).filter(t => t && !OTHER_SUBTYPES.has(t));
 const creatureNow = (game, c) => isType(definitionFor(game, c), 'Creature');
 
 // ---------------------------------------------------------------------------------------------
@@ -65,7 +62,7 @@ export function wholeB199C(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'animate', power: m[2], toughness: m[3], addTypes: ['Creature'], subtypes: ['Dinosaur', 'Hero'], replaceSubtypes: true, keywords: m[4].toLowerCase().split(' and '), expires: 'cleanup', bind: 'sourceId' }]);
   }
   if (l === 'choose a player. that player adds two mana of any one color they choose') return asked('b199C-vendors');
-  if (l === 'that player sacrifices that creature unless they pay {2}') return asked('b199C-slow', { cost: '{2}' });
+  if (l === 'that player sacrifices that creature unless they pay {2}' && me === 'slow motion') return asked('b199C-slow', { cost: '{2}' });
   if ((m = l.match(/^target player sacrifices a creature or planeswalker of their choice\. delirium — if there are four or more card types among cards in your graveyard, instead that player sacrifices a creature and a planeswalker of their choice$/))) return asked('b199C-slaughter', { playerBind: 'player0' }, [playerReq()]);
   if (l === "each player sacrifices the creature they control with the greatest mana value unless they pay that creature's mana cost. if two or more creatures a player controls are tied for greatest, that player chooses one") return asked('b199C-tariff');
   if ((m = l.match(/^destroy target nonbasic land unless its controller has (.+?) deal (\d+) damage to them$/)) && m[1] === me) {
@@ -74,7 +71,7 @@ export function wholeB199C(text, compileFn, sourceName = 'This card') {
   }
   if (l === "if it's a creature, sacrifice that many permanents") return asked('b199C-totem');
   if (l === "draw a card. x is the number of cards in an opponent's hand") { const a = c('Draw a card.'); return ok(a) ? done(a.effects, a.requirements) : null; }   // X is fixed as the cost is paid (ops.js)
-  if (l === 'that player may discard a card at random. if the player does, untap that creature') return asked('b199C-apathy');
+  if (l === 'that player may discard a card at random. if the player does, untap that creature' && me === 'apathy') return asked('b199C-apathy');
   if (l === 'you may exile one or more creature cards from your graveyard. when you do, each other creature gets -x/-x until end of turn, where x is the number of cards exiled this way') return asked('b199C-specter');
   if (l === 'draw a card for every five creature types among non-borg creatures you control. if you draw three or more cards this way, put two +1/+1 counters on each creature you control') return done([{ kind: 'b199C-sarek' }]);
   if (l === "return all permanents to their owners' hands. each player chooses up to seven cards in their hand, then shuffles the rest into their library. each player loses all unspent mana") return asked('b199C-worldpurge');
@@ -285,9 +282,9 @@ export function applyB199C(game, controllerId, effect, bindings, notes, run, emi
   if (k === 'b199C-sarek') {
     const types = new Set();
     for (const c of controlled(game, controllerId)) {
-      if (!creatureNow(game, c)) continue;
-      const own = creatureTypesOf(game, c);
-      if (!own.includes('Borg')) own.forEach(t => types.add(t));   // a changeling is a Borg too
+      if (!creatureNow(game, c) || c.faceDownKind) continue;
+      const d = definitionFor(game, c), own = creatureTypesOf(d);
+      if (!isChangeling(d) && !own.includes('Borg')) own.forEach(t => types.add(t));   // a changeling is a Borg too
     }
     const n = Math.floor(types.size / 5);
     notes.push(`${types.size} creature type(s) among non-Borg creatures: draw ${n}.`);
