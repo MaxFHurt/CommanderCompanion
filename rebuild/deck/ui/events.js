@@ -1577,7 +1577,8 @@ function handleAct(act, v, n, pArg, cutArg) {
       o.cuts.forEach(x => cutCard(d, x.n, 1));
       Object.keys(o.basics).forEach(k => addCard(d, k, o.basics[k]));
       o.ramp.forEach(x => addCard(d, x.n, 1));
-      toast('Done: ' + [Object.keys(o.basics).map(k => '+' + o.basics[k] + ' ' + k).join(', '), o.ramp.length ? '+' + o.ramp.length + ' ramp' : '', o.cuts.length ? o.cuts.length + ' pulled' : ''].filter(Boolean).join(', ') + '.');
+      (o.lands || []).forEach(x => addCard(d, x.n, 1));
+      toast('Done: ' + [(o.lands || []).length ? '+' + o.lands.length + ' multicolor land' + (o.lands.length === 1 ? '' : 's') : '', Object.keys(o.basics).map(k => '+' + o.basics[k] + ' ' + k).join(', '), o.ramp.length ? '+' + o.ramp.length + ' ramp' : '', o.cuts.length ? o.cuts.length + ' pulled' : ''].filter(Boolean).join(', ') + '.');
       if (!$('#modal').hidden) $('#modal').hidden = true;
       break;
     }

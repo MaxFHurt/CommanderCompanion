@@ -237,7 +237,9 @@ function fixSwaps(d, kind, o) {
     return pairUp(
       kind === 'wipe'
         ? fixSpareWipes(best(c => !tags(c).land && tags(c).roles.has(kind), n + 8), d).slice(0, n)
-        : best(c => !tags(c).land && tags(c).roles.has(kind), n),
+        : kind === 'ramp' && multiNeed(d)
+          ? multiFirst(best(c => !tags(c).land && tags(c).roles.has(kind), n + 14), d, a => a.c).slice(0, n + 4)
+          : best(c => !tags(c).land && tags(c).roles.has(kind), n),
       cutsFor(kind),
       'Adds ' + FIX_KINDS[kind].toLowerCase()
     );
@@ -251,7 +253,9 @@ function fixSwaps(d, kind, o) {
     return pairUp(best(c => pc.did(c) && !tags(c).land, n), first.concat(L.filter(x => !first.includes(x))), 'Does what your main plan is about');
   }
   if (kind === 'landsUp') {
-    const lands = best(c => tags(c).land && [...landColors(c)].some(z => ctx.ident.includes(z)) && landSpeed(c) !== 'tapped', n);
+    const isL = c => tags(c).land && [...landColors(c)].some(z => ctx.ident.includes(z)) && landSpeed(c) !== 'tapped',
+      two = multiNeed(d) ? best(c => isL(c) && multiLand(c, ctx.ident), n) : [],
+      lands = two.length >= n ? two : two.concat(best(c => isL(c) && !two.some(x => x.c === c), n - two.length));
     const bas = splitBasics(Math.max(1, n - lands.length), ctx)
       .map(x => ({c: find(x.n), v: 0}))
       .filter(x => x.c);
@@ -436,6 +440,19 @@ function manaAdds(d, n, starved) {
     .sort((a, b) => b.v - a.v)
     .slice(0, n)
     .map(x => x.c);
+}
+// Basics the deck can spare (past what its own cards look for) and the multicolour lands that could take their place, best first: the
+// lands its players run lead, and none enters tapped every time. [{cut, adds: [card]}]
+function multiLandSwaps(d) {
+  const id = ctxOf(d).ident,
+    B = d.cards.filter(e => isBasic(e.n) && !e.l && find(e.n)),
+    n = B.reduce((a, e) => a + e.q, 0) - basicsKept(d);
+  if (n <= 0) return [];
+  const L = manaAdds(d, 60).filter(c => multiLand(c, id));
+  return B.filter(e => e.q > 1)
+    .sort((a, b) => b.q - a.q)
+    .slice(0, n)
+    .map(e => ({cut: e.n, adds: L.filter(c => landCovers(find(e.n), c, id))}));
 }
 // Which card should go for this one (owner, 29 Dec: "Suggestions for removal should consider a cards role")? The card's job decides
 // before its power does, read with the Health tab's own counts and targets so the two agree:
@@ -930,14 +947,15 @@ function pullList(d, k, o) {
 }
 // n basics split by what the deck's colours need: each goes to the colour furthest below its Karsten need (colour sources
 // counted as manaPlan does), ties to the colour with more pips. Returns {Forest: 5, Island: 3}.
-function basicSplit(d, n) {
+function basicSplit(d, n, lands) {
   const ctx = ctxOf(d),
     id = ctx.ident.filter(k => COLOR_BASIC[k]),
     req = colourDemand(d, ctx),
     src = {},
     out = {};
   id.forEach(k => (src[k] = 0));
-  d.cards.forEach(e => {
+  // (lands: others coming in with them)
+  d.cards.concat((lands || []).map(x => ({n: x.n, q: 1}))).forEach(e => {
     const c = find(e.n);
     if (!c) return;
     if (tags(c).land) [...landColors(c)].forEach(k => k in src && (src[k] += e.q));
@@ -975,7 +993,10 @@ function rampPicks(d, k, o) {
       (!d.tier || d.tier === 'apex' || c.p == null || underCap(c.p, d.tier)) &&
       (c.cmc || 0) <= 4;
   const pool = LIB.filter(ok).map(c => ({c, v: val(c) - Math.max(0, (c.cmc || 0) - 2) * 0.3, own: own.has(c._n), set: set.names.has(c._k)}));
-  const rank = (a, b) => b.own - a.own || b.v - a.v;
+  // several colours at once: ramp making two or more of them first (owned cards still lead)
+  const mul = multiNeed(d) > 0,
+    two = x => mul && deckCols(x.c, ctx.ident) >= 2,
+    rank = (a, b) => b.own - a.own || two(b) - two(a) || b.v - a.v;
   const fromSet = pool.filter(x => x.set).sort(rank),
     general = pool.filter(x => !x.set).sort(rank),
     mine = pool.filter(x => x.own).sort(rank);
@@ -992,14 +1013,16 @@ function landFixPlans(d, o) {
     room = Math.max(0, 100 - total);
   if (gap <= 0) return null;
   const rampOver = A.roles.ramp >= A.T.ramp + 4;
-  const mk = (id, title, nb, nr, rp) => {
-    const add = nb + nr,
+  const mk = (id, title, nb, nr, rp, lands) => {
+    lands = lands || [];
+    const add = nb + nr + lands.length,
       pull = Math.max(0, add - room),
       P = pull ? pullList(d, pull, {val: o.val}) : {cuts: [], alt: []};
     return {
       id,
       title,
-      basics: nb ? basicSplit(d, nb) : {},
+      lands,
+      basics: nb ? basicSplit(d, nb, lands) : {},
       nb,
       ramp: nr ? rp.slice(0, nr) : [],
       nr,
@@ -1010,6 +1033,15 @@ function landFixPlans(d, o) {
     };
   };
   const plans = [];
+  if (multiNeed(d)) {
+    // the lands that make several of the deck's colours lead, owned ones first; basics only for what the deck's own cards look for
+    const have = d.cards.reduce((s, e) => s + (isBasic(e.n) ? e.q : 0), 0),
+      own = o.own || new Set(),
+      nb = Math.min(gap, Math.max(0, basicsKept(d) - have)),
+      L = manaAdds(d, 60).filter(c => multiLand(c, ctxOf(d).ident)),
+      pick = L.filter(c => own.has(c._n)).concat(L.filter(c => !own.has(c._n))).slice(0, gap - nb).map(c => ({n: c.n, own: own.has(c._n)}));
+    if (pick.length) plans.push(mk('multi', pick.length < gap ? 'Add multicolor lands and a few basics' : 'Add multicolor lands', gap - pick.length, 0, [], pick));
+  }
   plans.push(mk('basics', 'Add basics', gap, 0));
   if (!rampOver && gap >= 2) {
     const rp = rampPicks(d, 12, {own: o.own, val: o.val}),

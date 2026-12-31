@@ -828,6 +828,19 @@ const cro = await page.evaluate(async () => { const R4 = ['ramp', 'draw', 'remov
   const vA = analyze(v); out.v = [vA.roles.ramp, vA.T.ramp, vA.lands, vA.T.lands]; out.over = t(v, sor.n); return out; });
 T('UI-CUTROLE-01', 'Suggested cuts do the incoming card’s job first; a card doing a job the deck still needs is never offered, and too much ramp is named as the reason', cro.n >= 6 && !cro.bad.length && !cro.notSame.length && cro.keep.length > 0 && cro.keep.every(x => x[0] === 9) && cro.over.some(x => x[0] <= 2 && /more ramp than you need/.test(x[1])), JSON.stringify(cro));
 } catch (e) { QUIET = false; T('UI-CUTROLE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-MULTIC-01')) { try { if (SHARD) await RESET();
+// Owner, 31 Dec: a deck built around paying {G}{W}{U} wants multicolour lands far more than basics; and the Health tab's count of
+// problems and its steps add up (the game plan is a step, not a problem)
+const mc = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  const d = Object.assign(newDeck('Webs'), {id: 'webs-deck'}); setCommander(d, 'Peter Parker // Amazing Spider-Man'); d.cards = []; LIB.filter(x => !tags(x).land && x.cmd && x.r && x.r < 2500 && x.ci.every(z => 'GWU'.includes(z))).slice(0, 73).forEach(x => addCard(d, x.n, 1)); addCard(d, 'Plains', 9); addCard(d, 'Island', 9); addCard(d, 'Forest', 8);
+  S.profile.decks.unshift(d); S.deckId = d.id; S.view = 'decks'; S.open = true; S.tab = 'health'; render(); openLands();
+  const m = document.querySelector('#modal'), o = m.querySelector('.fplan'); out.first = o && o.textContent.slice(0, 300); out.multi = /Option 1: Add multicolor lands/.test(out.first || '') && /two or more of your colors/.test(out.first || '');
+  const n0 = analyze(d).lands, z0 = analyze(d).size, P = fixPlansFor(d, 'landsUp').plans[0]; const ay = S.autoYes; S.autoYes = new Set(['plan-apply']); o.querySelector('[data-act="plan-apply"]').click(); await wait(60); S.autoYes = ay;
+  out.done = [n0, analyze(d).lands, z0, analyze(d).size]; out.added = P.lands.every(x => hasCard(d, x.n)); m.hidden = true;
+  const R = {need: [1, 2, 3, 4], steps: [1, 2, 3, 4, 5]}; out.say = [hpToDo(R), hpToDo({need: [1], steps: [1]}), hpToDo({need: [], steps: [1]}), hpToDo({need: [], steps: []})];
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.view = 'home'; render(); return out; });
+T('UI-MULTIC-01', 'A deck that pays several colors at once is offered multicolor lands before basics, and one tap adds them; the Health count of problems and its steps add up', mc.multi && mc.added && mc.done[1] > mc.done[0] && mc.done[3] === mc.done[2] && mc.say.join('|') === '4 problems to fix, and your game plan to look at.|1 problem to fix.|Your game plan is worth a look.|', JSON.stringify(mc).slice(0, 1200));
+} catch (e) { QUIET = false; T('UI-MULTIC-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-WORST-01')) { try { if (SHARD) await RESET();
 // Owner, 31 Dec: an upgrade replaces the worst card by power, plan and health together, not the weakest; and when the swap mends a real
 // health problem (short of ramp, too much removal) that comes first.

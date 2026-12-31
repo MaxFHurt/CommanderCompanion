@@ -409,6 +409,8 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       }
     }
   }
+  // a commander whose repeated action costs several colours: ramp making two or more of them is worth more (generator.js keyActions)
+  if (UP.multiR && ctx.cmd && !tags(c).land && tags(c).roles.has('ramp') && ctx.ident.length > 1 && keyActions(ctx.cmd).some(x => x.cols.length > 1) && deckCols(c, ctx.ident) >= 2) s += UP.multiR;
   s += gpCard(c, d, ctx);
   return {s, hit, why, a: a0, eng};
 }
@@ -2352,6 +2354,10 @@ const UP = {
   lvMin: 0.1, // the least power a cheaper level's card (Budget, Mid) adds on a row that has an Apex pick (strengthPaths); 0 = no such cards
   lvK: 10, // cards measured on the bar for each such level
   upMin: 0.5, // the least power a swap adds to be offered on the Upgrades tab (strength.js upMinOf); with nothing above it the deck reads optimized
+  multiC: 1.5, // a deck that needs several colours at once (its commander's repeated action, or a third of its spells) prefers lands and ramp making two or more of its colours over basics (generator.js multiNeed; owner, 31 Dec); 0 = as before
+  multiMin: 0.1, // the least power such a land adds to take a spare basic's place on the Upgrades tab (less than upMin: the power number says little about colours)
+  multiR: 3, // the same for ramp, in card points
+  multiT: 5, // of those, how many may always enter tapped
   worst: 1, // upgrades replace the worst card by power, plan and health together (strength.js cutWorth; owner, 31 Dec); 0 = the weakest card
   planUp: 1, // an upgrade fits the deck's plan, and a plan card leaves only for a plan card (strength.js planSwapOk); 0 = the strongest card whatever it does
   finRef: 1, // a new Apex deck is finished by the values its power is read with, staples included (strength.js strFinish); 0 = by the upgrade picks' values

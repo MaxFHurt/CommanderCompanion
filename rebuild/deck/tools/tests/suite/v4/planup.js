@@ -27,7 +27,7 @@ ok('PU-11 a chosen alternative stays the pick for its slot', HP.n > 0 && !HP.los
 const R = JSON.parse(run(`(() => { const out = {rounds: 0, low: [], off: [], recut: [], done: false}, added = new Set();
   for (let r = 0; r < 12; r++) { const U = upgradePaths(__d); strengthPaths(__d, U);
     U.paths.forEach(L => Object.values(L.opts).map(p => p.add + '|' + p.dScore).concat(...Object.values(L.alts || {}).map(A => A.map(a => a.n + '|' + a.dScore))).forEach(x => { const [n, g] = x.split('|');
-      if (!(+g >= (Object.values(L.opts).some(o => o.lv && o.add === n) ? UP.lvMin : UP.upMin))) out.low.push(L.cut + ' > ' + x); if (!planSwapOk(find(L.cut), find(n), __d)) out.off.push(L.cut + ' > ' + n); }));
+      if (!(+g >= (Object.values(L.opts).some(o => o.lv && o.add === n) ? UP.lvMin : L.multi ? UP.multiMin : UP.upMin))) out.low.push(L.cut + ' > ' + x); if (!planSwapOk(find(L.cut), find(n), __d)) out.off.push(L.cut + ' > ' + n); }));
     if (!r) { out.rows0 = U.paths.length; out.cheap = U.paths.filter(l => new Set(['budget', 'mid', 'apex'].map(t => (l.opts[t] || {}).add).filter(Boolean)).size > 1).length; out.lv = U.paths.map(l => ['budget', 'mid', 'apex'].map(t => { const p = l.opts[t]; return p ? p.add + ' +' + p.dScore.toFixed(1) : '-'; })); }
     const L = U.paths.map(l => [l.cut, tierPick(l, 'apex')]).filter(x => x[1]); if (!L.length) { out.done = true; break; } out.rounds++;
     L.forEach(([c]) => added.has(c) && out.recut.push(c));

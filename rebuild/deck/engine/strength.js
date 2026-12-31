@@ -1103,7 +1103,7 @@ function barGainFn(d, SR, base) {
       RP = strRefParts(d, SR),
       // the bar's graded scale (ui/upgrades.js powerOf): a deck with upgrade settings reads POW_LOW at the plan's lowest deck, 100 at Apex
       ap = upSetOf(d) && RP.floor != null && RP.floor < RP.apex ? (RP.apex - RP.floor) / (RP.floor > 0 ? 1 - POW_LOW / 100 : 1) : RP.apex;
-    C = SR.barC = {sig: sig + (upSetOf(d) ? '|g' : ''), base: b, apex: ap > 0 ? ap : 100, memo: new Map(), n: 0, ms: 0};
+    C = SR.barC = {mul: multiNeed(d) > 0, sig: sig + (upSetOf(d) ? '|g' : ''), base: b, apex: ap > 0 ? ap : 100, memo: new Map(), n: 0, ms: 0};
   }
   const f = (cut, add, q) => {
     q = q || 1;
@@ -1119,7 +1119,7 @@ function barGainFn(d, SR, base) {
       try {
         // a swap that changes the land count changes the mana itself: its practice games are played (the same seed)
         const lc = n => !!(find(n) && tags(find(n)).land),
-          sim = lc(cut) !== lc(add) ? undefined : C.base.sim;
+          sim = lc(cut) !== lc(add) || (lc(add) && C.mul) ? undefined : C.base.sim; // (a deck that needs its colours together: which land it is matters too)
         g = (100 * (evaluateDeck(u, {sim, games: 300, str: true, strRef: SR}).exact - C.base.exact)) / C.apex;
       } catch (e) {
         g = null;
@@ -1148,7 +1148,7 @@ function barRecheck(d, R, G) {
       const o = L.opts[t];
       if (!o || !o.add || !o.bar) continue;
       const g = G(o.cut || L.cut, o.add, o.q || 1);
-      if (g != null && g >= (o.held ? SCORE_MIN : o.lv ? UP.lvMin : minOf(o.add)) && (o.held || jobOk(o.cut || L.cut, o.add))) {
+      if (g != null && g >= (o.held ? SCORE_MIN : o.lv ? UP.lvMin : L.multi ? UP.multiMin : minOf(o.add)) && (o.held || jobOk(o.cut || L.cut, o.add))) {
         o.dScore = o.gain = g;
         continue;
       }
@@ -1677,6 +1677,25 @@ function strengthPaths0(d, R) {
       }
     });
   R.paths = rows.concat(spare.filter(L => Object.keys(L.opts).length));
+  // a deck that needs several colours at once (generator.js multiNeed): its spare basics may each give way to a land making two or more
+  // of them, one row per basic, when the practice games agree (owner, 31 Dec)
+  if (BG && multiNeed(d))
+    multiLandSwaps(d).forEach(({cut, adds}) => {
+      if (R.paths.some(L => L.cut === cut)) return;
+      const free = adds.filter(c => !used.has(c.n) && ok(c)),
+        M = [...new Set(free.slice(0, 4).concat(free.filter(c => priceOk(c, 'budget')).slice(0, 3)))].map(c => ({c, g: BG(cut, c.n, 1)})).filter(x => x.g != null && x.g >= UP.multiMin).sort((a, b) => b.g - a.g),
+        O = {};
+      for (const t of ['apex', 'mid', 'budget']) {
+        const m = M.find(x => priceOk(x.c, t));
+        if (m && !Object.values(O).some(p => p.add === m.c.n)) O[t] = Object.assign(pick(cut, m.c.n, t), {gain: m.g, dScore: m.g, bar: true, mana: true, why: ['Makes two or more of your colors'], cutWhy: ['Makes only one color']});
+      }
+      const top = O.apex || O.mid || O.budget;
+      if (!top) return;
+      Object.values(O).forEach(p => used.set(p.add, 1));
+      const L = {cut, opts: O, none: false, gain: top.dScore, str: true, ranked: true, multi: true},
+        i = R.paths.findIndex(x => !x.spare && ((x.opts.apex || x.opts.mid || x.opts.budget || {}).dScore || 0) < top.dScore);
+      R.paths.splice(i < 0 ? R.paths.length : i, 0, L);
+    });
   // every other swap the list shows (health-alert fixes, alternatives) is measured on the same scale; one that would lower
   // deck power is not offered as an upgrade (fixes the deck needs anyway, like an illegal card, stay)
   const seenObj = new Set(),

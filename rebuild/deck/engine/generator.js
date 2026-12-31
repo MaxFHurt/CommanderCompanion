@@ -318,6 +318,94 @@ function landfallDeck(d) {
   if (lf(find(d.commander || '')) || (d.partner && lf(find(d.partner)))) return true;
   return d.cards.reduce((a, e) => a + (!tags(find(e.n) || {}).land && lf(find(e.n)) ? e.q : 0), 0) >= (UP.lfRepN || 6);
 }
+// ----- a deck that needs several colours at once (owner, 31 Dec: "I will want lands in lots of each color once. The deck should want
+// multicolored mana way more than basic lands") -----
+// The action a commander is built around, when it has a price of its own: a cost it gives other cards (web-slinging {G}{W}{U}), an
+// alternative cost, a payment on a trigger, or an activated ability used again and again. {cost, mv, cols, how}, dearest in colours first.
+const KA_GRANT = /\b(?:has|have|gains?) (?:[a-z]+[- ]){0,2}?[a-z]+(?:-[a-z]+)? ?[—-]?((?:\{[^}]+\})+)/gi,
+  KA_ALT = /\bpay ((?:\{[^}]+\})+) rather than pay\b/gi,
+  KA_PAY = /\b(?:when|whenever|at the beginning)\b[^.\n]*,[^.\n]*\byou may pay ((?:\{[^}]+\})+)/gi,
+  KA_ACT = /(?:^|\n)((?:\{[^}]+\})+)(?:, [^:\n"]*)?: ([^\n]*)/g;
+function keyActions(c) {
+  if (!c) return [];
+  if (c._ka && c._ka.o === c.o) return c._ka.v;
+  const o = (c.o || '').replace(/\([^)]*\)/g, '').replace(/ \/\/ /g, '\n'),
+    v = [],
+    put = (cost, how) => {
+      const P = cost.match(/\{[^}]+\}/g) || [];
+      if (P.some(p => p === '{T}' || p === '{Q}') && P.length === 1) return;
+      v.push({cost, how, mv: P.reduce((a, p) => a + (/^\{\d+\}$/.test(p) ? +p.slice(1, -1) : /^\{[TQXYZ]\}$/.test(p) ? 0 : 1), 0), cols: [...new Set(P.map(p => p.slice(1, -1)).filter(k => /^[WUBRG]$/.test(k)))]});
+    };
+  for (const m of o.matchAll(KA_GRANT)) put(m[1], 'gives');
+  for (const m of o.matchAll(KA_ALT)) put(m[1], 'instead');
+  for (const m of o.matchAll(KA_PAY)) put(m[1], 'pays');
+  // turning the card over, or an ability used once, is not what the deck does every turn; mana abilities pay for themselves
+  for (const m of o.matchAll(KA_ACT)) if (!/^(?:transform|convert|add|level up)\b/i.test(m[2]) && !/activate only once\b(?! each turn)/i.test(m[2])) put(m[1], 'ability');
+  v.sort((a, b) => b.cols.length - a.cols.length || a.mv - b.mv);
+  c._ka = {o: c.o, v};
+  return v;
+}
+// 0 to 1: how much this deck needs two or more of its colours together. The commander's key action says so at once; otherwise the
+// share of the deck's spells that ask for several colours does (from a third of them).
+function multiNeed(d) {
+  if (!UP.multiC || !d || d.format !== 'commander') return 0;
+  const ctx = ctxOf(d),
+    id = ctx.ident;
+  if (id.length < 2) return 0;
+  const most = [ctx.cmd, ctx.par].reduce((a, c) => Math.max(a, ...keyActions(c).map(x => x.cols.filter(k => id.includes(k)).length)), 0);
+  if (most >= 2) return Math.min(1, 0.5 + 0.25 * (most - 1) + (most === id.length ? 0.25 : 0));
+  let n = 0,
+    m = 0;
+  d.cards.forEach(e => {
+    const c = find(e.n);
+    if (!c || tags(c).land) return;
+    n += e.q || 1;
+    if (Object.keys(pipNeed(c)).length >= 2) m += e.q || 1;
+  });
+  return n >= 20 && m / n >= 0.33 ? Math.min(1, (1.5 * m) / n) : 0;
+}
+// how many of the deck's colours a land or a mana card makes
+const deckCols = (c, id) => (tags(c).land ? [...landColors(c)] : simCard(c, id).mana ? simCard(c, id).cols || [] : []).filter(k => id.includes(k)).length;
+// a land that makes two or more of them without help: not one that taps a creature, wants an artifact, or turns {1} into a colour
+// (Survivors' Encampment, Spire of Industry, Hidden Grotto), nor one whose colours come back only after it is sacrificed (Demolition Field)
+function multiLand(c, id) {
+  if (!c || !tags(c).land || isBasic(c.n)) return false;
+  if (!c._ml || c._ml.o !== c.o) {
+    const o = ((c.o || '').split(' // ')[0] || '').replace(/\([^)]*\)/g, ''),
+      out = new Set(),
+      t = frontType(c);
+    Object.keys(LTYPE).forEach(k => new RegExp('\\b' + k + '\\b').test(t) && out.add(LTYPE[k]));
+    for (const l of o.split('\n')) {
+      const m = /^((?:\{[^}]+\}, )?\{T\}(?:, Pay \d+ life)?): Add ([^.]*)\.?(.*)$/i.exec(l);
+      if (!m || /activate only if|spend this mana only/i.test(m[3])) continue;
+      const any = /any (?:one )?colou?r|any type|chosen colou?r|commander's colou?r identity/i.test(m[2]);
+      if (any && /^\{[^T]/.test(m[1])) continue;
+      if (any) 'WUBRG'.split('').forEach(k => out.add(k));
+      else (m[2].match(/\{([WUBRG])\}/g) || []).forEach(k => out.add(k[1]));
+    }
+    // a fetch land finds what it names; one that costs mana first (Myriad Landscape) or needs a trade (Demolition Field) does not count
+    if (/^\{T\}, (?:Pay 1 life, )?Sacrifice [^:]*: Search your library for/im.test(o) || /enters[^.]*, sacrifice it\.[^\n]*search your library/i.test(o)) landColors(c).forEach(k => out.add(k));
+    c._ml = {o: c.o, v: out};
+  }
+  return [...c._ml.v].filter(k => id.includes(k)).length >= 2;
+}
+// the basics a deck keeps for its own cards to find: a few, and more for each card that searches for basic lands
+const FETCH_DUAL = /Sacrifice [^:]*: Search your library for an? (?:Plains|Island|Swamp|Mountain|Forest) or /i;
+const FINDS_BASIC = /search(?:es)? (?:your|their) library for [^.]*\bbasic\b/i;
+function basicsKept(d) {
+  const n = d.cards.reduce((a, e) => a + (FINDS_BASIC.test((find(e.n) || {}).o || '') ? e.q || 1 : 0), 0);
+  return Math.min(9, Math.max([0, 0, 6, 6, 5, 5][ctxOf(d).ident.length], Math.round(3 + 0.6 * n)));
+}
+// for a deck that needs its colours together: the cards making two or more of them first, the order kept otherwise
+function multiFirst(L, d, of) {
+  if (!multiNeed(d)) return L;
+  const id = ctxOf(d).ident,
+    good = x => {
+      const c = of ? of(x) : x;
+      return tags(c).land ? multiLand(c, id) && landSpeed(c) !== 'tapped' : deckCols(c, id) >= 2;
+    };
+  return L.filter(good).concat(L.filter(x => !good(x)));
+}
 function manaBase(d, n, keep) {
   const ctx = ctxOf(d),
     id = ctx.ident.length ? ctx.ident : [],
@@ -349,7 +437,10 @@ function manaBase(d, n, keep) {
     return out;
   }
   const gap = k => (req[k] ? Math.max(0, 1 - src[k] / req[k]) : 0),
-    room = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]),
+    mul = multiNeed(d), // several colours at once: multicolour lands past the usual room, down to the basics the deck's own cards look for
+    room0 = Math.min(n, [0, 8, 14, 20, 23, 24][id.length]),
+    kept = mul ? basicsKept(d) : 0,
+    room = mul ? Math.max(room0, n - kept) : room0,
     lfRep = !!UP.lfRep && d.format === 'commander' && landfallDeck(d);
   const pool = LIB.filter(
     c =>
@@ -375,15 +466,21 @@ function manaBase(d, n, keep) {
     };
   });
   // Apex: the best lands (tournament staples) may come in past the usual room for nonbasics, up to UP.tr more
-  let nb = 0;
-  const roomT = Math.min(n, room + (UP.ts ? UP.tr : 0));
+  let nb = 0,
+    nT = 0,
+    dual = 0, // lands with two basic land types: what a fetch land of the wrong colour finds
+    nF = 0;
+  const roomT = mul ? room : Math.min(n, room + (UP.ts ? UP.tr : 0));
   while (nb < roomT) {
     let best = null,
       bs = -1e9;
     for (const p of pool) {
       if (p.used || (nb >= room && !p.t)) continue;
+      // (each land that itself looks for a basic keeps most of a basic in the deck)
+      if (mul && FINDS_BASIC.test(p.c.o || '') && nb >= room - Math.ceil(0.6 * (nF + 1))) continue;
       const fix = p.cols.reduce((a, k) => a + gap(k), 0) * p.spd,
-        s = 6 * fix + 0.35 * p.v - (p.cols.length ? 0 : 2 + (id.length - 1) * 1.5);
+        more = mul && (multiLand(p.c, id) || (dual >= 2 && FETCH_DUAL.test(p.c.o || ''))) && p.c.r && p.c.r < 6000 && (p.sp !== 'tapped' || nT < UP.multiT) ? UP.multiC * mul * Math.max(1, p.cols.length - 1) * p.spd : 0,
+        s = more + 6 * fix + 0.35 * p.v - (p.cols.length ? 0 : 2 + (id.length - 1) * 1.5);
       if (s > bs) {
         bs = s;
         best = p;
@@ -395,12 +492,17 @@ function manaBase(d, n, keep) {
     if (!best || bs <= basicV) break;
     best.used = true;
     nb++;
+    if (best.sp === 'tapped') nT++;
+    if ((frontType(best.c).match(/\b(?:Plains|Island|Swamp|Mountain|Forest)\b/g) || []).filter(k => id.includes(LTYPE[k])).length >= 2) dual++;
+    if (FINDS_BASIC.test(best.c.o || '')) nF++;
     out.push({n: best.c.n, q: 1});
     best.cols.forEach(k => (src[k] += best.sp === 'tapped' ? 0.9 : 1));
   }
   const basics = {};
+  // one basic of each colour first, for the lands and spells that look for them
+  const each = mul && n - nb >= id.length ? id.filter(k => COLOR_BASIC[k]) : [];
   for (let i = nb; i < n; i++) {
-    const k = id.slice().sort((a, b) => gap(b) - gap(a) || req[b] - req[a])[0];
+    const k = each.shift() || id.slice().sort((a, b) => gap(b) - gap(a) || req[b] - req[a])[0];
     basics[k] = (basics[k] || 0) + 1;
     src[k] += 1;
   }

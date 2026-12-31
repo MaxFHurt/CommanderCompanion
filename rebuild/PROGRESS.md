@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Next release — Multicolor lands for decks that need several colors at once (31 Dec, branch claude/project-thread-io0cop, not live)
+
+Owner, 31 Dec, on a Peter Parker deck: "I will want lands in lots of each color once. The deck should want multicolored mana way more than basic lands."
+- engine/generator.js keyActions(c) reads the action a commander repeats and its price (a cost it gives other cards like web-slinging {G}{W}{U}, an
+  alternative cost, a payment on a trigger, an activated ability); multiNeed(d) 0-1: that action needs two or more colors, or a third of the spells do.
+- multiLand: a land that makes two or more colors without help. basicsKept: basics the deck's own fetches look for (6 for 2-3 colors, 5 for 4-5, more with more searchers).
+- Used by manaBase (new decks), landFixPlans ("Add multicolor lands" first), fixSwaps lands and ramp, rampPicks, healthfill, baseScore (UP.multiR) and
+  Upgrades (one row per spare basic, multiLandSwaps; UP.multiMin 0.1 power instead of 0.5). UP.multiC 0 = as before.
+- Same spells, 2,500 practice games, stuck without a color: Peter Parker $ deck 7.4% to 3.9%, no price limit 7.0% to 7.6% (even); Locust God 4.1 to 1.4 and 3.0 to 1.1;
+  Rin and Seri 2.7 to 1.5 and 3.9 to 3.2; Jodah 12.7 to 3.9 and 12.4 to 4.6. (Locust God and later: before off-color fetches were counted.)
+- Health heading: "4 problems to fix, and your game plan to look at." (the game plan step was missing from the count: "4 problems", "Step 1 of 5").
+- Checks: v4/multic.js 9/9, planup 13/0 (it allows the land rows' own floor), worstcut 7/0, carduse pass, genhealth 0 of 4 unhealthy, tuneall benchmark unchanged, UI-MULTIC-01 new,
+  and 13 related screen tests. Full run still to do with the batch.
+- Mana target, not changed (question from the owner: is 50 normal?): 15 ramp is what Peter Parker's players run (EDHREC play rates x 1.15), not the price of the legends. About
+  3,960 real 3-color decks: 36 lands and 14 ramp on average, 48% at 50 or more. Counting web-slung legends at 3 mana would lower the land target to 32; players run 34, so don't.
+
 ## Next release — Upgrades replace the worst card, not the weakest (31 Dec, branch claude/project-thread-5solgq, not live)
 
 Owner, 31 Dec: "Upgrades shouldn't replace the lowest powered card. It should replace the worst card with power, gameplan, and health considered."

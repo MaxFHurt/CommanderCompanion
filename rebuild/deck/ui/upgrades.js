@@ -3800,6 +3800,11 @@ function fixPlanHtml(d, kind, P) {
         ': ' +
         esc(o.title) +
         '</b>' +
+        (o.lands && o.lands.length
+          ? '<p class="note" style="margin:4px 0 0">Add ' + plural(o.lands.length, 'land') + ' that ' + (o.lands.length === 1 ? 'makes' : 'make') + ' two or more of your colors. This deck often needs them at the same time:</p><div class="row">' +
+            o.lands.map(x => cl(x.n) + (x.own ? '<span class="chip good">You own this</span>' : '')).join('') +
+            '</div>'
+          : '') +
         (o.nb ? '<p class="note" style="margin:4px 0 0">Add ' + esc(adds) + (o.nb ? ' (split by the colors your spells need)' : '') + '.</p>' : '') +
         (o.nr
           ? '<p class="note" style="margin:4px 0 0">Add ' +
@@ -3810,7 +3815,7 @@ function fixPlanHtml(d, kind, P) {
             '</div>'
           : '') +
         (o.pull
-          ? '<p class="note" style="margin:4px 0 0">Pull ' + plural(o.pull, 'card') + ' to stay at 100' + (o.room ? ' (the deck has ' + (100 - o.room) + ' cards, so ' + Math.min(o.room, o.nb + o.nr) + ' fit without pulling)' : '') + ':</p><div class="paths">' +
+          ? '<p class="note" style="margin:4px 0 0">Pull ' + plural(o.pull, 'card') + ' to stay at 100' + (o.room ? ' (the deck has ' + (100 - o.room) + ' cards, so ' + Math.min(o.room, o.nb + o.nr + (o.lands || []).length) + ' fit without pulling)' : '') + ':</p><div class="paths">' +
             o.cuts.map(x => '<div class="row">' + cl(x.n) + '<span class="chip">' + esc(x.why) + '</span></div>').join('') +
             '</div>' +
             (o.alt.length ? '<p class="note" style="margin:4px 0 0">Or pull instead: ' + o.alt.map(x => esc(x.n)).join(', ') + '.</p>' : '')

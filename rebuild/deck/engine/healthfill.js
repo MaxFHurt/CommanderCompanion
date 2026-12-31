@@ -149,7 +149,7 @@ function fillJobs(d, o, keep, lv, out) {
                   : need
                     ? spells.filter(c => (need.startsWith('tribe:') ? hasCType(c, need.slice(6)) : NEEDS[need] && (NEEDS[need].count(c) || 0) >= 1))
                     : spells.filter(c => tags(c).roles.has(k));
-      return L.slice().sort((a, b) => val(b) - val(a));
+      return k === 'landsUp' || k === 'ramp' ? multiFirst(L.slice().sort((a, b) => val(b) - val(a)), d) : L.slice().sort((a, b) => val(b) - val(a));
     },
     fitM = new Map(),
     roles = c => HG_ROLES.filter(r => tags(c).roles.has(r));
