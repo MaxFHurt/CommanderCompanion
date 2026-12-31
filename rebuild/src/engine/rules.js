@@ -705,7 +705,7 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = attackerMinimumBlockers(adef, attacker);
     if (count > 0 && count < min)
       reasons.push(`${adef?.name || 'That attacker'} requires at least ${min} blockers.`);
-    if (count > 1 && oneBlockerOnlyB205A(adef)) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
+    if (count > 1 && (oneBlockerOnlyB205A(adef) || oneBlockerB95r(game, attacker, adef, attackerOwner))) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
   }
   if (blockLimitB202B(game, defender, assignments)) reasons.push('You can block with only one creature this combat.');   // b202B: Mirri
   const forced = validateForcedBlockAssignments({ game, defender, assignments });
@@ -1170,4 +1170,46 @@ export function staticExtraLandsB94r(game, player) {
     }
   }
   return n;
+}
+
+/** Batch 95 review: "can't be blocked by more than one creature" given by another permanent (Familiar Ground, Yuan Shao,
+ * Challenger Troll, Rope, Alpha Authority, Rocksteady's Boars) or by descend (Akawalli). Was read as unblockable before
+ * batch 95, then as nothing. */
+const ONE_BLOCKER_B95R = /can['\u2019]t be blocked by more than one creature\.?$/i;
+const WORD_N_B95R = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+export function oneBlockerB95r(game, attacker, adef, owner) {
+  if (!game || !attacker) return false;
+  const lines = d => String(d?.oracleText || '').replace(/\([^()]*\)/g, '').split('\n').map(l => l.trim());
+  const name = String(adef?.name || ''), short = name.split(',')[0];
+  for (const l of lines(adef)) {   // descend: "As long as there are eight or more permanent cards in your graveyard, X gets … and can't be blocked by more than one creature."
+    const m = l.match(/As long as there are (\w+) or more permanent cards in your graveyard, (.+?) (?:gets [^,]*? and )?can['\u2019]t be blocked by more than one creature\.?$/i);
+    if (m && [name, short, 'this creature'].includes(m[2].trim().replace(/^This /, 'this '))) {
+      const need = WORD_N_B95R[m[1].toLowerCase()] ?? Number(m[1]);
+      const gy = (owner?.deck?.graveyard || []).filter(c => !/\b(?:Instant|Sorcery)\b/.test(String(game.cardDefinitions?.[c.definitionId]?.typeLine || ''))).length;
+      if (gy >= need) return true;
+    }
+  }
+  const ctl = attacker.controllerId || owner?.playerId;
+  const typeLine = String(nowDef(game, attacker)?.typeLine || adef?.typeLine || '');
+  const power = () => { try { return Number(powerNowB204A(attacker, nowDef(game, attacker), game)); } catch { return Number(adef?.power || 0); } };
+  for (const p of game.players || []) for (const c of p.deck?.battlefield || []) {
+    const d = printedDef(game, c);
+    for (const l of lines(d)) {
+      if (!ONE_BLOCKER_B95R.test(l)) continue;
+      if (c.attachedTo === attacker.instanceId && /^(?:Equipped|Enchanted) creature\b/i.test(l)) return true;
+      if ((c.controllerId || p.playerId) !== ctl) continue;
+      let m = l.match(/^Each creature you control(?: with (.+?))? can['\u2019]t be blocked/i);
+      if (m) {
+        const f = (m[1] || '').toLowerCase();
+        if (!f) return true;
+        if (f === 'a +1/+1 counter on it' && Number(attacker.counters?.['+1/+1'] || 0) > 0) return true;
+        if (f === 'a counter on it' && Object.values(attacker.counters || {}).some(n => Number(n) > 0)) return true;
+        const pm = f.match(/^power (\d+) or greater$/); if (pm && power() >= Number(pm[1])) return true;
+        continue;
+      }
+      m = l.match(/^([A-Z][a-z]+)s you control can['\u2019]t be blocked/);
+      if (m && /\bCreature\b/.test(typeLine) && new RegExp(`\\b${m[1]}\\b`).test(typeLine.split(/[\u2014-]/).slice(1).join(' '))) return true;
+    }
+  }
+  return false;
 }

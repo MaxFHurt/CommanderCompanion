@@ -9,7 +9,7 @@ import { defOf } from '../../src/game/helpers.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { candidatesFor } from '../../src/game/requirements.js';
-import { staticExtraLandsB94r } from '../../src/engine/rules.js';
+import { staticExtraLandsB94r, oneBlockerB95r } from '../../src/engine/rules.js';
 import { faceDownDefinition } from '../../src/engine/face-down.js';
 import { attach } from '../../src/game/attachments.js';
 
@@ -378,5 +378,29 @@ run('extra land drops', () => {
 });
 run('each creature deals damage', () => {
   check('"Each creature you control deals 1 damage to target creature" is not one damage', !compileEffectText("Each creature you control deals 1 damage to target creature you don't control.", { sourceName: 'N' }).supported);
+});
+section('batch 95 review: "can\'t be blocked by more than one creature" from another permanent');
+run('one blocker', () => {
+  const FG = card('Familiar Ground', 'Enchantment', "Each creature you control can't be blocked by more than one creature.", { mv: 3 });
+  const TROLL = card('Challenger Troll', 'Creature — Troll', "Each creature you control with power 4 or greater can't be blocked by more than one creature.", { mv: 5, pt: ['6', '5'] });
+  const BOARS = card('Rocksteady', 'Legendary Creature — Boar', "Boars you control can't be blocked by more than one creature.", { mv: 4, pt: ['4', '4'] });
+  const BOAR = card('Test Boar', 'Creature — Boar', '', { mv: 2, pt: ['2', '2'] });
+  let t = setup(); const b = put(t, 0, BEAR); put(t, 1, FG);
+  check('an opponent\'s Familiar Ground gives my bear nothing', !oneBlockerB95r(t.game, b, defOf(t.game, b), t.P(0)));
+  put(t, 0, FG);
+  check('my Familiar Ground limits my bear', oneBlockerB95r(t.game, b, defOf(t.game, b), t.P(0)));
+  t = setup(); const b2 = put(t, 0, BEAR), g = put(t, 0, BIG); put(t, 0, TROLL);
+  check('Troll: not the 2-power bear', !oneBlockerB95r(t.game, b2, defOf(t.game, b2), t.P(0)));
+  check('Troll: the 6-power giant', oneBlockerB95r(t.game, g, defOf(t.game, g), t.P(0)));
+  t = setup(); const bo = put(t, 0, BOAR), be = put(t, 0, BEAR); put(t, 0, BOARS);
+  check('Boars: the boar', oneBlockerB95r(t.game, bo, defOf(t.game, bo), t.P(0)));
+  check('Boars: not the bear', !oneBlockerB95r(t.game, be, defOf(t.game, be), t.P(0)));
+  const AKA = card('Akawalli, the Seething Tower', 'Legendary Creature — Fungus Horror', "Descend 8 — As long as there are eight or more permanent cards in your graveyard, Akawalli gets an additional +2/+2 and can't be blocked by more than one creature.", { mv: 3, pt: ['4', '4'] });
+  t = setup(); const ak = put(t, 0, AKA);
+  check('Akawalli: not with an empty graveyard', !oneBlockerB95r(t.game, ak, defOf(t.game, ak), t.P(0)));
+  for (let i = 0; i < 8; i++) put(t, 0, ROCK, 'graveyard');
+  check('Akawalli: with eight permanent cards', oneBlockerB95r(t.game, ak, defOf(t.game, ak), t.P(0)));
+  const GLOR = scryfallToDefinition({ name: 'Glorfindel, Dauntless Rescuer', type_line: 'Legendary Creature — Elf Noble', mana_cost: '{2}{G}', oracle_text: 'Whenever you scry, choose one and Glorfindel gets +1/+1 until end of turn.\n• Glorfindel must be blocked this turn if able.\n• Glorfindel can\'t be blocked by more than one creature each combat this turn.', power: '3', toughness: '2', colors: ['G'], color_identity: ['G'], keywords: [], cmc: 3 });
+  check('Glorfindel is by hand', !analyzeDefinitionSupport(GLOR).fullyAutomated);
 });
 done();

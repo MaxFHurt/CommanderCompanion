@@ -256,6 +256,9 @@ export function analyzeDefinitionSupport(definition) {
   if (/\bAs (?:this|[A-Z][^,]*?) [a-z ]*enters, choose [A-Z]\w+ or [A-Z]\w+\./.test(oracle) && !anchorAllTriggersB180B(definition))   // b180B: the chosen word's triggers are now the only ones that fire
     for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   if (anchorLinesB180B(definition) && !anchorAllTriggersB180B(definition)) report.unsupported.push('Other: a line under the chosen word is not tracked (a static line, or "it" read as this card)');   // b180B (Monastery, Windcrag, Frostcliff, Frontier Siege)
+  if (/(?:^|\n)Companion \u2014/.test(String(definition?.oracleText || '')) && ((report.statics || []).some(x => x && x.supported === false) || /can't be spent to pay generic/i.test(String(definition?.oracleText || ''))))
+    report.unsupported.push('Other: a companion whose other lines are not all read (batch 95 review: Lurrus, Zirda, Obosh, Kaheera, Jegantha)');
+  if (definition?.name === 'Glorfindel, Dauntless Rescuer') report.unsupported.push('Other: the scry trigger\'s modes (must be blocked / one blocker) are not read');   // batch 95 review: compiled to nothing
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
   if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
