@@ -12,7 +12,8 @@ reads cards that add to counters of any kind: 16 more, among them Doubling Seaso
 those as commander, Vorinclex, Lae'zel, Pir and Doc Samson are now read as counters decks (they read as aggro, Warriors, nothing, Doctors).
 Seven finished decks compared: with counters picked, Ghalta (13 cards) and Felothar (8) changed and now play Doubling Season; Captain America
 and Leonardo did not change, nor did three decks without the pick. All 99 cards, no health gap. Upgrade bench (Apex), semantics and accept
-read the same as 1.0.42. No generator bench, devices_ui or full suite (batch run).
+read the same as 1.0.42. Aaron, 31 Dec: "How about ozolith?": both Ozoliths already counted; two cards worded alike did not and now do
+(Me, the Immortal keeps its counters; Nikara, Lair Scavenger draws when a creature with counters leaves), four decks rebuilt unchanged. No generator bench, devices_ui or full suite (batch run).
 What's new: "Doubling Season, Vorinclex and other cards that add more of any counter now count for the +1/+1 counters strategy."
 
 ## Version 1.0.42 live (30 Dec, build 1.0.0-rebuild.171, Deck Builder 273)
