@@ -16,8 +16,8 @@ const PICKS = {
   selfdamage: {label: 'Pay life for power', tag: ['self-damage'], re: /\bpay (?:\d+|x|half your|any amount of) life\b|\byou lose (?:\d+|x|that much|half your) life\b|whenever you (?:lose|pay) life|deals? \d+ damage to you\b/i},
   reanimator: {label: 'Reanimator', tag: ['reanimator'], re: /creature cards?\b[^.\n]*\bfrom [^.\n]*graveyards?[^.\n]*(?:on)?to the battlefield|onto the battlefield[^.\n]*creature cards? (?:from|in) [^.\n]*graveyards?|creature cards?\b[^.\n]*graveyard[^\n]*(?:return|put) (?:the chosen card|it|them|that card|those cards|this card) (?:on)?to the battlefield|dies, return (?:it|that card|this card|them) to the battlefield|creature (?:spells|cards) (?:from|in) your graveyard|\b(?:unearth|encore|embalm|eternalize|persist|undying)\b(?! \w+ —)/i, fit: c => (AIM_TEXT.reanimator(c) ? 1 : /Creature/.test(frontType(c)) && c.cmc >= 7 ? 0.7 : 0)},
   selfmill: {label: 'Fill your graveyard', tag: ['self-mill', 'dredge'], re: /\byou mill\b|(?:^|[.,:—\n] ?|then |may )mills? (?:a|two|three|four|five|six|x|\d+) cards?|put (?:the rest|the top [^.]*|them|those cards) into your graveyard|\bsurveil \d|\bdredge\b/im},
-  discard: {label: 'Hand disruption (discard)', tag: ['discard'], re: /\b(?:opponents?|players?) (?:\w+ ){0,3}discards?\b|(?:opponent|player)(?:['’]s)? (?:reveals? (?:their|his or her) hand|hand and choose)|look at target (?:opponent|player)['’]s hand/i},
-  selfdiscard: {label: 'Discard your own cards', tag: ['self-discard', 'madness', 'looting'], re: /whenever you discard|\bmadness\b|\bdiscard (?:a|two|three|x|\d+|your|any number of|one or more) (?:[a-z]+ )?(?:cards?|hand)\b/i},
+  discard: {label: 'Hand disruption (discard)', tag: ['discard'], re: /\b(?:opponents?|players?) (?:\w+ ){0,3}discards?\b|(?:opponent|player)(?:['’]s)? (?:reveals? (?:their|his or her) hand|hand and choose)|look at target (?:opponent|player)['’]s hand/i, land: true, fit: c => (discards(c).opp ? 0.7 : 0)},
+  selfdiscard: {label: 'Discard your own cards', tag: ['self-discard', 'madness', 'looting'], re: /whenever you discard|\bmadness\b|\bdiscard (?:a|two|three|x|\d+|your|any number of|one or more) (?:[a-z]+ )?(?:cards?|hand)\b/i, not: /\bward—discard/i, land: true, fit: c => (discards(c).self ? 1 : 0)},
   wheels: {label: 'Wheels (everyone gets a new hand)', tag: ['wheels'], re: /each player (?:may )?(?:discards?|shuffles) (?:their|his or her) hand|discards? (?:their|your|his or her) hand[^.]*(?:,|\.)? ?(?:then )?draws?/i, kw: /whenever (?:an opponent|a player|you) (?:draws?|discards?)\b/i},
   drawpunish: {label: 'Punish drawing cards', re: /whenever (?:an opponent|a player|another player) draws|(?:opponents?|players?) (?:can't draw|draws?) [^.]*(?:loses?|damage)|each (?:player|opponent) draws/i},
   landkill: {label: 'Land destruction', tag: ['land-destruction'], re: /destroy (?:target|all|up to \w+ target|x target) [^.]*\blands?\b|(?:each|target|that|an) (?:player|opponent) sacrifices [^.]*\blands?\b/i},
@@ -262,6 +262,38 @@ function stratCatalog(cmd) {
       .filter(x => isPick(x.k) || (THEMES[x.k] && (!THEMES[x.k].v2 || UP.newTh.includes(x.k))))
       .map(x => Object.assign(x, {aim: stratAim(x.k, cmd)}))
   }));
+}
+// Who a card makes discard (owner, 31 Dec: "count any card that discards towards discard game plans"): self, you (looters, rummagers,
+// connive, Blood tokens, costs) or opp, an opponent (told, made to choose, or paying a ward); a symmetrical card is both. A card whose discard is only
+// part of what it does (Torment of Hailfire, a ward) counts for hand disruption at 0.7, so Thoughtseize still comes first. A card that only
+// discards itself (cycling, channel) is neither: Cycling is a plan of its own. Nor is one that stops you from discarding.
+const DISC_WHO = /\b(you|opponents?|players?|they|controllers?|friends?|foes?)\b/gi;
+function discards(c) {
+  if (c._disc && c._disc.o === c.o) return c._disc;
+  const o = c.o || '',
+    r = {o, self: /\bconnives?\b/i.test(o) || /\bBlood tokens?\b/.test(o), opp: false},
+    text = o.replace(/\([^)]*\)/g, '').replace(/(?:can't|causes?|would) (?:cause )?you to discard|discard (?:this card|another card named)/gi, '');
+  for (const s of text.split(/\n|(?<=\.)["”]? /)) {
+    if (/\bward—discard/i.test(s)) {
+      r.opp = true;
+      continue;
+    }
+    for (const m of s.matchAll(/\bdiscard(s|ed|ing)?\b/gi)) {
+      const before = s.slice(0, m.index),
+        who = ((before.match(DISC_WHO) || []).pop() || '').toLowerCase(),
+        end = (m[1] || '').toLowerCase();
+      if (end === 's') {
+        // "target player draws two cards, then discards two" is a looter you point at yourself
+        if (/target player draws/i.test(before)) r.self = true;
+        else if (who !== 'you' || /\b(?:he|she|it|who)\b[^,]*$/i.test(before)) (r.opp = true), /\beach (?:player|friend)\b(?! who can't)(?!.*\bopponent)/i.test(before) && (r.self = true);
+      } else if (end === 'ed') {
+        if (/\byou(?:['’]ve)? (?:cycled or )?$/i.test(before)) r.self = true;
+        else if (/\b(?:opponents?|players?)(?: has)? $/i.test(before)) r.opp = true;
+      } else if (/\b(?:opponents?|players?|they|controllers?)(?: (?!you\b)\w+){0,3} $/i.test(before)) r.opp = true;
+      else r.self = true;
+    }
+  }
+  return (c._disc = r);
 }
 // ----- Cards that feed a plan without being the plan (owner, 28 Dec, Trading Post in his reanimator deck: "clearly a misread. It's
 // perfect for reanimater") -----
