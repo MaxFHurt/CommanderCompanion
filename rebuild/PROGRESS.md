@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 97 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Sixth pass continues (/tmp/p14/b92/rest6.txt lines 1441-1800, three agents). src/engine/effects-b207A-C.js, tests
+b394-b396: about 44 more cards read automatically, every one's compiled effects read. Now working, for example: Cabal
+Therapy, Drain Life, Together as One, Diabolic Servitude, Kathril, Sigardian Zealot, Lumbering Battlement, Dance of Many,
+Kitsune, Blue Dragon, Cinder Strike and Pyrrhic Strike (blight costs), Aisha, Visions of Dread, Mirror Strike, Snag,
+Dwarven Driller, Moonlace, Nascent Metamorph, Keldon Flamesage, Isperia, Borderland Explorer, Diminishing Returns.
+Live fixes by the agents: converge on instants and sorceries counted 0 colours as they resolved (amounts-b101.js);
+"Flashback—Sacrifice a creature" was never offered; Lumbering Battlement's +2/+2 for each exiled card was never applied
+(combat.js); a "{cost}, Discard this card:" line was read as part of the spell (Elemental Masterpiece); Visions of
+Dread's flashback discount. Review: "target unblocked creature" and "target blocked creature" offered any creature
+(requirements.js, 9 cards; b316). Leads: the audit counts some unread static lines as "unverified" and still marks the
+card automatic (Tamiyo's Compleation "loses all abilities", Isu, Dragon's Smile): worth a scan; non-mana flashback costs
+other than "sacrifice a creature" are not offered; "artifact or non-Aura enchantment" targets may offer Auras; "gets
++N/+N for each …" lines may be counted read but never applied. Quick tests: about 250 test files pass.
+
 ## Card rules long tail, Phase 14 batch 96 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth pass continues (/tmp/p14/b92/rest6.txt lines 1201-1440, agents A and B) plus agent C on the 27 cards the recount
