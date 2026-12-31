@@ -5,6 +5,17 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 89 (31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-88)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 2401-2760, ranks 20,524 to 24,829). src/engine/effects-b199A-C.js,
+tests b371-b373: about 90 more cards read automatically (A 45, B 26, C 20), every one's compiled effects read.
+Now working, for example: Razia, Spirit en-Kor and Nomads en-Kor damage redirects, Serene Sunset, Prismatic Boon, Kaboom!,
+Cabal Conditioning, Render Inert, Mabel, Razia's Purification, Divert, Extirpate, Hypnox, Joust, Embolden, Balefang,
+Cursed and Wicked Roles (Spiteful Hexmage, Eriette's Whisper), Aether Rift, Vizkopa Confessor, Tariff, Worldpurge, Harsh Justice.
+Review fix (live bug): "Gain control of target … until the end of your next turn" (and other durations longer than this turn)
+was read as gaining control for good (Stilt-Man, Squidnapper, Wyll); effects.js now leaves such lines to their own readers.
+Test b316 "control durations". Quick tests: about 250 test files pass (A, B, C).
+
 ## Card rules long tail, Phase 14 batch 88 (30-31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-87)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 2161-2400, ranks 17,847 to 20,492) plus ATTACK TAXES. src/engine/effects-b198A-C.js,
