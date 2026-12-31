@@ -5,6 +5,24 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 96 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Sixth pass continues (/tmp/p14/b92/rest6.txt lines 1201-1440, agents A and B) plus agent C on the 27 cards the recount
+listed by hand that were not on rest6. src/engine/effects-b206A-C.js, tests b391-b393: about 45 more cards read
+automatically, every one's compiled effects read. Now working, for example: Fatal Grudge, Malik, The Borg Queen, Author
+of Shadows, Mirror-Style Master, Cryptoplasm, Dimir Doppelganger, Oko Lorwyn Liege, Supper for Spiders, Intimidation Bolt,
+Silumgar's Scorn, Piercing Exhale, Marut, Tempt with Immortality, Mister Fantastic, Mythos of Illuna, Nissa Genesis Mage,
+Nils, Svella. Live fixes: "Enchanted creature has protection from the chosen color" did nothing (Floating Shield,
+Flickering Ward, Pentarch Ward, Ward of Lights, Cho-Manno's Blessing; entry.js); the Marches' "exile cards from your hand"
+option was never offered; Lullmage's Domination's discount; a "mana value X" target gone or no longer fitting on
+resolution is dropped (b206C); an X instant could be left out of the response list; "Sacrifice a nonland permanent" as an
+additional cost matched nothing (Fatal Grudge couldn't be cast); behold-a-Dragon now asks to reveal one. The recount's
+"a target with mana value X has no X to check" list was already fixed by earlier batches. b316's Nissa expectation updated
+by agent C. Leads: about 44 "costs less to cast if it targets …" cards may overcharge; no general target re-check on
+resolution (608.2b); "Copy target triggered ability you control" also offers activated abilities; "target attacking
+equipped creature", "target Aura card", Mounts in "Mounts and/or Vehicles" are not filtered. Quick tests: about 250
+test files pass.
+
 ## Card rules long tail, Phase 14 batch 95 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Whole-catalog recount of 1.0.44 (5337c415): 29,756 of 32,309 automatic, 2,553 by hand. Sixth pass continues
