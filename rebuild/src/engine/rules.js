@@ -1,4 +1,5 @@
 import { attackablePermanents } from '../game/helpers.js';   // b198C
+import { flashNextB203A } from './effects-b203A.js';   // b203A
 import { attackBanB198C, freeAttackB198C, freeAnyB198C, blockTaxB198C, hasTax, activationIncreaseB198C } from './effects-b198C.js';   // b198C
 import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
 import { advocateB197C } from './effects-b197C.js';   // b197C
@@ -412,7 +413,7 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const selfFlash177C = selfFlashB177C(game, player, definition);   // b177C: "you may cast this spell as though it had flash if <state>" (null = another wording: old reading)
   // batch 67 review: only the Flash keyword counts; a sentence "… as though it/they had flash …" (Radagast, Elsha, Bard's Company, Timely Ward, offering reminders) is not this card's flash.
   const hasFlash = selfFlash177C === null ? (/\bFlash\b/i.test(String(definition?.oracleText || '').replace(/\([^()]*\)/g, '').replace(/[^.\n]*\bas though (?:it|they) had flash\b[^.\n]*\.?/gi, '')) || (definition?.keywords || []).some(k => String(k).toLowerCase() === 'flash')) : selfFlash177C;
-  const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (kind !== 'land' && staticFlashB192C(game, player, definition)) /* b192C: Leyline of Anticipation, Yeva, Heliod */ || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
+  const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (kind !== 'land' && flashNextB203A(player, definition)) /* b203A: Progenitor's Icon */ || (kind !== 'land' && staticFlashB192C(game, player, definition)) /* b192C: Leyline of Anticipation, Yeva, Heliod */ || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
   // b175A: Flash Foliage "Cast this spell only during combat after blockers are declared."
@@ -969,6 +970,9 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     // here and checked when the targets are chosen.
     if (/\bany (?:other )?target\b/i.test(effect) || !/target (?:player|opponent|creature|permanent|artifact|enchantment|planeswalker|land|card)/i.test(effect))
       targetFound = true;
+    // b203A: a card in a graveyard is the only target ("target creature card … from your graveyard"): look there, not at the battlefield.
+    { const gy = String(effect).match(/\btarget (?:creature|permanent|artifact|enchantment|planeswalker|land) card\b[^.]*? (?:from|in) (your|a) graveyard\b/i);
+      if (gy && (String(effect).match(/\btarget\b/gi) || []).length === 1) return (gy[1].toLowerCase() === 'your' ? [player] : game?.players || []).some(q => (q?.deck?.graveyard || []).length > 0); }
     if (/^Copy target artifact spell you control\b/i.test(String(effect))) return (game?.stack || []).some(x => x.kind === 'spell' && x.controllerId === player?.playerId && /\bArtifact\b/i.test(String((definitions instanceof Map ? definitions.get(x.card?.definitionId) : definitions?.[x.card?.definitionId])?.typeLine || '')));   // b194A: Drafna targets a spell, not a permanent
     if (/^you get an emblem with "[^"]*"\.?$/i.test(String(effect).trim())) return true;   // b193C: the emblem's own target is chosen by its trigger (Liliana, Waker of the Dead)
     if (/\bany number of target cards from your graveyard\b/i.test(effect)) return true;   // b180A: Perpetual Timepiece: choosing none is legal

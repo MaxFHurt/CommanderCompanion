@@ -1,4 +1,5 @@
 import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
+import { xColorB203A, spellCastB203A } from '../engine/effects-b203A.js';   // b203A
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { COLOR_CREATURE_B191C, colorFitsB191C } from '../engine/rules.js';   // b191C
 import { noTargetsB186B } from '../engine/effects-b186B.js';   // b186B
@@ -728,7 +729,7 @@ function runPlay(game, op, ask) {
   if (printed.X && !faceDown && !free && ['normal', 'adventure', 'foretell'].includes(mode.id)) {
     const avail = playerManaAvailability(player, game);
     const pool = ['W', 'U', 'B', 'R', 'G', 'C'].reduce((n, c) => n + Number(avail[c] || 0), 0) + (avail.__flex || []).length;
-    bindings.X = ask('x', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — choose X`, prompt: 'Choose the value of X.', min: 0, max: force ? 99 : Math.max(0, Math.floor(pool / printed.X)) }));
+    bindings.X = ask('x', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — choose X`, prompt: 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(def.oracleText || '')) ? 1 : 0 /* b203A: Mind Grind */, max: force ? 99 : Math.max(0, Math.floor(pool / printed.X)) }));
     xExtra = bindings.X * printed.X;
   } else if (printed.X && free) bindings.X = 0;
   const { cast, resolve } = splitRequirements((compiled.requirements || []).filter(r => !(r.kind === 'number' && r.bind === 'X' && (printed.X || altPayX != null))));
@@ -798,7 +799,8 @@ function runPlay(game, op, ask) {
 
   // Pay: the cost for this way of casting, then escape and delve exile graveyard cards.
   const priced = free ? { cost: extraCost, convoke: [], delve: 0, notes: [] } : modeCost(game, player, card, def, mode.emerge ? { ...mode, cost: adjustGeneric(mode.emerge, -emergeReduction) } : mode, { tax, extra: extraCost });
-  let cost = adjustGeneric(priced.cost, xExtra);
+  const xColorSpell = xExtra ? xColorB203A(def.oracleText) : null;   // b203A: "Spend only black mana on X."
+  let cost = adjustGeneric(priced.cost, xColorSpell ? 0 : xExtra) + (xColorSpell ? `{${xColorSpell}}`.repeat(xExtra) : '');
   const available = playerManaAvailability(player, game);
   available.__flex = available.__flex.filter(x => x.instanceId !== card.instanceId);
   available.__flex.push(...priced.convoke.filter(x => !available.__flex.some(y => y.instanceId === x.instanceId)));
@@ -918,6 +920,7 @@ function runPlay(game, op, ask) {
   if (rebound) game.delayedTriggers = [...(game.delayedTriggers || []), { id: newId('delayed'), controllerId: player.playerId, ownerId: player.playerId, when: { event: 'upkeep', whose: 'owner', afterTurn: game.turnNumber }, effects: [{ kind: 'request-special', special: 'rebound' }], requirements: [], sourceId: card.instanceId, sourceDefinitionId: card.definitionId, sourceName: def.name }];
   if (attachTo && !reanimate) announceTargets(game, player, [{ kind: 'target', bind: '__aura' }], { __aura: attachTo }, card.instanceId, 'spell');
   // Cast triggers of the spell itself (cascade, storm).
+  if (!faceDown) spellCastB203A(player, def);   // b203A: "the next spell of the chosen type" has been cast
   if (!faceDown) for (const t of castTriggers(game, player, card, def)) { queueSpecialTrigger(game, player, card, def, t, stackId); const last = game.pendingTriggers?.at(-1); if (t.effect && !t.special && bindings.X !== undefined && bindings.X !== null && last?.event) last.event.castXB181B = Number(bindings.X) || 0; /* b181B: Old Stickfingers' X even if the spell is countered first */ }
   // Replicate and casualty: "When you cast this spell, copy it (for each time you paid its replicate cost)."
   if (teamworkIds) for (const id of teamworkIds) { const c = player.deck.battlefield.find(x => x.instanceId === id); if (c) c.tapped = true; }   // b176A
@@ -1239,7 +1242,9 @@ function runActivate(game, op, ask) {
     lifeCostNow = withLife ? life : 0;
     manaText = withLife ? '' : adjustGeneric(mana, -activationReduction(game, player, ability));
   }
-  const plan = planMana(pool, manaText, xInCost ? Number(bindings.X || 0) * Math.max(1, (String(ability.cost || '').match(/\{X\}/gi) || []).length) : 0, {   // b151C: {X}{X} costs twice X (Dauntless Dismantler)
+  const xColor = xInCost ? xColorB203A(ability.text || ability.effect) : null;   // b203A: Crypt Rats "Spend only black mana on X."
+  if (xColor) manaText = manaText.replace(/\{X\}/gi, `{${xColor}}`.repeat(Number(bindings.X || 0)));
+  const plan = planMana(pool, manaText, xInCost && !xColor ? Number(bindings.X || 0) * Math.max(1, (String(ability.cost || '').match(/\{X\}/gi) || []).length) : 0, {   // b151C: {X}{X} costs twice X (Dauntless Dismantler)
     lifeAvailable: Math.max(0, Number(player.life || 0) - lifeCostNow) });
   if (!plan.ok && !force) throw new GameError(plan.reason || 'The cost cannot be paid.');
   const common = {

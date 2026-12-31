@@ -947,6 +947,7 @@ export function createTransactionEngine(game) {
           card.definitionId = card.realDefinitionId;
           delete card.realDefinitionId;
           delete card.faceDownKind;
+          card.temporaryEffects = (card.temporaryEffects || []).filter(e => !e?.b203A);   // b203A: Cyber Conversion's "it's a Cyberman" ends with face down
           if (card.castFlags?.megamorph) {
             card.counters = card.counters || {};
             card.counters['+1/+1'] = Number(card.counters['+1/+1'] || 0) + 1;

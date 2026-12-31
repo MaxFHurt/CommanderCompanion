@@ -562,6 +562,7 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
   if (shield.b192A) preventedB192A(game, shield, sourceId, used);   // b200A: Deflecting Palm / Honorable Passage against combat damage too
   if (shield.b195B) preventedB195B(game, shield, used);   // b195B: Ria Ivor
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
+  if (shield.countersB190A && card) { card.counters = card.counters || {}; card.counters[shield.countersB190A] = Number(card.counters[shield.countersB190A] || 0) + used; }   // b203A: Test of Faith / Gatta and Luzzu against combat damage too
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 function applyQueue(game, queue, events, onEvent) {
   // Per source, what it hit this step: "Whenever ~ deals combat damage" triggers once per step,
