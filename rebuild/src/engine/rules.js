@@ -28,6 +28,7 @@ import { noBlockReasonB202A } from './effects-b202A.js';   // b202A
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
 import { blockLimitB202B } from './effects-b202B.js';   // b202B
 import { oneBlockerOnlyB205A, printedMustBeBlockedB205A } from './effects-b205A.js';   // b205A
+import { oneBlockerGrantB206A } from './effects-b206A.js';   // b206A
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // b191C: "Sacrifice a white creature" costs.
 export const COLOR_CREATURE_B191C = /^(?:white|blue|black|red|green) creature$/;
@@ -705,7 +706,7 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = attackerMinimumBlockers(adef, attacker);
     if (count > 0 && count < min)
       reasons.push(`${adef?.name || 'That attacker'} requires at least ${min} blockers.`);
-    if (count > 1 && (oneBlockerOnlyB205A(adef) || oneBlockerB95r(game, attacker, adef, attackerOwner))) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
+    if (count > 1 && (oneBlockerOnlyB205A(adef) || oneBlockerGrantB206A(attacker) /* b206A */ || oneBlockerB95r(game, attacker, adef, attackerOwner))) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
   }
   if (blockLimitB202B(game, defender, assignments)) reasons.push('You can block with only one creature this combat.');   // b202B: Mirri
   const forced = validateForcedBlockAssignments({ game, defender, assignments });

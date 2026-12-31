@@ -43,6 +43,9 @@ const FLASH_LINES = {
   clash: /you may cast this spell as though it had flash if a creature is attacking and a creature is blocking\.?/i,
   legend: /you may cast this spell as though it had flash if you control an attacking legendary creature\.?/i,
   // b188A: Illusion Spinners, Crashing Tide, Supernatural Rescue, Bard's Company, Mutual Destruction, Graveyard Shift
+  // b206A: Molten Exhale (behold: control a Dragon or reveal one from hand), Take for a Ride
+  beholdDragon: /you may cast this spell as though it had flash if you behold a dragon as an additional cost to cast it\.?/i,
+  crime: /take for a ride has flash as long as you've committed a crime this turn\.?/i,
   faerie: /you may cast this spell as though it had flash if you control a faerie\.?/i,
   human: /you may cast this spell as though it had flash if you control a human\.?/i,
   merfolk: /this spell has flash as long as you control a merfolk\.?/i,
@@ -182,6 +185,8 @@ export function selfFlashB177C(game, player, definition) {
   // b188A: the newer conditions
   const mine = (player?.deck?.battlefield || []);
   if (['faerie', 'human', 'merfolk', 'spirit'].includes(key)) return mine.some(card => new RegExp(`\\b${key}\\b`, 'i').test(typeOf(card).split('—').slice(1).join(' ')) || /(?:^|\n)Changeling\b/.test(String(definitionFor(game, card)?.oracleText || '')));
+  if (key === 'crime') return game.b114Tally?.turn === game.turnNumber && Number(game.b114Tally.crimes?.[player?.playerId] || 0) > 0;   // b206A
+  if (key === 'beholdDragon') return [...mine.filter(card => !card.phasedOut), ...(player?.deck?.hand || [])].some(card => /\bDragon\b/.test(typeOf(card).split('—').slice(1).join(' ')) || /(?:^|\n)Changeling\b/.test(String(definitionFor(game, card)?.oracleText || '')));   // b206A
   if (key === 'greenblue') return all.some(x => (x.card.controllerId || x.p.playerId) === player?.playerId && !x.card.phasedOut && (definitionFor(game, x.card)?.colors || []).some(c => c === 'G' || c === 'U'));   // b191C
   if (key === 'flashperm') return all.some(x => (x.card.controllerId || x.p.playerId) === player?.playerId && !x.card.phasedOut && cardHasKeyword(x.card, definitionFor(game, x.card), 'flash', game));   // b188B's check (granted flash counts)
   if (key === 'ferocious') return mine.some(card => !card.phasedOut && isCreature(card) && Number(effectivePower(card, definitionFor(game, card), game)) >= 4);   // b189B

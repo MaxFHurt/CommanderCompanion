@@ -16,6 +16,7 @@
 //  - Faerie Artisans: a token copy that is also an artifact, then exile the other tokens made with this creature.
 //  - Squee, Dubious Monarch: the attack token (the graveyard casting line is read by casting.js escapeCost).
 //  - Danitha, Benalia's Hope: an Aura or Equipment from hand or graveyard onto the battlefield attached to her.
+import { gatherB206A } from './effects-b206A.js';   // b206A
 import { definitionFor, locateCardInGame, moveCard, enterAttackingB130C } from './effects.js';
 import { canTarget, candidatesFor } from '../game/requirements.js';
 import { effectivePower, effectiveToughness, cardHasKeyword } from './combat.js';
@@ -152,6 +153,7 @@ function canArm(game, card, hostId, player) {
 
 export function gatherB181C(game, ctx, req, bindings, ask, key, title, base, util) {
   if (req.kind !== 'b181C-pick') return false;
+  if (String(req.mode).startsWith('b206A-')) return gatherB206A(game, ctx, req, bindings, ask, key, title, base, util);   // b206A
   const { player } = ctx, me = player.playerId, name = ctx.sourceName || 'Effect';
   const option = (c, q, where) => util.cardOption(game, c, q, where);
   const one = (who, prompt, rows) => ask(`${key}:${who.playerId}`, () => ({ ...base, playerId: who.playerId, cancellable: false, kind: 'choose-one', private: true,
