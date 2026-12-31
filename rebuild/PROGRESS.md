@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 90 (31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-89)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 2761-3120, ranks 24,838 to 29,901). src/engine/effects-b200A-C.js,
+tests b374-b376: about 66 more cards read automatically (A 17, B 22, C 27), every one's compiled effects read, no misreads.
+Now working, for example: Shield Dancer and Soltari Guerrillas, Unstable Shapeshifter, Naya Soulbeast, Mist of Stagnation,
+Genju of the Falls and Fens, Cursed Courtier, Builder's Bane, Brilliant Spectrum, Cyclone, T'Pring, Hakim, Waylay, Mind Warp,
+Lightning Surge, Petra Sphinx, Vexing Arcanix, Icy Prison, Rogue Skycaptain, Samite Blessing.
+Live fixes found by the agents: "You may cast … as though they had flash" under a trigger never gave flash (Blur of Heroism,
+Rattlechains, Singer of Swift Rivers); Deflecting Palm prevented combat damage but dealt none back (combat.js);
+"Activate only if you attacked this turn" now enforced for Repeating Barrage (b209 expectation updated); Brilliant Spectrum's
+discard offers the cards about to be drawn (b150 expectation updated); Impelled Giant's tap cost is charged.
+Leads: The Lady of Otaria's optional "tap three Dwarves" cost is not offered (src/game/alt-costs.js); Structural Collapse
+lets one artifact land pay for both sacrifices; Deadly Complication "target suspected creature" offers nothing (suspected read
+as a type); combat-path damage shields skip "for each damage prevented" counters; "Activate only X and only Y" with one
+unreadable part enforces neither part in game (activationOnlyB64R); an instant's own "kicked with" check may read false
+while it resolves (effects-b191B.js). Quick tests: about 250 test files pass (A, B, C).
+
 ## Card rules long tail, Phase 14 batch 89 (31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-88)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 2401-2760, ranks 20,524 to 24,829). src/engine/effects-b199A-C.js,
