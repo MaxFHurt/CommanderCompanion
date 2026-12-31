@@ -58,6 +58,7 @@ import { gatherB195B, costB195B } from '../engine/effects-b195B.js';   // b195B
 import { gatherB196B } from '../engine/effects-b196B.js';   // b196B
 import { gatherB197B } from '../engine/effects-b197B.js';   // b197B
 import { gatherB198B, castTextB198B, revealDragonB198B } from '../engine/effects-b198B.js';   // b198B
+import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effects-b199A.js';   // b199A
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
@@ -295,6 +296,7 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
   t = t.replace(/It also costs \{\d+\} less to cast if you control [^.]*\.\s*/gi, '');   // b140B: Geistlight Snare (casting.js costChanges applies it)
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
+  t = t.replace(/(?:^|\n)This spell costs \d+ life more to cast for each target\.\s*/gi, '\n').replace(/As long as [^.\n]+ is on the stack, spells that target it cost \{\d+\} more to cast\.\s*/gi, '');   // b199A: Phyrexian Purge, Kaervek's Torch (costs, charged below)
   // Casting permissions and costs, not things the spell does as it resolves.
   t = t.replace(/If you control a commander, you may cast this spell without paying its mana cost\.\s*/gi, '');
   t = t.replace(/(?:Morbid \u2014 )?When you cast this spell, if a creature died this turn, you may copy [^.\n]+? and may choose a new target for the copy\.\s*/gi, '');   // b183C: Malicious Affliction (keyword-triggers.js)
@@ -759,6 +761,13 @@ function runPlay(game, op, ask) {
     const chosen = new Set(cast.filter(r => ['target', 'multi-target', 'player'].includes(r.kind)).flatMap(r => [].concat(bindings[r.bind] || [])).filter(Boolean));
     if (chosen.size > 1) extraCost += strive[1].repeat(chosen.size - 1);
     if (chosen.size > 1 && !affordable(extraCost)) throw new GameError(`You can't pay ${strive[1]} for each target beyond the first.`);
+  }
+  // b199A: "costs 3 life more for each target" (Phyrexian Purge) and "spells that target it cost {2} more" (Kaervek's Torch).
+  {
+    const picked = [...new Set(cast.filter(r => ['target', 'multi-target', 'stack-target'].includes(r.kind)).flatMap(r => [].concat(bindings[r.bind] || [])).filter(Boolean))];
+    const life = lifePerTargetB199A(def.oracleText, picked.length), tax199 = stackTaxB199A(game, picked);
+    if (life) { lifeForCost += life; if (!force && Number(player.life || 0) < lifeForCost) throw new GameError(`You can't pay ${life} life for those targets.`); }
+    if (tax199) { extraCost += tax199; if (!force && !affordable(extraCost)) throw new GameError(`You can't pay ${tax199} more to target that spell.`); }
   }
   // Ward: targeting an opponent's permanent with ward costs extra, or the spell is countered.
   let wardCountered = false;
@@ -1734,6 +1743,7 @@ function runResolve(game, op, ask) {
   // b155B: "Counter target spell unless its controller pays {N}" (Mana Leak, Power Sink): a spell has no event player, so the payer is the controller of the targeted spell.
   if (unless && unless.payerBind === 'eventPlayer' && (!bindings.eventPlayer || unless.b172Aspell)) {   // b172A: Hope-Ender Coatl (a cast trigger has an event player: the caster), the payer is still the spell's controller
     const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }
+  for (const e of top.effects || []) if (e.kind === 'b199A-spell-controller') bindings.b199Apayer = (game.stack || []).find(x => x.id === bindings[e.bind])?.controllerId || player.playerId;   // b199A: Divert, known before the payment is asked
   const payer = unless ? playerById(game, bindings[unless.payerBind]) : null;
   if (unless && unless.b160Cgy && payer && !payer.eliminated) {
     // b160C: Grip of Amnesia, "unless its controller exiles all cards from their graveyard": the cost is payable with an empty graveyard.
@@ -1855,6 +1865,7 @@ function runResolve(game, op, ask) {
   gatherB197B(game, top, player, bindings, ask);   // b197B
   delete bindings.b197BplanFor; delete bindings.b197Bpay;   // b197B
   gatherB198B(game, top, player, bindings, ask);   // b198B
+  gatherB199A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199A
   gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 

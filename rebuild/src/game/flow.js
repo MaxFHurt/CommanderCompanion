@@ -28,6 +28,7 @@ import { stateTriggersB125C } from '../engine/effects-b125C.js';   // b125C
 import { landsDontUntapB174A } from '../engine/effects-b174A.js';   // b174A
 import { noteTurnStartB185A } from '../engine/effects-b185A.js';   // b185A
 import { tickPhaseLocksB188B, phaseLockedB188B } from '../engine/effects-b188B.js';   // b188B
+import { noPhaseInB199A } from '../engine/effects-b199A.js';   // b199A
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT_QUEUE = () => [
@@ -161,7 +162,7 @@ export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   const out = [];
   for (const q of game.players) for (const c of [...(q.deck.battlefield || [])]) if (goingOut.has(c.instanceId)) { q.deck.battlefield.splice(q.deck.battlefield.indexOf(c), 1); out.push({ q, c }); }
   tickPhaseLocksB188B(game);   // b188B: Teferi, Timeless Voyager ("they can't phase in")
-  if ((p.deck.phasedOut || []).some(c => !phaseLockedB188B(game, c))) {
+  if (!noPhaseInB199A(game) /* b199A: Disciple of Caelus Nin */ && (p.deck.phasedOut || []).some(c => !phaseLockedB188B(game, c))) {
     const back = p.deck.phasedOut.filter(c => !phaseLockedB188B(game, c));
     p.deck.phasedOut = p.deck.phasedOut.filter(c => !back.includes(c));
     for (const c of back) delete c.phaseLockB188B;

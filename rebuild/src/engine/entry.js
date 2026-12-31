@@ -26,7 +26,7 @@ const LINES = {
   'basic-type': /^choose a basic land type(\. Then you may pay (\d+) life\. If you don['’]t, it enters tapped)?$/,
   'two-basics': /^choose two basic land types$/,
   'land-type': /^choose a land type$/,
-  'creature-list': /^choose ((?:[A-Z][a-z]+, )+or [A-Z][a-z]+)$/,
+  'creature-list': /^choose ((?:[A-Z][a-z]+, )+or [A-Z][a-z]+|white Citizen, blue Camarid, black Thrull, red Goblin, or green Saproling)$/,   // b199A: Sarpadian Empires
   abilities: /^choose two abilities from among ([a-z ]+), ([a-z ]+), and ([a-z ]+)$/,
   direction: /^choose left or right$/,
   walker: /^choose a planeswalker type$/,

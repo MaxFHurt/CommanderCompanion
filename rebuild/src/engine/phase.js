@@ -64,6 +64,8 @@ export function configurePhaseGates(game, phase = game.phase) { const p = game.p
 function cleanupTemporaryEffects(game) {
   // "… becomes a copy of … until end of turn" (Shifting Woodland) ends.
   for (const p of game.players || []) for (const c of p.deck?.battlefield || []) if (c.copyUntilTurn !== undefined) { delete c.copyDef; delete c.copyUntilTurn; if (c.b181BPriorCopy) { c.copyDef = c.b181BPriorCopy; delete c.b181BPriorCopy; } /* b181B */ refreshManaSource(game, p, c); }
+  // b199A: "until the end of your next turn" control (Evil's Thrall) ends in that turn's cleanup.
+  for (const p of game.players || []) for (const c of p.deck?.battlefield || []) for (const e of c.temporaryEffects || []) if (e?.expires === 'b199A-next' && game.activePlayerId === e.ownerB199A && game.turnNumber > e.turnB199A) e.expires = 'cleanup';
   // Restore temporary control changes before removing temporary effects.
   const moves = [];
   for (const p of game.players || [])
