@@ -250,7 +250,7 @@ section('Hammer of Bogardan: the spell reads without the graveyard ability line'
   const T = 'Hammer of Bogardan deals 3 damage to any target. {2}{R}{R}{R}: Return this card from your graveyard to your hand. Activate only during your upkeep.';
   const r = comp(T, 'Hammer of Bogardan');
   check('compiles to the damage alone', r.supported && r.effects.length === 1 && r.effects[0].kind === 'damage', JSON.stringify(r.unsupported));
-  check('the Raid wording (an attack condition nothing enforces) stays by hand', !comp('Repeating Barrage deals 3 damage to any target. Raid — {3}{R}{R}: Return this card from your graveyard to your hand. Activate only if you attacked this turn.', 'Repeating Barrage').supported);
+  check('the Raid wording is read: rules.js now enforces "only if you attacked this turn" (batch 90 B, played in b375.mjs)', comp('Repeating Barrage deals 3 damage to any target. Raid — {3}{R}{R}: Return this card from your graveyard to your hand. Activate only if you attacked this turn.', 'Repeating Barrage').effects.every(e => e.kind === 'damage'));
 }
 
 section('Forget: the target player discards, then draws as many as they discarded');

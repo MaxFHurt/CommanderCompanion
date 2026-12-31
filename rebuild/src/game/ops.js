@@ -62,6 +62,7 @@ import { gatherB198B, castTextB198B, revealDragonB198B } from '../engine/effects
 import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effects-b199A.js';   // b199A
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { gatherB199C } from '../engine/effects-b199C.js';   // b199C
+import { gatherB200B } from '../engine/effects-b200B.js';   // b200B
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -1844,6 +1845,7 @@ function runResolve(game, op, ask) {
   gatherB195A(game, top, player, bindings, ask);   // b195A: choices made as it resolves
   gatherB196A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b196A
   gatherB199B(game, top, player, bindings, ask);   // b199B
+  gatherB200B(game, top, player, bindings, ask);   // b200B
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
