@@ -5,6 +5,16 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Online games server bundle under Supabase's 5 MB limit (31 Dec, branch claude/project-thread-049nky)
+
+The games function bundle reached 5.1 MB (the rules engine is 4.7 MB minified) and Supabase refused it: functions it
+bundles itself must be under 5 MB. cloud/deploy-games.sh now bundles the rules engine on its own (cloud/games-rules-entry.mjs,
+IIFE __ccRules), gzips it into the function (1.77 MB in all), and cloud/games-rules-lazy.mjs unpacks it with
+DecompressionStream and starts it on the first request (about 0.3 s once per warm copy). The script stops if the bundle
+is 5 MB or more. Checked in Node with a Deno stub: GET …/games/ZZZZ/summary answers 404 "That game code does not exist".
+Not yet tried on Supabase's runtime (it needs eval allowed there): check that same address right after deploying.
+Also removed a duplicated block of case clauses in effects-b194A.js (dead code esbuild warned about).
+
 ## Card rules long tail: three test files fixed for release 1.0.45 (31 Dec, branch claude/project-thread-049nky)
 
 The release run found b129, b344 and b389 failing on this branch (my quick-test check read "54/55 passed" as a pass):
