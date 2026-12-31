@@ -133,7 +133,7 @@ function imProposalHtml(d, I) {
         '<div class="imsw' + (off ? ' off' : '') + '"><input type="checkbox" data-act="im-tick" data-n="' + esc(p.cut) + '" aria-label="Include this change"' + (off ? '' : ' checked') + '>' +
         '<div><div class="io"><span class="chip">Out</span><b data-act="card" data-n="' + esc(p.cut) + '">' + esc(p.cut) + '</b><span class="why">' + esc(p.cutWhy.join(' · ')) + '</span></div>' +
         '<div class="io"><span class="chip good">In</span><b data-act="card" data-n="' + esc(p.add) + '">' + esc(p.add) + '</b>' +
-        (owned ? '<span class="chip good">Owned</span>' : '<span class="chip">' + money(ca) + '</span>') +
+        (owned ? '<span class="chip good">Owned</span>' : '<span class="chip">' + money(ca) + '</span>' + colBusyChip(p.add, cur())) +
         (p.dp ? '<span class="note">' + (p.dp > 0 ? '+$' + p.dp.toFixed(2) : '−$' + (-p.dp).toFixed(2)) + ' to complete</span>' : '') +
         '<span class="why">' + esc(p.why.join(' · ')) + '</span></div></div>' +
         '<div class="acts"><button class="btn sm" data-act="im-keep" data-n="' + esc(p.cut) + '">Keep ' + esc(p.cut.split(' // ')[0]) + '</button>' +

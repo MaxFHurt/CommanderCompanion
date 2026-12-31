@@ -87,7 +87,7 @@ function verRows(cards, d) {
               esc(e.n) +
               '</span>' +
               (mine.has(keyOf(e.n)) ? '' : ' <span class="chip gold">Not in your deck</span>') +
-              (c && isBasic(c.n) ? '' : c && own.has(c._n) ? ' <span class="chip good">Owned</span>' : ' <small>' + money(c) + '</small>') +
+              (c && isBasic(c.n) ? '' : c && own.has(c._n) ? ' <span class="chip good">Owned</span>' : ' <small>' + money(c) + '</small> ' + colBusyChip(e.n, d)) +
               '</li>'
             );
           })
@@ -274,7 +274,7 @@ function cheapHtml(d, n) {
         esc(p.n) +
         '</span><small>' +
         (pc && verOwn().has(pc._n) ? 'you own it' : money(pc)) +
-        '</small><button class="btn sm" data-act="cheap-swap" data-v="' +
+        '</small>' + colBusyChip(p.n, d) + '<button class="btn sm" data-act="cheap-swap" data-v="' +
         esc(p.n) +
         '" data-n="' +
         esc(n) +

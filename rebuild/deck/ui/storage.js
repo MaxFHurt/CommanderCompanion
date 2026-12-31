@@ -468,6 +468,7 @@ function touch() {
   undoMark();
   versionMark();
   stampDecks(true);
+  HOLD.fresh = false; // which deck has each owned copy (ui/collection.js)
   S.profile.updatedAt = Date.now();
   S.profile.example = false;
   PROF.dirty = true;
@@ -1639,7 +1640,7 @@ async function genPrefetch() {
     opts = genOptsOf(g, aims),
     nd = planDeck(c.n, null, p && canPair(c, p) ? p.n : null, opts);
   if (!nd) return;
-  const ownOnly = genPrep(nd, opts) ? ownSet() : null;
+  const ownOnly = genPrep(nd, opts) ? ownSet(nd) : null;
   if (typeof apexRun === 'function' && apexWanted(nd)) return genPrefetchOff('search'); // several decks are built and compared after pressing Build
   const go = await genReady(nd, ownOnly, opts.fill);
   if (my !== genPrefetch.seq || !here() || EDH.key !== c.n) return; // a newer look at the settings is on its way
@@ -1648,7 +1649,7 @@ async function genPrefetch() {
     genPrefetch.k = k;
     wkSend({kind: 'ref', nd: JSON.parse(JSON.stringify(nd))});
   }
-  const job = genJob(nd, [], ownOnly, ownSet(), opts.fill),
+  const job = genJob(nd, [], ownOnly, ownSet(nd), opts.fill),
     key = genKey(job);
   GENP.off = '';
   if (GENP.key === key || (GENP.want === key && WK.spec && WK.spec.key === key)) {
@@ -1664,7 +1665,7 @@ async function genPrefetch() {
   if (!r || r.err || !r.nd) return genPrefetchOff('data');
   genTakeRefs(r);
   // finished as Build would finish it, and read for the window (engine/goal.js), on the background core so the page stays free
-  const f = await wkSend({kind: 'finish', nd: r.nd, fill: opts.fill, go: !!go, own: [...ownSet()]});
+  const f = await wkSend({kind: 'finish', nd: r.nd, fill: opts.fill, go: !!go, own: [...ownSet(nd)]});
   if (GENP.want !== key || !here()) return;
   if (!f || f.err || !f.nd) {
     console.warn('The deck built ahead could not be finished:', f && f.err);

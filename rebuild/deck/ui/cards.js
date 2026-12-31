@@ -478,7 +478,7 @@ function openNoHave(n) {
         money(ac) +
         '</em></button><div class="row">' +
         (a.dScore != null ? scoreChip(a.dScore) : '') +
-        (a.own ? '<span class="chip good">You own this</span>' : '') +
+        ownChip(a.n, d) +
         (ac && ac.gc ? '<span class="chip gc">GC</span>' : '') +
         '</div><div class="row">' +
         (a.own ? '' : upBuyBtn(d, a.n)) +
@@ -543,7 +543,7 @@ function ctlHtml(n) {
     '">Remove from deck</button>' +
     (isBasic(n) || d.commander === n || d.partner === n
       ? ''
-      : !colOwn(n)
+      : !colAvail(n, d)
         ? '<button class="btn" data-act="no-have" data-n="' + esc(n) + '">Find a replacement</button>'
         : '') +
     '</div>' +
@@ -658,7 +658,8 @@ function recolorHtml(d, c) {
 }
 function tipHtml(d, c, sw) {
   const f = evalFit(d, c, sw);
-  if (ownSet().has(c._n)) f.pros.unshift('You already own this card, so it costs nothing to add.');
+  if (ownSet(d).has(c._n)) f.pros.unshift('You already own this card, so it costs nothing to add.');
+  else if (colBusyText(c.n, d)) f.cons.unshift(colBusyText(c.n, d) + ', so this deck needs another copy.');
   const li = (xs, k, m) => xs.map(x => '<li class="' + k + '"><i>' + m + '</i>' + esc(x) + '</li>').join('');
   return (
     '<div class="tip ' +
@@ -1333,9 +1334,11 @@ function wantBox(c) {
       : 'Added to ' + esc(d.name) + '’s buy list only; the deck itself does not change.') +
     (inDeck
       ? ' ' + esc(d.name) + ' already has this card.'
-      : ownSet().has(c._n)
+      : colAvail(c.n, d) > 0
         ? ' You already own this card (it’s in your collection).'
-        : '') +
+        : colBusyText(c.n, d)
+          ? ' ' + esc(colBusyText(c.n, d)) + '.'
+          : '') +
     '</p></div>'
   );
 }

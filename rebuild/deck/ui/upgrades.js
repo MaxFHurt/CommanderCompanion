@@ -421,7 +421,8 @@ function openJobs(job) {
       (ds != null ? scoreChip(ds) : '') +
       (x ? '<span class="chip">In ' + Math.max(1, Math.round(x.inc * 100)) + '% of ' + esc(cmdN) + ' decks</span>' : '') +
       (c.gc ? '<span class="chip gc">Game Changer</span>' : '') +
-      (own ? '<span class="chip good">You own this</span>' : upBuyBtn(d, c.n)) +
+      ownChip(c.n, d) +
+      (own ? '' : upBuyBtn(d, c.n)) +
       '</div></div>'
     );
   }).join('');
@@ -452,9 +453,9 @@ function openJobs(job) {
 function dycbRank(k) {
   const own = Object.keys(lib())
       .map(find)
-      .filter(c => c && !isBasic(c.n)),
+      .filter(c => c && !isBasic(c.n) && ownSet(null).has(c._n)), // copies in your decks can't build another one
     spells = own.filter(c => !tags(c).land),
-    ownSetN = ownSet();
+    ownSetN = ownSet(null);
   if (!own.length) return [];
   const leads = LIB.filter(c => canLead(c) && legalIn(c, 'commander'));
   // the 300 most played commanders, any you own, and the legendary creatures from the sets most of your cards come from
@@ -490,7 +491,7 @@ function dycbRank(k) {
     .slice(0, k || 10);
 }
 function dycbCost(c) {
-  const own = ownSet(),
+  const own = ownSet(null),
     d = {
       id: 'dycb',
       name: 'dycb',
@@ -530,7 +531,7 @@ function dycbCost(c) {
   return {have, total, cost, missing};
 }
 function openDycb() {
-  const sig = Object.keys(lib()).length + ':' + S.libV + ':' + DBINFO.count;
+  const sig = Object.keys(lib()).length + ':' + S.libV + ':' + DBINFO.count + ':' + colOwnSet(null).busy;
   if (!S.dycb || S.dycb.sig !== sig) S.dycb = {sig, rows: dycbRank(10).map(r => Object.assign(r, {cost: null})), i: 0};
   const D = S.dycb,
     cmdOf = r => r.c.n;
@@ -540,9 +541,9 @@ function openDycb() {
       ? '<p class="note" style="margin:0">Your collection is empty. Add the cards you own on any deck’s Collection tab, then come back.</p>'
       : !D.rows.length
         ? '<p class="note" style="margin:0">' +
-          (DBINFO.complete ? 'No commander fits enough of your cards yet.' : 'Card data is still downloading.') +
+          (DBINFO.complete ? 'No commander fits enough of your free cards yet. Cards in your decks are left out.' : 'Card data is still downloading.') +
           '</p>'
-        : '<p class="note" style="margin:0">Commanders your cards fit best, from the 300 most played, any you own, and those from the sets most of your cards come from. The top three are built from your cards to show how much you already own and what the rest would cost.</p><div class="allrows">' +
+        : '<p class="note" style="margin:0">Commanders your free cards fit best (cards in your decks are left out), from the 300 most played, any you own, and those from the sets most of your cards come from. The top three are built from your cards to show how much you already own and what the rest would cost.</p><div class="allrows">' +
           D.rows
             .map(
               (r, i) =>
@@ -714,7 +715,8 @@ function openLands() {
               '% of ' +
               esc(cmdN) +
               ' decks</span>' +
-              (ownSet().has(o.c._n) ? '<span class="chip good">You own this</span>' : upBuyBtn(d, o.c.n)) +
+              ownChip(o.c.n, d) +
+              (ownSet(d).has(o.c._n) ? '' : upBuyBtn(d, o.c.n)) +
               '</div></div>'
           )
           .join('') +
@@ -1357,7 +1359,7 @@ async function regenPlan(d) {
       .filter(Boolean),
     have = new Map(d.cards.map(e => [keyOf(e.n), e.q]));
   const tmp = deckCopy(d);
-  await genRun(tmp, seeds, S.gen.own ? ownSet() : null, ownSet(), null);
+  await genRun(tmp, seeds, S.gen.own ? ownSet(d) : null, ownSet(d), null);
   let P = tmp.plan
     .filter(x => !have.has(keyOf(x.a)) || x.basic)
     .map(x => (x.basic && have.get(keyOf(x.a)) ? Object.assign({}, x, {q: x.q - have.get(keyOf(x.a))}) : x))
@@ -2129,7 +2131,8 @@ function openAlts(v) {
               '</em></button><div class="row">' +
               scoreChip(a.dScore) +
               (a.theme ? '<span class="chip gold">' + esc(a.theme) + '</span>' : '') +
-              (ac && ownSet().has(ac._n) ? '<span class="chip good">You own this</span>' : lackBtn(d, a.n)) +
+              ownChip(a.n, d) +
+              (ac && ownSet(d).has(ac._n) ? '' : lackBtn(d, a.n)) +
               '<button class="btn pri sm" data-act="alt-use" data-v="' +
               esc(v) +
               '" data-n="' +
@@ -2294,8 +2297,8 @@ async function startPlan0(cmdName, seeds, extraAims, partner, opts) {
   // V4 Phase 05 (UP.apexSearch): an Apex build tries several strategies and keeps the strongest (ui/apex.js)
   const G =
     typeof apexRun === 'function' && apexWanted(nd)
-      ? await apexRun(nd, seeds || [], ownFirst ? ownSet() : null, ownSet(), opts.fill)
-      : await genRun(nd, seeds || [], ownFirst ? ownSet() : null, ownSet(), opts.fill);
+      ? await apexRun(nd, seeds || [], ownFirst ? ownSet(nd) : null, ownSet(nd), opts.fill)
+      : await genRun(nd, seeds || [], ownFirst ? ownSet(nd) : null, ownSet(nd), opts.fill);
   // Build another like this: the cards as built, so a later recipe can tell the player's own changes (contract.js archRecipe),
   // and how close the new deck came to the one it was built from
   let near = '';
@@ -2376,7 +2379,7 @@ function ownToggle(kind) {
     !!(S.gen.own && n) +
     '"><i></i>Generate a deck with cards I already own</button>' +
     (n
-      ? '<span class="note">Uses your collection of ' + n.toLocaleString() + ' cards first, then fills the gaps.</span>'
+      ? '<span class="note">Uses the ' + ownSet(null).size.toLocaleString() + ' owned cards that are in no deck first, then fills the gaps.</span>'
       : '<span class="note">Your collection is empty. Add the cards you own on a deck’s Collection tab.</span>') +
     '</div>'
   );
@@ -3403,7 +3406,7 @@ function openDeckPop(focus) {
 // The Health tab's fixes (owner, 8 Nov), worked out once the check is on screen. The lists are the Upgrades tab's own health fixes (UPFIX) when it has them for this deck as it
 // stands, else fixList's. Kept until the deck changes.
 const POPFIX = {sig: '', G: new Map(), tok: 0};
-const popSig = d => d.id + '#' + d.cards.map(e => e.n + '×' + e.q).join('|');
+const popSig = d => d.id + '#' + d.cards.map(e => e.n + '×' + e.q).join('|') + '#' + (S.libV || 0) + colOwnSet(d).busy;
 // A "for now" card: one the player owns (else one under $1) that does the same job. Not as good as the best fix, but it makes
 // the deck better until the player gets that card; it is only offered when the best fix's card is not already owned.
 function fixStandIn(d, key, L) {
@@ -3558,7 +3561,7 @@ function fxCard(d, k, p, i, own) {
     '<div class="fxc' + (i ? '' : ' best') + '"><span class="hl">' + (i ? '' : own.has(norm(p.add)) ? 'Recommended · you own it' : 'Recommended · cheapest') + '</span>' +
     (a ? cardHtml(a, true) : '') +
     '<small class="fxout">Replaces <button class="lnk" data-act="card" data-n="' + esc(p.cut) + '">' + esc(p.cut) + '</button></small>' +
-    '<span class="fxch">' + (p.mana ? '<span class="chip good" title="Measured with fresh practice games">Better mana</span>' : fxPow(p.dScore)) + (own.has(norm(p.add)) ? '<span class="chip good">You own this</span>' : '') + fixOverTag(x) + '</span>' +
+    '<span class="fxch">' + (p.mana ? '<span class="chip good" title="Measured with fresh practice games">Better mana</span>' : fxPow(p.dScore)) + ownChip(p.add, d) + fixOverTag(x) + '</span>' +
     '<button class="btn ' + (i ? '' : 'pri ') + 'sm" data-act="pfix-swap" data-v="' + esc(k) + '|' + i + '" aria-label="Swap ' + esc(p.cut) + ' for ' + esc(p.add) + '">Swap</button></div>'
   );
 }
@@ -3806,7 +3809,7 @@ function fixPlanHtml(d, kind, P) {
             plural(o.nr, 'ramp card') +
             (o.setName && o.ramp.some(x => x.set) ? ' (cards from ' + esc(o.setName) + ' first)' : '') +
             ':</p><div class="row">' +
-            o.ramp.map(x => cl(x.n) + (x.own ? '<span class="chip good">You own this</span>' : x.set ? '<span class="chip">' + esc(P.set || o.setName || 'commander’s set') + '</span>' : '')).join('') +
+            o.ramp.map(x => cl(x.n) + ownChip(x.n, d) + (!x.own && x.set ? '<span class="chip">' + esc(P.set || o.setName || 'commander’s set') + '</span>' : '')).join('') +
             '</div>'
           : '') +
         (o.pull
@@ -3943,7 +3946,7 @@ function fixDraw(d, keys, G) {
       '<span class="chip">' +
       esc(p.why) +
       '</span>' +
-      (a && ownSet().has(a._n) ? '<span class="chip good">You own this</span>' : '') +
+      ownChip(p.add, d) +
       '<button class="btn pri sm" data-act="fix-swap" data-v="' +
       esc(g.k) +
       '|' +
@@ -4339,7 +4342,7 @@ function openHealthGuide(key) {
   S.guide = {key, cut: cuts[0] || null, cuts};
   // every card with its picture; what each does for this deck's power, swapped for the card to take out, is filled in after (guideGains)
   const row = c =>
-    '<div class="gopt">' + cardHtml(c, true) + '<span class="fxch">' + (own.has(c._n) ? '<span class="chip good">You own this</span>' : '') + '<span class="gpow" data-n="' + esc(c.n) + '"></span></span>' +
+    '<div class="gopt">' + cardHtml(c, true) + '<span class="fxch">' + ownChip(c.n, d) + '<span class="gpow" data-n="' + esc(c.n) + '"></span></span>' +
     (cuts.length ? '<button class="btn sm" data-act="guide-swap" data-n="' + esc(c.n) + '" aria-label="Swap in ' + esc(c.n) + '">Swap in</button>' : '') +
     '</div>';
   const group = t => {

@@ -378,7 +378,7 @@ function sumTrade(r, nd, tribe) {
   r.mech.filter(goalThin).forEach(x => out.push('Only ' + x.have + ' ' + aimLabel(x.a, tribe) + ' card' + (x.have === 1 ? '' : 's') + ' fit; most of these decks run about ' + x.want + '.'));
   if (usd && EDH.key === nd.commander && EDH.map) {
     const inD = new Set(nd.cards.map(e => (find(e.n) || {})._n)),
-      own = ownSet();
+      own = ownSet(nd);
     let n = 0;
     EDH.map.forEach((x, k) => {
       const c = x.inc >= 0.4 && IDX.get(k);
@@ -435,7 +435,7 @@ function sumTile(n, act, cls, on) {
 // What may take a key card's place, inside the budget the deck has left
 function genSwapList(n) {
   const nd = GENP.nd,
-    own = ownSet(),
+    own = ownSet(nd),
     b = nd.contract && nd.contract.budget,
     left = b && b.limit === 'total' ? Math.max(+b.total - GENP.read.price, 0.1 * b.total) : Infinity; // the rebuild saves elsewhere for a slightly dearer card
   return goalSwaps(nd, n, 3, {own, room: left});
@@ -528,7 +528,7 @@ function goalKeep(nd) {
   if (GENP.read && GENP.nd && cardsSig(GENP.nd) === cardsSig(nd)) return void (nd.goal = JSON.parse(JSON.stringify(GENP.read)));
   if (!wkGet()) return;
   const sig = cardsSig(nd);
-  wkSend({kind: 'finish', nd: JSON.parse(JSON.stringify(nd)), go: false, own: [...ownSet()]}).then(f => {
+  wkSend({kind: 'finish', nd: JSON.parse(JSON.stringify(nd)), go: false, own: [...ownSet(nd)]}).then(f => {
     if (!f || !f.read || cardsSig(nd) !== sig) return; // changed meanwhile: the deck it was read from is gone
     nd.goal = f.read;
     persistSoon();
@@ -559,7 +559,7 @@ function goalRows(d) {
   if (G.keys.length) add(!gone.length, gone.length ? 'Key cards missing: ' + gone.map(sumFront).join(', ') : 'All ' + G.keys.length + ' key cards are in');
   const b = d.contract && d.contract.budget,
     usd = b && b.limit === 'total' ? +b.total : 0,
-    now = deckCost(d, ownSet()),
+    now = deckCost(d, ownSet(d)),
     top = usd ? usd * 1.1 : G.price * 1.1 + 5;
   add(now <= top + 0.005, 'Price: ' + usdS(now) + (now <= top + 0.005 ? '' : ', planned ' + usdS(usd || G.price)));
   // the power once its Apex build is ready (the page redraws then); before that it reads on a stand-in

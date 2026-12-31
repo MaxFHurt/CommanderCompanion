@@ -880,7 +880,7 @@ function upPanel(d, A, mode) {
                 '<div class="row">' +
                 inh +
                 (p.held ? '<span class="chip" title="The alternative you chose for this slot">Your choice</span>' : '') +
-                (p.own ? '<span class="chip good">You own this</span>' : '') +
+                ownChip(p.add, d) +
                 (p.pc ? pcChip(p) : col.kind === 'alt' ? scoreChip(p.dScore) : upChip(L, src) + driftChip(d, p.add, src)) +
                 gcChip(p, R) +
                 p.why
@@ -1631,7 +1631,7 @@ async function regenBuild(d) {
     nd.themeFirst = (typeof upSetOf === 'function' && upSetOf(d) ? upSetOf(d).theme : 2) >= 1;
   } else if (d.themeFirst) nd.themeFirst = true;
   const tier = S.gen.tier || 'apex',
-    k = (await genRun(nd, seeds, S.gen.own ? ownSet() : null, ownSet(), tier)).k;
+    k = (await genRun(nd, seeds, S.gen.own ? ownSet(nd) : null, ownSet(nd), tier)).k;
   openDraft(nd);
   S.planShow = 0;
   S.tab = 'list';
@@ -2590,7 +2590,7 @@ async function setupGo(d) {
   let G = null;
   try {
     d.planTier = TIERS[d.tier] ? d.tier : 'apex';
-    G = await genRun(d, [], null, ownSet(), null);
+    G = await genRun(d, [], null, ownSet(d), null);
   } catch (e) {
     console.warn('Plan failed:', e);
   } finally {
@@ -2642,7 +2642,7 @@ function spendReach(d, picks, P0, peek) {
 const OPEN_SLOTS = {k: '', rows: null};
 const OPEN_SLOTS_MAX = 20;
 function openSlotRows(d, open) {
-  const k = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + open + '|' + (d.dismissed || []).length;
+  const k = d.id + '|' + JSON.stringify(d.cards.map(e => [e.n, e.q])) + '|' + open + '|' + (d.dismissed || []).length + '|' + (S.libV || 0) + colOwnSet(d).busy;
   if (OPEN_SLOTS.k === k) return OPEN_SLOTS.rows;
   let rows = [];
   try {
@@ -2689,6 +2689,7 @@ function openSlotsHtml(d, A) {
   const opt = o =>
     '<div class="gopt"><button class="lnk" data-act="card" data-n="' + esc(o.n) + '"><b>' + esc(o.n) + '</b>' + (o.first ? ' <span class="chip good">Best fit</span>' : '') + '</button>' +
     '<em>' + (o.own ? 'owned' : o.p != null ? '$' + (+o.p).toFixed(2) : '') + '</em>' +
+    (o.own ? '' : colBusyChip(o.n, d)) +
     '<button class="btn sm" data-act="add-to-deck" data-n="' + esc(o.n) + '">Add</button></div>';
   return (
     '<div class="hsec warn openslots" id="open-slots"><div class="row" style="gap:6px"><span class="hi warn" style="flex:1;min-width:0"><i></i><b>Open slots</b> ' +
