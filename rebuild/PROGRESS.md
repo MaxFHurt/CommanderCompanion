@@ -5,6 +5,30 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 92 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Sixth pass starts: a second look at the most popular cards still by hand (/tmp/p14/b92/rest6.txt = rest5 minus the names
+read in batches 82-91; this batch = its first 360, ranks 1,022 to 4,862). src/engine/effects-b202A-C.js, tests b379-b381:
+about 41 more cards read automatically (A 15, B 10, C 16), every one's compiled effects read. Now working, for example:
+Combustible Gearhulk, Gilded Drake, Ink-Eyes, Fractured Identity, Aminatou, Tevesh Szat, Karlach, Scourge of the Throne,
+Palantir of Orthanc, Angel of Destiny, Lux Artillery, Depthshaker Titan, Calix, Norn's Decree, Bandit's Talent, Portent.
+Live fixes by the agents: "enters untapped" triggers fired for permanents that entered tapped; a modal spell with a graveyard
+mode couldn't be cast with an empty graveyard; an extra combat before the second main counted as the first; "Your opponents
+can't gain life" on a permanent was never applied; "target card from a graveyard" abilities could never be activated; a mana
+ability ending "Roll a d20" never rolled; Depthshaker's artifact keyword grant and granted melee; Nelly Borca's draw trigger.
+LIBRARY SEARCH (review, live bug, src/game/library-search.js + transactions.js, test b382): the plain search read only
+"a/an <type> card" and one destination. "Up to two basic land cards, put them onto the battlefield tapped" put the second
+land into your hand (Burnished Hart, Blighted Woodland, Myriad Landscape); "a Goblin card", "a creature card with mana value
+1 or less" and other filters found any card or any creature; riders after the search were dropped; "any number of" found one
+card into your hand (Protean Hulk, Sarkhan, Realmbreaker, Ugin). The search now reads the whole wording or is not used:
+every chosen card goes where the card says (Cultivate's split kept), subtype, mana value, power/toughness, artifact creature,
+instant-or-sorcery and named-card filters. 22 cards newly right (Stoneforge Mystic, Goblin Matron, Squadron Hawk ...),
+about 70 misread ones back to by hand (Birthing Pod, Wishclaw Talisman, Krosan Verge, Tezzeret the Seeker, the any-number
+ones ...; list in the b202S commit). b139 and b252 expectations updated (Night Dealings, Skyship Weatherlight by hand).
+Leads: Ancient Bronze Dragon's targets are chosen before its d20; Structural Collapse-style double picks; crew bonus
+"crews as though its power were 2 greater" not applied; "Activate only X and only Y" with one unreadable part.
+Quick tests: about 250 test files pass.
+
 ## Card rules long tail, Phase 14 batch 91 (31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-90)
 
 Last cards of the fifth pass (/tmp/p14/rest5.txt lines 3121-3249, two agents). src/engine/effects-b201A-B.js, tests b377-b378:
