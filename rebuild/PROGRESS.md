@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Next release — old test misses and the deck health tool brought up to date (31 Dec, branch claude/project-thread-0g3ect, tests and tools only)
+
+No app file changed; on 1.0.43 (7e0b728c). Every one was the test or the tool, not the app:
+- flows_ui "Commander Companion header": the title names the screen since the visual rebuild (ui/views.js), so a seat's Deck Builder button shows My Decks. The test now
+  checks the logo and that title. 34/34.
+- semantics "Selvala …": a repeating draw for every player keeps the draw job (owner, 28 Nov). "Looting is filtering": looting is still read as filtering, but the rules
+  reading adds the draw job (UP.v2r draw+). The test now states both. 64/0.
+- v4/health.js read 4 of 24 because it counted "too many" as a problem, which Aaron left as a warning (28 Dec, UP.hOver 0). It and genhealth.js now share one reading of the
+  Health tab (v4/healthread.js); too many is listed as "over". 24 of 24 healthy; a deck stripped of draw and lands still reads as a problem.
+- Open (idea lootdraw, Aaron's choice): 181 cards count as card draw for looting alone. Left out in a trial, 11 of 13 built decks changed, scores moved -3 to +2, none fell
+  short on draw.
+- Not run: full suites. V4/freeze-check.sh (S21-a) still fails: it guards a freeze that ended 6 Dec; not touched.
+
 ## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
 
 Midnight ET batch on 1.0.42: card batches 81-88 (claude/project-thread-049nky 7ac0e671; entries below, incl. attack taxes), pasted decks start on the plans their own cards show (claude/project-thread-e3ce9c c7966777), and the counters strategy reads cards that add to any counter (claude/project-thread-p776rh d67cce6e; entry "Next release — Doubling Season counts as a counters card" below).
