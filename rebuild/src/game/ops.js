@@ -47,6 +47,7 @@ import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirem
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
+import { gatherB209C } from '../engine/effects-b209C.js';   // b209C
 import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // b203B
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
@@ -263,6 +264,9 @@ function askAsEnters(game, player, def, ask, source) {
   }
   if (spec.kind === 'player') {   // b165B: "choose a player" (any player still in the game, the chooser included)
     return { playerId: ask('enters:player', () => ({ ...base, kind: 'choose-one', prompt: spec.prompt, options: (game.players || []).filter(q => !q.eliminated).map(q => ({ id: q.playerId, label: q.displayName, playerId: q.playerId })) })) };
+  }
+  if (spec.kind === 'color-and-type') {   // b209C: Volrath's Laboratory
+    return { color: ask('enters:color', () => ({ ...base, kind: 'choose-one', prompt: 'Choose a color.', options: ['W', 'U', 'B', 'R', 'G'].map(c => ({ id: c, label: COLOR_NAMES[c], mana: c })) })), creatureType: ask('enters:type', () => ({ ...base, kind: 'text', prompt: 'Choose a creature type.', suggestions: CREATURE_TYPES, mustMatchSuggestion: true })) };
   }
   if (spec.kind === 'creature-type') {
     return { creatureType: ask('enters:type', () => ({ ...base, kind: 'text', prompt: spec.prompt, suggestions: CREATURE_TYPES, mustMatchSuggestion: true })) };
@@ -1093,6 +1097,7 @@ function runActivate(game, op, ask) {
   const xInCost = /\{X\}/i.test(ability.cost);
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
+  if (/Destroy up to X target lands, where X is the number of verse counters on this enchantment/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.verse || 0));   // b209C: Rumbling Crescendo (sacrificed as a cost)
   if (/mana value equal to the number of fuse counters on this artifact/i.test(String(effectText || ''))) bindings.kegB189B = Number(card.counters?.fuse || 0);   // b189B: Powder Keg (read before the Keg is sacrificed)
   // b178C: "Remove X <kind> counters from this …" (Skullmane Baku, Talon of Pain, Cruel Sadist …): X can be no more than the counters on it, and exactly X are removed as a cost (they were never removed before).
   const rmXm = String(ability.cost || '').match(/Remove X ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
@@ -1933,6 +1938,7 @@ function runResolve(game, op, ask) {
   gatherB205B(game, top, player, bindings, ask);   // b205B
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
+  gatherB209C(game, top, player, bindings, ask);   // b209C
   gatherB208B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }), targets: reqs => { try { gatherRequirements(game, { player, sourceName: name, source: base.source, cancellable: false }, reqs, bindings, ask, 'b208B'); return true; } catch (e) { if (e instanceof NoLegalChoice) return false; throw e; } } });   // b208B
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {

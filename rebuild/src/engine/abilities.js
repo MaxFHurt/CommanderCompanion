@@ -33,6 +33,8 @@ export function asEntersChoiceSpec(definition) {
     return { kind: 'color', exclude: [COLOR[m[1].toLowerCase()]], prompt: `Choose a color other than ${m[1].toLowerCase()}.` };
   if ((m = text.match(/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose (white|blue|black|red|green) or (white|blue|black|red|green)\./i)))   // b124C: Mangara's Equity "choose black or red"
     return { kind: 'color', exclude: ['W', 'U', 'B', 'R', 'G'].filter(c => c !== COLOR[m[1].toLowerCase()] && c !== COLOR[m[2].toLowerCase()]), prompt: `Choose ${m[1].toLowerCase()} or ${m[2].toLowerCase()}.` };
+  if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a color and a creature type\./i.test(text))   // b209C: Volrath's Laboratory
+    return { kind: 'color-and-type', prompt: 'Choose a color and a creature type.' };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a color\.?/i.test(text))
     return { kind: 'color', exclude: [], prompt: 'Choose a color.' };
   if (/As (?:~|this [^,]+|[^,]+) enters(?: the battlefield)?, choose a creature type\.?/i.test(text))
@@ -133,6 +135,9 @@ export function activatedAbilitySupport(definition, ability) {
   // found one card of any type (Realmbreaker, Ugin Eye of the Storms, Nissa): by hand until searches for several cards are read.
   if (/search your library for any number of/i.test(ability.effect || '') && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
+  // b209C: Triassic Egg: a modal activated ability (ops.js asks for the mode); supported when both modes compile.
+  if (definition?.name === 'Triassic Egg' && ability.modes?.length === 2 && ability.modes.every(m => compileEffectText(m, { sourceName: definition.name }).supported))
+    return { supported: true, kind: 'modal', compiled: null, reasons: [] };
   if (searchSpecExact(ability.effect || ''))   // b202S: only a search read exactly; else compiled below or by hand
     return { supported: true, kind: 'search', compiled: null, reasons: [] };
   const compiled = compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' });
@@ -174,7 +179,7 @@ function staticLines(definition) {
   // b207B: a spell with a "Discard this card:" ability: its other lines are the spell, judged by spellSupport.
   const whole = oracle(definition), spellPart = stripHandAbilityB207B(whole);
   const spellLines = /Instant|Sorcery/.test(definition?.typeLine || '') && (spellPart !== whole.replace(/\n+$/, '') || /may blight \d/i.test(whole)) && spellSupport(definition).supported ? new Set(spellPart.split('\n').map(x => x.trim())) : new Set();
-  return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line) && !spellLines.has(line));
+  return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(definition?.name === 'Triassic Egg' && [...activated].some(a => a.split('\n').map(x => x.trim()).includes(line))) /* b209C: its mode lines */ && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line) && !spellLines.has(line));
 }
 export function staticAbilitySupport(definition) {
   const rows = [];

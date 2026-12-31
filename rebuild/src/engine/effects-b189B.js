@@ -121,6 +121,8 @@ export function wholeB189B(text, compileFn, sourceName = 'This card') {
     return asked('b189B-name-purge', 'purge', [playerReq()], { playerBind: 'playerB189B', nonland: true, redraw: true });
   if (/^choose a card name\. search target opponent's graveyard, hand, and library for up to four cards with that name and exile them\. then that player shuffles$/i.test(s))
     return asked('b189B-name-purge', 'purge', [playerReq('opponent')], { playerBind: 'playerB189B', max: 4 });
+  if (/^choose an artifact card name\. search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them\. then that player shuffles$/i.test(s))   // b209C: Dispossess
+    return asked('b189B-name-purge', 'purge', [playerReq('opponent')], { playerBind: 'playerB189B', artifactOnly: true });
   // --- Invasive Surgery
   if (/^counter target sorcery spell\. delirium \u2014 if there are four or more card types among cards in your graveyard, search the graveyard, hand, and library of that spell's controller for any number of cards with the same name as that spell, exile those cards, then that player shuffles$/i.test(s)) {
     const r = c('Counter target sorcery spell.');
@@ -287,10 +289,10 @@ export function gatherB189B(game, ctx, req, bindings, ask, key, title, base, uti
   if (req.mode === 'purge') {
     const q = playerOf(game, bindings[req.playerBind]);
     if (!q) return true;
-    const what = req.nonland ? 'a nonartifact, nonland card name' : 'a card name';
+    const what = req.artifactOnly ? 'an artifact card name' : req.nonland ? 'a nonartifact, nonland card name' : 'a card name';
     const said = String(ask(`${key}:name`, () => ({ ...head(me), kind: 'text', prompt: `Choose ${what}.`, suggestions: seenNames(), private: true })) || '').trim();
     // Restriction on the NAME: a card with it that is an artifact or a land means it could not have been chosen.
-    const fits = d => hasName(d, said) && !(req.nonland && (isType(d, 'Artifact') || isType(d, 'Land')));
+    const fits = d => hasName(d, said) && !(req.nonland && (isType(d, 'Artifact') || isType(d, 'Land'))) && !(req.artifactOnly && !isType(d, 'Artifact'));   // b209C: artifactOnly
     const rows = zoneRows(q, ['graveyard', 'hand', 'library'], fits);
     const max = req.max ? Math.min(req.max, rows.length) : rows.length;
     bindings[req.bind] = { said, ids: many('cards', me, `Exile ${req.max ? `up to ${req.max}` : 'any number of'} cards named ${said} from ${q.displayName}'s graveyard, hand and library.`, rows, 0, max, { private: true }) };
