@@ -105,6 +105,7 @@ export function withOverlay(card, def) {
   if (def && card?.zone === 'battlefield' && /\bCase\b/.test(String(def.typeLine || ''))) def = { ...def, oracleText: String(def.oracleText || '').replace(card.solved ? /^Solved — /gm : /(?:\n|^)Solved — [^\n]*/g, '') };
   // Abilities granted in quotes by an Aura, Equipment or anthem ('Equipped creature has "{T}: …"'), kept on the card by
   // attachments.js syncAttachments.
+  if (def && card?.textB209A && card.zone === 'battlefield') def = { ...def, oracleText: `${def.oracleText || ''}\n${card.textB209A}` };   // b209A: Earthbind's gained line
   if (def && card?.grantedText?.length) def = { ...def, oracleText: [def.oracleText, ...card.grantedText].filter(Boolean).join('\n') };
   // Bestow: cast as an Aura, it is an Aura enchantment (not a creature) until what it enchants leaves.
   if (def && card?.bestowed) def = { ...def, typeLine: `Enchantment — Aura${(String(def.typeLine || '').split('—')[1] || '').trim() ? ` ${String(def.typeLine).split('—')[1].trim()}` : ''}`, oracleText: `Enchant creature\n${def.oracleText || ''}` };

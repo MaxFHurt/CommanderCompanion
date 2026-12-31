@@ -1,4 +1,5 @@
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
+import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { noteB204C } from './cases-b204C.js';   // b204C
 import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
 import { noteB200A } from './effects-b200A.js';   // b200A
@@ -151,7 +152,7 @@ export function parseTriggeredAbilities(definition) {
         out.push(current);
       current = start;
     }
-    else if (current && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line) && !/^You may play lands and cast spells from among cards exiled with\b/i.test(line) /* b154C: Nightveil Specter's static line is not part of the trigger */ && !/^You may cast this card from your graveyard by discarding two cards\b/i.test(line) /* b185C: Rona */ && !/^You may cast (?:[A-Za-z, -]+ )?spells(?: with enchant creature)? as though they had flash\.$/i.test(line) /* b200A: a static line of its own (Blur of Heroism, Rattlechains, Singer of Swift Rivers) */) || /^this ability triggers only once each turn\.?$/i.test(line))) {
+    else if (current && !DISCARD_LINE_B209A.test(line) /* b209A: a replacement line, not part of the trigger above */ && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line) && !/^You may play lands and cast spells from among cards exiled with\b/i.test(line) /* b154C: Nightveil Specter's static line is not part of the trigger */ && !/^You may cast this card from your graveyard by discarding two cards\b/i.test(line) /* b185C: Rona */ && !/^You may cast (?:[A-Za-z, -]+ )?spells(?: with enchant creature)? as though they had flash\.$/i.test(line) /* b200A: a static line of its own (Blur of Heroism, Rattlechains, Singer of Swift Rivers) */) || /^this ability triggers only once each turn\.?$/i.test(line))) {
       current += `\n${line}`;
     }
     else if (current) {
@@ -1031,6 +1032,7 @@ export function queueTriggers(game, event) {
   if (event?.type === 'dies' && event.last?.auraControllers) event.auraControllers = event.last.auraControllers;
   if (event?.type === 'dies' && event.sourceId && !event.auraControllers)
     event.auraControllers = (game.players || []).flatMap(p => (p.deck?.battlefield || []).filter(c => c.attachedTo === event.sourceId && /\bAura\b/.test(game.cardDefinitions?.[c.definitionId]?.typeLine || '')).map(c => c.controllerId || p.playerId));
+  noteB209A(game, event);   // b209A: what was exploited
   recordStat(game, event);
   tallyTurn(game, event);
   entryCountersB192C(game, event);   // b192C: lands that enter with counters, "… you control enters with an additional +1/+1 counter"
@@ -1055,7 +1057,7 @@ export function queueTriggers(game, event) {
   if (['life-lost', 'damage-player', 'combat-damage-player'].includes(event?.type) && Number(event.amount || 0) > 0 && event.playerId) { const was = game.lifeLostAmountTurn?.[event.playerId]; game.lifeLostAmountTurn = { ...(game.lifeLostAmountTurn || {}), [event.playerId]: { turn: game.turnNumber, n: (was?.turn === game.turnNumber ? was.n : 0) + Number(event.amount) } }; }
   // One "put into a graveyard" event per card, however it got there (moved, milled, discarded, died, sacrificed, a spell resolving).
   const intoGraveyard = (event?.type === 'zone-change' && event.to === 'graveyard') || ['mill', 'discard', 'dies', 'sacrificed'].includes(event?.type) || (event?.type === 'spell-resolved' && event.destination === 'graveyard');
-  if (intoGraveyard && event.sourceId) {
+  if (intoGraveyard && event.sourceId && !event.replacedB209A /* b209A */) {
     const owner = (game.players || []).find(p => (p.deck?.graveyard || []).some(c => c.instanceId === event.sourceId));
     const c = owner?.deck.graveyard.find(x => x.instanceId === event.sourceId);
     if (c && !c.token && !c.gySeen) {

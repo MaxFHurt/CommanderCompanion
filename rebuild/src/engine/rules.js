@@ -1,4 +1,5 @@
 import { abilityTextB204A, powerBlockLinesB204A } from './effects-b204A.js';   // b204A
+import { noncreatureBlockedB209A, gnostroB209A } from './effects-b209A.js';   // b209A
 import { reverseLossB205B, fromChosenPlayerB205B, isZarethLineB205B } from './effects-b205B.js';   // b205B
 import { effectivePower as powerNowB204A } from './combat.js';   // b204A
 import { attackablePermanents } from '../game/helpers.js';   // b198C
@@ -414,6 +415,7 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
     reasons.push('Card data is unresolved or incomplete.');
   if (instance && instance.ownerId !== player.playerId && !(instance.zone === 'exile' && instance.playPermission?.playerId === player.playerId))   // b188C: another player's card you were allowed to cast (Psychic Intrusion, Gonti) was refused
     reasons.push('This card is not owned by this player.');
+  if (kind !== 'land' && noncreatureBlockedB209A(game, player, definition)) reasons.push('You can\u2019t cast noncreature spells.');   // b209A
   const main = ['precombat-main', 'postcombat-main'].includes(game.phase);
   const active = game?.activePlayerId === player?.playerId;
   const stackEmpty = !Array.isArray(game?.stack) || game.stack.length === 0;
@@ -824,6 +826,7 @@ export function parseActivatedAbilities(definition) {
     // (ops.js remembers it as costCount), written "as a cost" so the amount reader can tell it from an effect's own "this way".
     let effect = [m?.[2] || '', ...a.continuations].filter(Boolean).join('\n').trim();
     effect = abilityTextB204A(definition, effect);   // b204A: Sandman
+    effect = gnostroB209A(effect);   // b209A
     [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());

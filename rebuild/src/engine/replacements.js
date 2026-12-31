@@ -4,6 +4,7 @@
 //  damage (Furnace of Rath, Fiery Emancipation, Torbran) and graveyard → exile (Rest in Peace,
 //  Leyline of the Void). Effects that don't match these shapes are left to the players.
 
+import { extraCountersB209A } from './effects-b209A.js';   // b209A
 import { printedDef, withOverlay } from './overlay.js';
 import { exileDiesB161A } from './effects-b161A.js';   // b161A
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
@@ -48,6 +49,7 @@ export function counterCount(game, controllerId, counter, count, { creature = tr
   for (const { text } of rows) {
     if (plusOne && creature && /If one or more \+1\/\+1 counters would be put on a creature (?:or Vehicle )?you control, that many plus one/i.test(text)) n += 1;
   }
+  if (plusOne && creature) n += extraCountersB209A(game, controllerId);   // b209A: Prairie Dog
   return n;
 }
 

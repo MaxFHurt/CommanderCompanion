@@ -360,13 +360,13 @@ export function gatherB157B(game, ctx, req, bindings, ask, key, title, base, uti
     const opps = order.map((_, i) => order[(at + 1 + i) % order.length]).filter(p => p && p.playerId !== me?.playerId && !p.eliminated);
     const out = {};
     for (const q of opps) {
-      const perms = (q.deck.battlefield || []).filter(c => !/\bLand\b/.test(typeLineOf(game, c))), hand = q.deck.hand || [];
+      const perms = (q.deck.battlefield || []).filter(c => (req.creatureB209A /* b209A */ ? /\bCreature\b/.test(typeLineOf(game, c)) : !/\bLand\b/.test(typeLineOf(game, c)))), hand = q.deck.hand || [];
       const options = [{ id: 'life', label: `Lose ${req.amount} life` }];
-      if (perms.length) options.push({ id: 'sacrifice', label: 'Sacrifice a nonland permanent' });
+      if (perms.length) options.push({ id: 'sacrifice', label: req.creatureB209A ? 'Sacrifice a creature' : 'Sacrifice a nonland permanent' });
       if (hand.length) options.push({ id: 'discard', label: 'Discard a card' });
       let mode = options.length === 1 ? 'life' : ask(`${key}:${q.playerId}`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: `${q.displayName}: you lose ${req.amount} life unless you sacrifice a nonland permanent or discard a card.`, options }));
       let id = null;
-      if (mode === 'sacrifice') id = perms.length === 1 ? perms[0].instanceId : ask(`${key}:${q.playerId}:sac`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: 'Choose a nonland permanent to sacrifice.', options: perms.map(c => util.cardOption(game, c, q)) }));
+      if (mode === 'sacrifice') id = perms.length === 1 ? perms[0].instanceId : ask(`${key}:${q.playerId}:sac`, () => ({ ...base, playerId: q.playerId, cancellable: false, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: req.creatureB209A /* b209A */ ? 'Choose a creature to sacrifice.' : 'Choose a nonland permanent to sacrifice.', options: perms.map(c => util.cardOption(game, c, q)) }));
       else if (mode === 'discard') id = hand.length === 1 ? hand[0].instanceId : ask(`${key}:${q.playerId}:disc`, () => ({ ...base, playerId: q.playerId, cancellable: false, private: true, kind: 'choose-one', title: `${name} — ${q.displayName}`, prompt: 'Choose a card to discard.', options: hand.map(c => util.cardOption(game, c, q, 'Your hand')) }));
       else mode = 'life';
       out[q.playerId] = { mode, id };

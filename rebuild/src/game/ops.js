@@ -1,4 +1,5 @@
 import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
+import { evidenceCostB209A } from '../engine/effects-b209A.js';   // b209A
 import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
 import { xColorB203A, spellCastB203A } from '../engine/effects-b203A.js';   // b203A
 import { recheckXTargetsB206C, marchExileB206C, targetLessB206C, targetLessMaxB206C } from '../engine/effects-b206C.js';   // b206C
@@ -1199,6 +1200,7 @@ function runActivate(game, op, ask) {
       if (rows.length) costTapIds.push(...(rows.length <= n ? rows.map(c => c.instanceId) : [].concat(ask('cost:tap-others', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose ${n} untapped ${word.toLowerCase()}${n === 1 ? '' : 's'} to tap.`, min: n, max: n, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) })))));
     } }
   tappedB200C(game, costTapIds, bindings);   // b200C: "the power of the creature tapped this way"
+  { const no = evidenceCostB209A(game, player, card, ability, { costExileIds, ask, base, force, name: def.name }); if (no) throw new GameError(no); }   // b209A
   const anyEx = String(ability.cost || '').match(/Exile any number of ([a-z ]*?)cards? from your graveyard/i);
   if (anyEx) {
     const words = anyEx[1].trim().toLowerCase(), rows = (player.deck.graveyard || []).filter(c => !words || cardFitsWords(defOf(game, c), words));

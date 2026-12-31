@@ -119,6 +119,7 @@ export function advanceTurn(game) {
     const ent = game.extraTurnQueue.shift(), id = ent && typeof ent === 'object' ? ent.id : ent, candidate = game.players.find(p => p.playerId === id);   // b154C: an entry may be { id, skipUntap } (Savor the Moment)
     if (candidate && !candidate.eliminated) {
       next = candidate;
+      candidate.begunExtraTurnB209A = true;   // b209A: H.M.S. Bounty
       if (ent && typeof ent === 'object' && ent.skipUntap) skipUntapNext = true;
     }
   }

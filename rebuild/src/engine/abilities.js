@@ -1,4 +1,5 @@
 import { searchSpecExact } from '../game/library-search.js';   // b202S
+import { DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { stripHandAbilityB207B } from './effects-b207B.js';   // b207B
 import { isCaseB204C, parseToSolveB204C, caseGapsB204C } from './cases-b204C.js';   // b204C
 import { staticB198C } from './effects-b198C.js';   // b198C
@@ -133,6 +134,7 @@ export function activatedAbilitySupport(definition, ability) {
   // found one card of any type (Realmbreaker, Ugin Eye of the Storms, Nissa): by hand until searches for several cards are read.
   if (/search your library for any number of/i.test(ability.effect || '') && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
+  if (definition?.name === 'Gnostro, Voice of the Crags' && ability.modes?.length && ability.modes.every(x => compileEffectText(x, { sourceName: definition.name }).supported)) return { supported: true, kind: 'effect', compiled: null, reasons: [] };   // b209A: ops.js asks the mode and compiles it
   if (searchSpecExact(ability.effect || ''))   // b202S: only a search read exactly; else compiled below or by hand
     return { supported: true, kind: 'search', compiled: null, reasons: [] };
   const compiled = compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' });
@@ -212,6 +214,7 @@ export function staticAbilitySupport(definition) {
     }
     if (staticB205B(line)) { rows.push({ text: line, supported: true, family: 'b205B-static' }); continue; }   // b205B
     if (staticB198C(line)) { rows.push({ text: line, supported: true, family: 'attack-tax' }); continue; }   // b198C: effects-b198C.js
+    if (DISCARD_LINE_B209A.test(line) || (definition?.name === 'Nullhide Ferox' && line === "You can't cast noncreature spells.")) { rows.push({ text: line, supported: true, family: 'b209A-static' }); continue; }   // b209A
     if (kickerPairB203C(line)) { rows.push({ text: line, supported: true, family: 'keyword/kicker' }); continue; }   // b203C: casting.js extraCosts
     // Rules text that changes permissions/restrictions may still require rule-specific support.
     rows.push({ text: line, supported: false, family: 'static/permission', guidedFallback: true });
@@ -227,7 +230,7 @@ const COUNTING_COST = /\bRemove (?:all|one or more|any number of) [^ ]+ counters
 function readsMissingAmountB114(effects) {
   const fx = effects || [];
   for (let i = 0; i < fx.length; i++) {
-    if (fx[i]?.kind === 'b128C-watch' && fx[i].ev === 'life-gained') continue;   // b128C: the watcher's own event carries the life gained
+    if (fx[i]?.kind === 'b128C-watch' && (fx[i].ev === 'life-gained' || fx[i].b209A /* b209A: Spiritualize reads the damage */)) continue;   // b128C: the watcher's own event carries the life gained
     if (fx[i]?.kind === 'b187A-fury') continue;   // b187A: Fire Giant's Fury, the watcher's own event carries the damage
     const s = JSON.stringify(fx[i]);
     if (/"bind":"eventAmount"/.test(s)) return true;
