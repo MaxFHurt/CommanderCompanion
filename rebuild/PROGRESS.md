@@ -5,6 +5,27 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 94 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Sixth pass continues (/tmp/p14/b92/rest6.txt lines 721-960, two card agents) plus CASE SOLVING. src/engine/effects-b204A-B.js,
+src/engine/cases-b204C.js, tests b386-b388: about 33 more cards read automatically (A 16, B 17), every one's compiled
+effects read. Now working, for example: Deep-Cavern Bat, Twisted Fealty, Mordenkainen, Chance for Glory, Puppet Master,
+Iron Man Bleeding Edge, Kozilek's Return, Spiders-Man (web-slinging is now a real way to cast), Legolas Master Archer,
+Taigam (Instant, sorcery and Dragon spells can't be countered, now enforced), Tawnos the Toymaker, Decode Transmissions.
+CASES: a Case now becomes solved at its controller's end step when its "To solve" condition holds (a real trigger, checked
+again as it resolves; the mark clears when it changes zones); its "Solved —" lines are stripped while unsolved (overlay.js)
+and can't be activated. 9 Cases run automatically (Stashed Skeleton, Shifting Visage, Trampled Garden, Shattered Pact,
+Crimson Pulse, Gateway Express, Filched Falcon, Burning Masks, Ransacked Lab); Uneaten Feast, Locked Hothouse, Pilfered
+Proof and Gorgon's Kiss stay by hand (their Solved effects aren't read). "Create a token and suspect it" now suspects it.
+Live fixes: rules.js validateBlock read "can't be blocked by creatures with power N or less/greater" as unblockable;
+madness with {X} never asked X; Legolas's "spell that targets a creature you don't control" fired on every spell.
+Review (live): "You may play an additional land on each of your turns" was never applied (Exploration, Oracle of Mul Daya,
+Dryad of the Ilysian Grove, Azusa's two, Rites of Flourishing for everyone): rules.js staticExtraLandsB94r (b316);
+"Each creature you control deals 1 damage to target creature" dealt it once from the spell: not read generically (b316).
+Leads: conditional extra land lines ("As long as you control another Elf"); effects-b49.js land plays from exile still use
+the old limit; printed "can't be blocked by …" forms in validateBlock; The Clone Saga chapter III asked by hand but audited
+supported; emblems can't have activated abilities (Koth, Ob Nixilis). Quick tests: about 250 test files pass.
+
 ## Card rules long tail, Phase 14 batch 93 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth pass continues (/tmp/p14/b92/rest6.txt lines 361-720). src/engine/effects-b203A-C.js, tests b383-b385: about 51 more
