@@ -44,6 +44,7 @@ import {
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
+import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // b203B
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB201B, noteTappedB201B } from '../engine/effects-b201B.js';   // b201B
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
@@ -304,6 +305,7 @@ const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, teamwork = false, surged = false, awaken = 0, altPaid = '' } = {}) {
   let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Ripple \d|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = castTextB198B(t, text, bargained);   // b198B: Voltage Surge, Dragonlord's Prerogative
+  t = t.replace(/Metalcraft — (?=This spell costs \{\d+\} less to cast if you control three or more artifacts\.)/g, '');   // b203B: Stoic Rebuttal
   t = t.replace(/Corrupted — (?=This spell costs \{\d+\} less to cast if an opponent has three or more poison counters\.)/g, '');   // b171B: the ability word goes with its cost line (Distorted Curiosity)
   t = t.replace(/(?:^|\n)Corrupted \u2014 As long as an opponent has three or more poison counters and this card is in your graveyard, it has flashback (?:\{[^}]+\})+\.?/gi, '');   // b187A: Viral Spawning (casting.js adds the graveyard cast)
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
@@ -1205,8 +1207,8 @@ function runActivate(game, op, ask) {
   // b180C: "Remove a +1/+1 counter from this creature" / "Remove three charge counters from Umezawa's Jitte": a set number removed from the source is
   // a cost too (it was never paid before). Only counters on the source itself: "from a creature you control" is another cost.
   { const self = [def.name, String(def.name || '').split(',')[0]].filter(Boolean).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-    for (const rm of String(ability.cost || '').matchAll(new RegExp(`\\bRemove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+) ([^ ,]+) counters? from (?:this [a-z]+|~|it|${self})(?=\\s*(?:,|$))`, 'gi'))) {
-      const word = rm[1].toLowerCase(), n = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }[word] ?? Number(word);
+    for (const rm of String(ability.cost || '').matchAll(new RegExp(`\\bRemove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|fifty|\\d+) ([^ ,]+) counters? from (?:this [a-z]+|~|it|${self})(?=\\s*(?:,|$))`, 'gi'))) {
+      const word = rm[1].toLowerCase(), n = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, fifty: 50 /* b203B: Fire Nation Turret removed none */ }[word] ?? Number(word);
       const have = Math.max(0, Number(card.counters?.[rm[2]] || 0));
       if (have < n && !force) throw new GameError(`${def.name} needs ${n} ${rm[2]} counter${n === 1 ? '' : 's'} to remove (it has ${have}).`);
       costRemoveCounters.push({ counter: rm[2], amount: Math.min(n, have) });
@@ -1872,6 +1874,7 @@ function runResolve(game, op, ask) {
 
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
+  gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
   gatherB200A(game, top, player, bindings, ask);   // b200A: Mist of Stagnation
@@ -2226,7 +2229,7 @@ export function specialFromText(text) {
   return null;
 }
 
-const SPECIAL_LABEL = { ripple: 'Ripple' /* b191C */, rebound: 'Rebound', madness: 'Madness', miracle: 'Miracle', suspend: 'Suspend', soulbond: 'Soulbond', exploit: 'Exploit', 'initiative-venture': 'Venture into Undercity', cascade: 'Cascade', storm: 'Storm', discover: 'Discover', venture: 'Venture into the dungeon', initiative: 'The initiative' };
+const SPECIAL_LABEL = { 'b203B-iron': 'Search', 'b203B-solstice': 'Solstice Revelations', /* b203B */ ripple: 'Ripple' /* b191C */, rebound: 'Rebound', madness: 'Madness', miracle: 'Miracle', suspend: 'Suspend', soulbond: 'Soulbond', exploit: 'Exploit', 'initiative-venture': 'Venture into Undercity', cascade: 'Cascade', storm: 'Storm', discover: 'Discover', venture: 'Venture into the dungeon', initiative: 'The initiative' };
 
 /** Which room the player ventures into (asks for the dungeon and branch; changes nothing). */
 function ventureChoice(game, player, ask, { undercity = false } = {}) {
@@ -2311,7 +2314,7 @@ function runSpecial(game, top, player, ask) {
   const special = top.special;
   let after = () => {};
 
-  if (special === 'ripple') { after = rippleB191C(game, top, player, ask, base, defOf, log); } else if (special === 'cascade' || special === 'discover') {   // b191C: ripple
+  if (String(special).startsWith('b203B-')) { after = runSpecialB203B(game, top, player, ask, base, { revealUntil, log }) || after; } else if (special === 'ripple') { after = rippleB191C(game, top, player, ask, base, defOf, log); } else if (special === 'cascade' || special === 'discover') {   // b191C: ripple
     const limit = special === 'cascade' ? Number(top.manaValue || 0) - 1 : Number(top.amount || 0);
     const fits = d => d && !isLand(d) && Number(d.manaValue ?? d.cmc ?? 0) <= limit;
     const { hit, revealed } = revealUntil(game, player, ask, fits, special, `${top.name} — ${SPECIAL_LABEL[special]}`);

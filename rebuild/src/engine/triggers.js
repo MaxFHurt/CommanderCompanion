@@ -1063,7 +1063,7 @@ function queueTriggersInner(game, event) {
     const src = (game.players || []).flatMap(p => ['battlefield', 'graveyard', 'exile', 'hand'].flatMap(z => p.deck?.[z] || [])).find(c => c.instanceId === event.sourceId);
     game.pendingTriggers = game.pendingTriggers || [];
     game.pendingTriggers.push({ id: `trigger:${Date.now()}:${Math.random()}`, controllerId: event.playerId, sourceId: event.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName: defFor(game, src)?.name || 'Ability',
-      abilityId: `special-${event.special}`, abilityText: event.special === 'venture' ? 'Venture into the dungeon.' : event.special === 'discover' ? `Discover ${event.amount}.` : 'You take the initiative.', effectText: '', special: event.special, amount: event.amount ?? null, ...(event.b202ATreasures ? { b202ATreasures: true } : {}) /* b202A: Hit the Mother Lode */, modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString() });
+      abilityId: `special-${event.special}`, abilityText: String(event.special).startsWith('b203B-') ? 'Finish resolving.' /* b203B */ : event.special === 'venture' ? 'Venture into the dungeon.' : event.special === 'discover' ? `Discover ${event.amount}.` : 'You take the initiative.', effectText: '', special: event.special, amount: event.amount ?? null, ...(event.b202ATreasures ? { b202ATreasures: true } : {}) /* b202A: Hit the Mother Lode */, modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString() });
     return [];
   }
   // Earthbend (build 77): a land that was earthbent returns to the battlefield tapped when it dies or is exiled (a trigger of the

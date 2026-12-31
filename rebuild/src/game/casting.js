@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { emblemRetraceB203B, costLessB203B, costMoreB203B } from '../engine/effects-b203B.js';   // b203B
 import { anyTimesCostB201A } from '../engine/effects-b201A.js';   // b201A
 import { costLessB199B } from '../engine/effects-b199B.js';   // b199B
 import { optionalArtifactB198B, costLessB198B } from '../engine/effects-b198B.js';   // b198B
@@ -145,6 +146,8 @@ export function costChanges(game, player, def, card) {
   if ((m = own.match(/\bIt also costs \{(\d+)\} less to cast if you control (?:an?|two or more) ([^.]+?)\./i))) {
     if (countPhrase(game, player, `${m[2]} you control`) > 0) { delta -= Number(m[1]); notes.push(`${m[1]} less`); }
   }
+  { const n = costLessB203B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (metalcraft)`); } }   // b203B: Stoic Rebuttal
+  { const n = costMoreB203B(card); if (n) { delta += n; notes.push(`${n} more (Soul Partition)`); } }   // b203B
   { const n = costLessB138B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (devotion)`); } }   // b138B: Drag to the Underworld "costs {X} less, where X is your devotion to black"
   { const n = costLessB154B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (total power)`); } }   // b154B: Volcanic Salvo "costs {X} less, where X is the total power of creatures you control"
   { const n = costLessB147C(game, player, def); if (n) { delta -= n; notes.push(`${n} less (differently named lands)`); } }   // b147C: Cloak and Phaser
@@ -393,7 +396,7 @@ export function castModes(game, player, card, def, base = null) {
     if (js && def?.manaCost) modes.push({ id: 'jump-start', cost: def.manaCost, exileAfter: true, discard: 1 });
     if (def?.manaCost && /(?:^|\n)\s*You may cast this card from your graveyard by discarding two cards in addition to paying its other costs\./i.test(strip(text))) modes.push({ id: 'b185C-two', cost: def.manaCost, discardTwo: true });   // b185C: Rona
     { const bm = beamCostB190B(text); if (bm) modes.push({ id: 'b190B-beam', cost: bm, exileAfter: true, returnCreature: true }); }   // b190B: Beam me up
-    if (/(?:^|\n)\s*Retrace\b/i.test(strip(text)) && def?.manaCost) modes.push({ id: 'retrace', cost: def.manaCost, discardLand: true });
+    if ((/(?:^|\n)\s*Retrace\b/i.test(strip(text)) || emblemRetraceB203B(game, player, def)) && def?.manaCost) modes.push({ id: 'retrace', cost: def.manaCost, discardLand: true });
     // Disturb {cost}: cast the back face from the graveyard; it is exiled if it would go to a graveyard later.
     const disturb = keywordCost(base?.cardFaces?.[0]?.oracleText || base?.oracleText || text, 'Disturb');
     if (disturb && (base?.cardFaces || []).length > 1) modes.push({ id: 'disturb', cost: disturb, backFace: 1 });
