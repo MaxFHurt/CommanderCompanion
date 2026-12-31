@@ -884,7 +884,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       if (d.commander && !d.cards.length) {
         d.commander = '';
         delete d.partner;
-        if (!d.aimLocked) d.aims = [];
+        if (!d.aimLocked) (d.aims = []), delete d.aimOwn;
       }
       break;
     case 'su-go':
@@ -949,18 +949,21 @@ function handleAct(act, v, n, pArg, cutArg) {
       toast(aimLabel(v, ctxOf(d).tribe) + ' added to your build at priority ' + d.aims.length + '.');
       return;
     case 'ua-plan': {
-      const c = find(d.commander);
+      const c = find(d.commander),
+        was = d.uaMode;
       d.uaMode = v;
       if (v === 'edh' && c && EDH.key === c.n && (EDH.tags || []).length) {
         aimsChanged(d);
         d.aims = EDH.tags.slice(0, 3).map(t => 'edh:' + t.slug);
         d.aimAuto = true;
+        delete d.aimOwn;
         d.custom = true;
         loadThemes(c.n, d.aims).then(g => {
           if (g) render();
         });
       } else if (v === 'keep') {
         d.custom = false;
+        if (was === 'edh' && setOwnPlans(d)) aimsChanged(d); // back from the popular plans to what the cards show
       } else if (v === 'custom') {
         d.custom = true;
       }
@@ -2719,6 +2722,8 @@ function handleAct(act, v, n, pArg, cutArg) {
           .filter(x => s.has(x))
           .slice(0, 3);
       }
+      // a pasted deck starts on the plans its own cards show, not the ones most popular for its commander; a precon's own stay
+      if (v !== 'merge' && t.commander && !(pre && pre.aims.length)) setOwnPlans(t);
       const unk = t.cards.filter(e => !find(e.n)).length;
       $('#modal').hidden = true;
       pinPrints(t);

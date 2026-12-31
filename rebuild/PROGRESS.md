@@ -72,6 +72,16 @@ Cursed and Wicked Roles (Spiteful Hexmage, Eriette's Whisper), Aether Rift, Vizk
 Review fix (live bug): "Gain control of target … until the end of your next turn" (and other durations longer than this turn)
 was read as gaining control for good (Stilt-Man, Squidnapper, Wyll); effects.js now leaves such lines to their own readers.
 Test b316 "control durations". Quick tests: about 250 test files pass (A, B, C).
+## Version 1.0.44 live (31 Dec, build 1.0.0-rebuild.173, Deck Builder 275), hotfix
+
+Aaron 31 Dec 04:42Z: regenerating picks on iPhone showed a page cut off at Filters. Cause: in Safari's engine the Build panel kept its old height when a section inside it opened, and .app clipped everything below. Fix (claude/project-thread-1b5lqx 8ab8adc3): 4 CSS lines in deck/index.html phone-only media blocks; check script deck/tools/tests/suite/webkit-panel.py (WebKitGTK: cut-off 853 px on 1.0.43, 0 after). Shipped alone on quick checks.
+- Tests: Deck Builder quick 13/13 on the stamped build; WebKitGTK panel check by the fix thread (phone upright and sideways 0 px cut off, iPad portrait unchanged).
+
+## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
+
+Midnight ET batch on 1.0.42: card batches 81-88 (claude/project-thread-049nky 7ac0e671; entries below, incl. attack taxes), pasted decks start on the plans their own cards show (claude/project-thread-e3ce9c c7966777), and the counters strategy reads cards that add to any counter (claude/project-thread-p776rh d67cce6e; entry "Next release — Doubling Season counts as a counters card" below).
+- Pasted deck plans: ui/gameplan.js ownPlans/setOwnPlans, d.aimOwn; themeDefaults leaves such decks alone. Decks you already have, precons and shared links are unchanged. Lists under 15 nonland cards, or with no clear plan, start on the popular themes as before. Also fixed: the upgrade question after a paste could leave out the popular plans while they were still loading. Test UI-OWNPLAN-01. Nothing about scores or the generator changed.
+- Tests: full run on the candidate passed: Deck Builder UI 217/217, accept 39/39, semantics 61/2 (old), genhealth 0 of 8 unhealthy, every node suite (258 files) passes, soak 40 x3 0 problems, game_ui 42/42, flows_ui 33/34 (old), try 20/20, saves 49/49, twodev 72/72, online 45/45, offline 5/5, devices_ui 1854/1854; quick 13/13. Gate: clash pass; S21-a (freeze-check) fails on main too. Old tool v4/health.js 4/24 (1.0.42 reads 5/24): Anje budget now has 15 draw cards against its target of 10, the same warning as Anje apex/mid; no deck without Sol Ring.
 
 ## Card rules long tail, Phase 14 batch 88 (30-31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-87)
 
@@ -207,6 +217,16 @@ never set; Surging Flame's Ripple did nothing.
 Leads: the other Opals keep the Enchantment type when they become creatures; game.combatState stays set after combat; "target
 face-down creature" and "nonattacking, nonblocking creature" are not filtered; mechanics.js still calls Ripple manual; Magnetic
 Mountain can reuse the Thelon's Curse reader. The fourth-pass by-hand list is finished; the next pass needs a fresh audit.
+## Next release — Doubling Season counts as a counters card (branch claude/project-thread-p776rh, 30 Dec 2026, on 1.0.42)
+
+Idea doublecounters, approved by Aaron on the status page 30 Dec 20:27Z. The +1/+1 counters strategy (THEMES.counters, engine/core.js) also
+reads cards that add to counters of any kind: 16 more, among them Doubling Season, Vorinclex, Pir, Winding Constrictor and Lae'zel. With
+those as commander, Vorinclex, Lae'zel, Pir and Doc Samson are now read as counters decks (they read as aggro, Warriors, nothing, Doctors).
+Seven finished decks compared: with counters picked, Ghalta (13 cards) and Felothar (8) changed and now play Doubling Season; Captain America
+and Leonardo did not change, nor did three decks without the pick. All 99 cards, no health gap. Upgrade bench (Apex), semantics and accept
+read the same as 1.0.42. Aaron, 31 Dec: "How about ozolith?": both Ozoliths already counted; two cards worded alike did not and now do
+(Me, the Immortal keeps its counters; Nikara, Lair Scavenger draws when a creature with counters leaves), four decks rebuilt unchanged. No generator bench, devices_ui or full suite (batch run).
+What's new: "Doubling Season, Vorinclex and other cards that add more of any counter now count for the +1/+1 counters strategy."
 
 ## Version 1.0.42 live (30 Dec, build 1.0.0-rebuild.171, Deck Builder 273)
 

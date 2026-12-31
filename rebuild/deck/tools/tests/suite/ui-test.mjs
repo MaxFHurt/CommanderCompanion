@@ -3192,6 +3192,20 @@ const gpp = await page.evaluate(async () => { const w = ms => new Promise(r => s
 await page.setViewportSize(GPV);
 T('UI-PLANPICK-01', 'Game plan of a deck you have: what its cards do is offered with counts, as many as wanted in order (nine tried), copy plans are found by copy and copies, a word finds a plan, it applies on a locked deck without touching the cards, Cancel keeps the plan, and a phone shows and opens it from the Decklist', Object.values(gp).every(Boolean) && gp.found > 0 && gpp.line && gpp.over <= 1, JSON.stringify([gp, gpp]));
 } catch (e) { QUIET = false; T('UI-PLANPICK-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-OWNPLAN-01')) { try { if (SHARD) await RESET();
+// A pasted deck starts on the plans its own cards show, not the commander's most popular ones (owner, 30 Dec, idea "autoplan"); the
+// upgrade question can switch to the popular ones and back, and a list too short to read keeps the popular ones.
+const op = await page.evaluate(async () => { const o = {}, w = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), keep = [S.draft, S.deckId, S.view, S.open, S.tab, S.noAsk];
+  const list = ['Reanimate', 'Animate Dead', 'Victimize', 'Living Death', 'Necromancy', 'Exhume', 'Persist', 'Dread Return', 'Unburial Rites', 'Karmic Guide', 'Reveillark', 'Sun Titan', 'Faithless Looting', 'Entomb', 'Buried Alive', 'Viscera Seer', 'Blood Artist', 'Zulaport Cutthroat', 'Sol Ring', 'Arcane Signet', 'Swords to Plowshares', 'Path to Exile'];
+  const paste = async L => { openImport(); q('#imp-text').value = 'Commander\n1 Captain America, Team Leader\n\nDeck\n' + L.map(n => '1 ' + n).join('\n'); q('[data-act="import-go"]').click(); for (let i = 0; i < 80 && !q('[data-act="ua-plan"]'); i++) await w(50); await w(200); return cur(); };
+  try { S.noAsk = false; const d = await paste(list); o.lead = d.aims[0] === 'pack:reanimator' && d.aims.length <= 3 && d.aimAuto === true && d.aimOwn === true; o.data = EDH.state === 'ok' && EDH.tags.length > 2;
+    const own = d.aims.join(); o.said = /Reanimator/.test(q('[data-v="keep"][data-act="ua-plan"]').textContent); themeDefaults(d); ensureEdh(); await w(50); o.stays = d.aims.join() === own;
+    q('[data-act="ua-plan"][data-v="edh"]').click(); await w(150); o.pop = d.aims.every(isEdhAim) && !d.aimOwn; q('[data-act="ua-plan"][data-v="keep"]').click(); await w(150); o.back = d.aims.join() === own && d.aimOwn === true; o.saves = JSON.parse(JSON.stringify(d)).aimOwn === true;
+    q('[data-act="ua-done"]').click(); await w(150); const e = await paste(list.slice(0, 5)); o.short = !e.aimOwn && !e.aims.includes('pack:reanimator'); o.aims = own + ' / ' + e.aims.join(); }
+  finally { q('#modal').hidden = true; S.uaOpen = false; [S.draft, S.deckId, S.view, S.open, S.tab, S.noAsk] = keep; render(); }
+  return o; });
+T('UI-OWNPLAN-01', 'A pasted deck starts on the plans its own cards show: they stay when the commander\'s play data comes in, the popular plans can be chosen and left again, and a short list keeps the popular ones', Object.entries(op).every(([k, v]) => k === 'aims' || v === true), JSON.stringify(op));
+} catch (e) { QUIET = false; T('UI-OWNPLAN-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-FLOW-01')) { try { if (SHARD) await RESET();
 // Build a Deck in four steps (owner, 28 Dec: "Pick a main deck plan from a buffet of options and modify it by turning on mechanics ... if you pick
 // something like token generation you should be able to pick what tokens"; "I want this to still have all the same controls").
