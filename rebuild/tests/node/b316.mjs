@@ -9,6 +9,7 @@ import { defOf } from '../../src/game/helpers.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { scryfallToDefinition } from '../../src/data/card-api.js';
 import { candidatesFor } from '../../src/game/requirements.js';
+import { faceDownDefinition } from '../../src/engine/face-down.js';
 import { attach } from '../../src/game/attachments.js';
 
 let uid = 0;
@@ -340,5 +341,17 @@ run('control durations', () => {
   check('until the end of your next turn: not read here', !compileEffectText('Gain control of target creature until the end of your next turn.', { sourceName: 'N' }).supported);
   const r = compileEffectText('Gain control of target creature until end of turn.', { sourceName: 'N' });
   check('until end of turn still reads', r.supported && r.effects[0]?.untilEndOfTurn === true && r.requirements[0]?.scope === 'target creature', JSON.stringify(r.requirements));
+});
+section('batch 91 review: "target face-down creature" offers only face-down creatures');
+run('face-down targets', () => {
+  const t = setup(), b = put(t, 0, BEAR), o = put(t, 1, BEAR), f = put(t, 1, BEAR);
+  t.game.cardDefinitions['face-down-2-2'] = faceDownDefinition(); f.definitionId = 'face-down-2-2'; f.faceDownKind = 'morph';
+  const ids = candidatesFor(t.game, { kind: 'target', scope: 'target face-down creature' }, t.P(0)).map(x => x.id);
+  check('only the face-down one', ids.includes(f.instanceId) && !ids.includes(b.instanceId) && !ids.includes(o.instanceId), JSON.stringify(ids));
+});
+run('defending player\'s graveyard', () => {
+  const t = setup(), mine = put(t, 0, BEAR, 'graveyard'), theirs = put(t, 1, BEAR, 'graveyard');
+  const ids = candidatesFor(t.game, { kind: 'graveyard-target', scope: "target card from defending player's graveyard" }, t.P(0)).map(x => x.id);
+  check('not my own graveyard', ids.includes(theirs.instanceId) && !ids.includes(mine.instanceId), JSON.stringify(ids));
 });
 done();

@@ -221,6 +221,7 @@ function matchesPermanentScope(game, card, scope, source = null, player = null) 
   if (/\benchanted\b/.test(scope) && !(game.players || []).some(q => (q.deck?.battlefield || []).some(x => x.attachedTo === card.instanceId && /\bAura\b/.test(defOf(game, x)?.typeLine || '')))) return false;
   if (/with a counter on it/.test(scope) && !Object.values(card.counters || {}).some(v => Number(v) > 0)) return false;
   if (/\bnontoken\b/.test(scope) && card.token) return false;
+  if (/\bface-down\b/.test(scope) && card.definitionId !== 'face-down-2-2' && !card.faceDownKind && !card.faceDown) return false;   // batch 91 review: "target face-down creature" offered every creature (Nosy Goblin)
   if (/\btoken\b/.test(scope.replace(/\bnontoken\b/g, '')) && !card.token) return false;
   if (!manaValueFits(def, scope)) return false;
   // "target Goblin creature", "target Zombie you control": a creature type in the target.
@@ -265,7 +266,11 @@ export function candidatesFor(game, req, player, source = null) {
     return out;
   }
   if (req.kind === 'graveyard-target') {
-    const owners = /your/.test(scope) ? [player] : /\b(?:an opponent's|target opponent's) graveyard\b/.test(scope) ? opponentsOf(game, player.playerId) : game.players;   // batch 53 review: "from an opponent's graveyard" (Lord Skitter) offered your own graveyard too
+    let owners = /your/.test(scope) ? [player] : /\b(?:an opponent's|target opponent's) graveyard\b/.test(scope) ? opponentsOf(game, player.playerId) : game.players;
+    if (/\bdefending player's graveyard\b/.test(scope)) {   // batch 91 review: "from defending player's graveyard" (Graven Abomination) offered every graveyard, yours too
+      const dId = source ? (game.combatState?.attackers || []).find(a => a.instanceId === source.instanceId)?.defenderId : null;
+      owners = dId && game.players.some(q => q.playerId === dId) ? game.players.filter(q => q.playerId === dId) : opponentsOf(game, player.playerId);
+    }   // batch 53 review: "from an opponent's graveyard" (Lord Skitter) offered your own graveyard too
     for (const q of owners) for (const c of q.deck.graveyard || []) {
       const def = defOf(game, c), t = String(def?.typeLine || '');
       if (!typesFit(t, scope.replace(/\bin (?:your|a|target player'?s) graveyard\b/, '').replace(/\s*\bwith (?:mana value|power|toughness) (?:less|greater) than.*$/, '')) || !manaValueFits(def, scope)) continue;
