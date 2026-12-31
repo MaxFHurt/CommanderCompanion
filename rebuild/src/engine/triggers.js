@@ -72,6 +72,7 @@ import { recordStat } from '../game/stats.js';
 import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigger-subject.js';
 import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
 import { triggerMatchB189B } from './effects-b189B.js';   // b189B
+import { triggerMatchB204B } from './effects-b204B.js';   // b204B
 import { triggerMatchB192A, WORDING_B192A } from './effects-b192A.js';   // b192A
 import { triggerMatchB193B } from './effects-b193B.js';   // b193B
 import { triggerMatchB203C, dueB203C } from './effects-b203C.js';   // b203C
@@ -199,6 +200,7 @@ const ZONE_OF = w => /graveyard/i.test(w) ? 'graveyard' : /command/i.test(w) ? '
 function abilityZones(definition, ability) {
   let t = selfText(definition, `${ability?.trigger || ''}, ${ability?.effect || ''}`);   // b116C: joined with a comma, as the card says it ("When the Ring tempts you, return this card from your graveyard …")
   { const first = String(definition?.name || '').split(/[ ,]/)[0]; if (first.length > 2) t = t.replace(new RegExp(`\\bif ${escRe(first)} is (?=in the command zone|on the battlefield)`, 'g'), 'if this card is '); }   // b116C: "if Edgar is in the command zone or on the battlefield" (Edgar Markov)
+  if (definition?.name === "Kozilek's Return" && /exile this card from your graveyard/i.test(t)) return new Set(['graveyard']);   // b204B
   const m = t.match(ZONE_RX);
   if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
   if (GENJU_B200B.test(String(ability?.trigger || ''))) return null;   // b200B
@@ -212,7 +214,7 @@ const ZONE_WORDS = new Map();
 function selfZoneWords(definition) {
   const out = new Set();
   const text = String(definition?.oracleText || '');
-  if (!definition || !/ is (?:the only creature card )?in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(selfText(definition, text))) return out;   // b163B: Nether Spirit; b163A: Akuta says "return Akuta from your graveyard" (the card's own name)
+  if (!definition || !/ is (?:the only creature card )?in (?:your graveyard|the command zone)| return this card from your graveyard/i.test(selfText(definition, text)) && definition.name !== "Kozilek's Return" /* b204B */) return out;   // b163B: Nether Spirit; b163A: Akuta says "return Akuta from your graveyard" (the card's own name)
   const key = `${definition.name}|${text}`;
   if (ZONE_WORDS.has(key)) return ZONE_WORDS.get(key);
   for (const a of parseTriggeredAbilities(definition)) for (const z of abilityZones(definition, a) || []) out.add(z);
@@ -300,6 +302,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB195C(game, row, t, event); if (c !== undefined) return c; }   // b195C
   { const c = triggerMatchB203C(game, row, t, event); if (c !== undefined) return c; }   // b203C: Cemetery Gatekeeper
   { const c = triggerMatchB204A(game, row, t, event); if (c !== undefined) return c; }   // b204A: Puppet Master
+  { const c = triggerMatchB204B(game, row, t, event); if (c !== undefined) return c; }   // b204B: Legolas
   { const c = triggerMatchB200B(game, t, row, event); if (c !== undefined) return c; }   // b200B: Genju of the Falls / Fens, Krovikan Horror
   { const c = triggerMatchB199B(game, t, row, event); if (c !== undefined) return c; }   // b199B: Genju of the Cedars
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
@@ -1138,6 +1141,7 @@ export function triggerCanFire(definition, ability) {
   if (definition?.name === 'Krovikan Horror' && /^At the beginning of the end step$/i.test(String(ability?.trigger || ''))) return true;   // b200B: fires only with a creature card above it
   if (GENJU_B200B.test(String(ability?.trigger || ''))) return true;   // b200B: played in tests/node/b375.mjs
   if (/^When enchanted Forest is put into a graveyard$/i.test(String(ability?.trigger || ''))) return true;   // b199B: Genju of the Cedars (played in tests/node/b372.mjs)
+  if (/^Whenever you cast a spell that targets a creature you don['’]t control$/i.test(String(ability?.trigger || ''))) return true;   // b204B: matched in effects-b204B.js (played in tests/node/b387.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)

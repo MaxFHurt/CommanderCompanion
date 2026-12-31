@@ -17,6 +17,7 @@ import { STATIC_B201A } from './effects-b201A.js';   // b201A
 import { STATIC_B191B } from './effects-b191B.js';   // b191B
 import { STATIC_B191C } from './effects-b191C.js';   // b191C
 import { selfFlashKnownB177C } from './effects-b177C.js';   // batch 67 review
+import { flashKnownB204B } from './effects-b204B.js';   // b204B
 import { compileEffectText } from './effects.js';
 import { auditTriggers, parseTriggeredAbilities } from './triggers.js';
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -249,7 +250,7 @@ export function analyzeDefinitionSupport(definition) {
     for (const t of report.triggers) if (t.supported && oracle.split('\n').some(l => /^•\s*[A-Z]\w+\s*[—-]\s*/.test(l) && l.includes(String(t.text || '').split('\n')[0]))) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   if (anchorLinesB180B(definition) && !anchorAllTriggersB180B(definition)) report.unsupported.push('Other: a line under the chosen word is not tracked (a static line, or "it" read as this card)');   // b180B (Monastery, Windcrag, Frostcliff, Frontier Siege)
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
-  if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */) {   // b118C: only tables that could not be folded
+  if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
     for (const t of report.triggers) if (t.supported && ROLL.test(t.effect || '')) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
     for (const a of report.activated) if (a.supported && ROLL.test(a.ability?.effect || a.ability?.text || '')) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
@@ -269,7 +270,7 @@ export function analyzeDefinitionSupport(definition) {
   if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)
-  { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot)) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
+  { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot) && !flashKnownB204B(ot) /* b204B */) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
   if (parseActivatedAbilities(definition).some(a => /Activate (?:this ability )?only/i.test(a.text || '') && !activationOnlyB64R(a.text, definition?.name))) report.unsupported.push('Other: an "Activate only …" restriction the game does not check');   // batch 64 review (Desert, Ojer Axonil, Sceptre of Eternal Glory …)
   if (/\bif you would get one or more poison counters\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: the poison-counter replacement is not applied');
   if (/\byou draw cards from the bottom of your library\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: "draw cards from the bottom of your library" is not applied');

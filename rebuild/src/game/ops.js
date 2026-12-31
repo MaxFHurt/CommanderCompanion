@@ -47,6 +47,7 @@ import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // b203B
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
+import { gatherB204B, useFaceDownLessB204B } from '../engine/effects-b204B.js';   // b204B
 import { gatherB201B, noteTappedB201B } from '../engine/effects-b201B.js';   // b201B
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
@@ -574,9 +575,9 @@ function runPlay(game, op, ask) {
   if (mode.altLife) lifeForCost += Number(mode.altLife);
   let beamB190B = null;
   if (mode.returnCreature) {   // b190B: Beam me up, a creature you control is returned to its owner's hand
-    const rows = (player.deck.battlefield || []).filter(c => !c.phasedOut && /\bCreature\b/.test(defOf(game, c)?.typeLine || '')).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
+    const rows = (player.deck.battlefield || []).filter(c => !c.phasedOut && (!mode.tappedOnly || c.tapped) /* b204B: web-slinging */ && /\bCreature\b/.test(defOf(game, c)?.typeLine || '')).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
     if (!rows.length && !force) throw new GameError('You need a creature you control to return to its owner\u2019s hand.');
-    if (rows.length) beamB190B = ask('cost:beam', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 beam me up`, prompt: 'Return a creature you control to its owner\u2019s hand.', options: rows }));
+    if (rows.length) beamB190B = ask('cost:beam', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 ${mode.tappedOnly ? 'web-slinging' : 'beam me up'}`, prompt: mode.tappedOnly ? 'Return a tapped creature you control to its owner\u2019s hand.' : 'Return a creature you control to its owner\u2019s hand.', options: rows }));
   }
   if (mode.altPay) { const r = altPayChoose(game, player, card, mode.altPay, ask, def.name); altPayOps = r.ops; if (r.X != null) altPayX = r.X; }
   if (mode.altSacrifice) {
@@ -727,12 +728,12 @@ function runPlay(game, op, ask) {
     if (!permanent && !guided && g.supported) compiled = { ...compiled, effects: [...g.effects.map(e => ({ ...e, forPlayerBind: 'giftPlayer' })), { kind: 'b125C-gift-given' } /* b125C: "Whenever you give a gift" (Jolly Gerbils) */, ...(compiled.effects || [])] };
     else if (guided) guided.oracleText = `Gift (${playerById(game, giftTo)?.displayName || 'opponent'}): ${gift.text}\n${guided.oracleText}`;
   }
-  const printed = parseManaCost(mode.id === 'foretell' && /\{X\}/.test(mode.cost || '') ? mode.cost : def.manaCost || '');   // b183C: a foretell cost with {X} of its own (Starnheim Unleashed)
+  const printed = parseManaCost((mode.id === 'foretell' || mode.id === 'madness' /* b204B: From Under the Floorboards */) && /\{X\}/.test(mode.cost || '') ? mode.cost : def.manaCost || '');   // b183C: a foretell cost with {X} of its own (Starnheim Unleashed)
   let xExtra = 0;
-  if (printed.X && !faceDown && !free && ['normal', 'adventure', 'foretell'].includes(mode.id)) {
+  if (printed.X && !faceDown && !free && ['normal', 'adventure', 'foretell', 'b204B-flashx'].concat(/\{X\}/.test(mode.cost || '') ? ['madness'] : []).includes(mode.id)) {
     const avail = playerManaAvailability(player, game);
     const pool = ['W', 'U', 'B', 'R', 'G', 'C'].reduce((n, c) => n + Number(avail[c] || 0), 0) + (avail.__flex || []).length;
-    bindings.X = ask('x', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — choose X`, prompt: 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(def.oracleText || '')) ? 1 : 0 /* b203A: Mind Grind */, max: force ? 99 : Math.max(0, Math.floor(pool / printed.X)) }));
+    bindings.X = ask('x', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — choose X`, prompt: 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(def.oracleText || '')) ? 1 : 0 /* b203A: Mind Grind */, max: Math.min(mode.maxX ?? 99, force ? 99 : Math.max(0, Math.floor(pool / printed.X))) /* b204B: maxX */ }));
     xExtra = bindings.X * printed.X;
   } else if (printed.X && free) bindings.X = 0;
   const { cast, resolve } = splitRequirements((compiled.requirements || []).filter(r => !(r.kind === 'number' && r.bind === 'X' && (printed.X || altPayX != null))));
@@ -920,6 +921,7 @@ function runPlay(game, op, ask) {
     top.entersTapped = permanent && !faceDown && /enters(?: the battlefield)? tapped/i.test(def.oracleText || '')
       ? entersBattlefieldTapped({ definition: def, battlefield: player.deck.battlefield, definitions: game.cardDefinitions }) : false;
   }
+  if (faceDown) useFaceDownLessB204B(playerById(game, player.playerId));   // b204B
   announceTargets(game, player, cast, bindings, card.instanceId, 'spell');
   if (rebound) game.delayedTriggers = [...(game.delayedTriggers || []), { id: newId('delayed'), controllerId: player.playerId, ownerId: player.playerId, when: { event: 'upkeep', whose: 'owner', afterTurn: game.turnNumber }, effects: [{ kind: 'request-special', special: 'rebound' }], requirements: [], sourceId: card.instanceId, sourceDefinitionId: card.definitionId, sourceName: def.name }];
   if (attachTo && !reanimate) announceTargets(game, player, [{ kind: 'target', bind: '__aura' }], { __aura: attachTo }, card.instanceId, 'spell');
@@ -1890,6 +1892,7 @@ function runResolve(game, op, ask) {
   gatherB201B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b201B
   gatherB202C(game, top, player, bindings, ask);   // b202C
   gatherB203C(game, top, player, bindings, ask);   // b203C
+  gatherB204B(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b204B'));   // b204B
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
@@ -2044,6 +2047,7 @@ function runResolve(game, op, ask) {
     if (top.manaSpentCount != null) card.manaSpentCount = Number(top.manaSpentCount) || 0;   // b131A: "earthbend X, where X is the amount of mana spent to cast her" (Toph) reads it when it enters
     if (top.convokedB158C?.length) card.convokedB158C = [...top.convokedB158C];   // b158C: Venerated Loxodon "each creature that convoked it"
     card.castModeB143C = top.castMode || 'normal';   // b143C: "if its spectacle cost was paid" (Rafter Demon, Rix Maadi Reveler) reads how it was cast as it enters
+    if (top.castMode === 'b204B-web') game.b204Bweb = { ...(game.b204Bweb || {}), [card.instanceId]: game.turnNumber };   // b204B: Spiders-Man, read even if it has already left
     if (top.grantsB158A?.length) { card.temporaryGrants = [...(card.temporaryGrants || []), ...top.grantsB158A.map(text => ({ text, until: 'permanent', turn: game.turnNumber }))]; card.grantedText = [...(card.grantedText || []), ...top.grantsB158A]; }   // b158A: Thief of Existence, a cast trigger's "gains …" stays with the permanent
     if (top.effectBindings?.X !== undefined && top.effectBindings?.X !== null) card.castX = Number(top.effectBindings.X) || 0;   // b130C: "create half X Food tokens" (The Goose Mother) reads the X it was cast with
     if (counters) {
@@ -2071,6 +2075,7 @@ function runResolve(game, op, ask) {
     // Sunburst: a +1/+1 counter (a creature) or a charge counter for each colour of mana spent to cast it.
     if ((/(?:^|\n)\s*Sunburst\b/i.test(kw) || top.sunburstB202B /* b202B: Lux Artillery */) && (top.colorsSpent || []).length) { card.counters = card.counters || {}; const k = /\bCreature\b/.test(cardDef.typeLine || '') ? '+1/+1' : 'charge'; card.counters[k] = Number(card.counters[k] || 0) + top.colorsSpent.length; }
     kc(/(?:^|\n)\s*Bloodthirst (\d+)/i, '+1/+1', (game.players || []).some(q => q.playerId !== player.playerId && game.lostLifeTurn?.[q.playerId] === game.turnNumber));
+    if (top.bloodthirstB204B && (game.players || []).some(q => q.playerId !== player.playerId && game.lostLifeTurn?.[q.playerId] === game.turnNumber)) card.counters = { ...(card.counters || {}), '+1/+1': Number(card.counters?.['+1/+1'] || 0) + top.bloodthirstB204B };   // b204B: Bloodlord of Vaasgoth
   }
 }
 
@@ -2349,7 +2354,7 @@ function runSpecial(game, top, player, ask) {
     };
   } else if (special === 'storm') {
     const original = (game.stack || []).find(x => x.id === top.spellStackId);
-    const count = top.copyIfB159B && top.copyIfB159B !== 'b187C-may' /* b187C */ && !(top.copyIfB159B === 'b183C-morbid' ? conditionHolds(game, player.playerId, { kind: 'condition', ...parseCondition('a creature died this turn') }, {}) /* b183C: Malicious Affliction */ : top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
+    const count = top.copyIfB159B && top.copyIfB159B !== 'b187C-may' /* b187C */ && !(top.copyIfB159B === 'b183C-morbid' ? conditionHolds(game, player.playerId, { kind: 'condition', ...parseCondition('a creature died this turn') }, {}) /* b183C: Malicious Affliction */ : top.copyIfB159B === 'b204B-descend8' ? (player.deck.graveyard || []).filter(c => !/\b(?:Instant|Sorcery)\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0])).length >= 8 /* b204B: Bygone Marvels */ : top.copyIfB159B === 'b175C-gained-life' ? lifeGainedB116A(game, player.playerId) > 0 : controlsB159B(game, player, top.copyIfB159B)) ? 0 : Number(top.stormCount || 0);   // b159B: "copy it if you control …" is checked as the trigger resolves
     const copies = [];
     if (original) {
       for (let i = 0; i < count; i++) {
