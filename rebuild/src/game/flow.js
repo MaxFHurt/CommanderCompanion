@@ -31,6 +31,7 @@ import { landsDontUntapB174A } from '../engine/effects-b174A.js';   // b174A
 import { noteTurnStartB185A } from '../engine/effects-b185A.js';   // b185A
 import { tickPhaseLocksB188B, phaseLockedB188B } from '../engine/effects-b188B.js';   // b188B
 import { noPhaseInB199A } from '../engine/effects-b199A.js';   // b199A
+import { noteAttackB202B, blockLimitB202B, attackLimitedB202B } from '../engine/effects-b202B.js';   // b202B
 
 const MAIN = ['precombat-main', 'postcombat-main'];
 const COMBAT_QUEUE = () => [
@@ -366,6 +367,8 @@ export function declareAttack(game, playerId, attacks = [], { override = false, 
   if (!rows.length) throw new GameError('Choose at least one attacker, or skip combat with Next Phase.');
   // b192A: "No more than one creature can attack The Eternal Wanderer each combat." was never applied.
   if (strict) { const seen = new Set(); for (const r of rows) { if (!r.target) continue; const d = defOf(game, r.target.card); if (!/(?:^|\n)No more than one creature can attack [^.\n]+ each combat\./.test(String(d?.oracleText || ''))) continue; if (seen.has(r.target.card.instanceId)) throw new GameError(`No more than one creature can attack ${d.name} each combat.`); seen.add(r.target.card.instanceId); } }
+  // b202B: "no more than one creature can attack you each combat" while Mirri is tapped. A practice bot keeps one attacker.
+  { const hit = new Set(); for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (r.target || !attackLimitedB202B(game, r.defender)) continue; if (!hit.has(r.defender.playerId)) { hit.add(r.defender.playerId); continue; } if (p.bot) rows.splice(i--, 1); else if (strict) throw new GameError(`No more than one creature can attack ${r.defender.displayName} each combat.`); } }
   // b181A: "This creature can only attack alone." (Master of Cruelties)
   if (strict && rows.length > 1) { const lone = rows.find(r => /(?:^|\n)This creature can only attack alone\./i.test(String(r.def?.oracleText || ''))); if (lone) throw new GameError(`${lone.def.name} can only attack alone.`); }
   const required = validateRequiredAttackers({ game, player: p, draft: rows.map(r => ({ instanceId: r.card.instanceId, defenderId: r.defender.playerId })) });
@@ -382,6 +385,7 @@ export function declareAttack(game, playerId, attacks = [], { override = false, 
     }
     attackers.push({ playerId: p.playerId, instanceId: r.card.instanceId, defenderId: r.defender.playerId, targetId: r.target?.card.instanceId || null, blocksConfirmed: false });
     r.card.attackedTurn = game.turnNumber;
+    if (!r.target) noteAttackB202B(game, r.card, r.defender.playerId);   // b202B: Angel of Destiny
     // Landwalk (Forestwalk, Islandwalk …): can't be blocked while the defending player controls a land of that type.
     const walk = String(r.def?.oracleText || '').replace(/\([^()]*\)/g, '').match(/(?:^|\n|, )\s*(Plains|Island|Swamp|Mountain|Forest|Desert)walk\b/i);
     if (walk && (r.defender.deck?.battlefield || []).some(c => new RegExp(`\\b${walk[1]}\\b`, 'i').test(defOf(game, c)?.typeLine || '')))
@@ -463,7 +467,8 @@ export function declareBlocks(game, playerId, assignments = [], { override = fal
   const f = game.flow, cs = game.combatState;
   if (!f.blocks?.pending.includes(playerId)) throw new GameError('You are not being attacked right now.');
   const defender = playerById(game, playerId);
-  const clean = (assignments || []).map(a => ({ attackerId: a.attackerId, blockerId: a.blockerId }));
+  let clean = (assignments || []).map(a => ({ attackerId: a.attackerId, blockerId: a.blockerId }));
+  if (defender.bot && blockLimitB202B(game, defender, clean)) clean = clean.filter(a => a.blockerId === clean[0].blockerId);   // b202B: Mirri (the bot keeps its first blocker)
   const incoming = new Set(cs.attackers.filter(a => a.defenderId === playerId).map(a => a.instanceId));
   if (clean.some(a => !incoming.has(a.attackerId) || !defender.deck.battlefield.some(c => c.instanceId === a.blockerId))) throw new GameError('A chosen blocker or attacker is no longer available.');
   const legality = validateBlockAssignments({ game, defender, assignments: clean });

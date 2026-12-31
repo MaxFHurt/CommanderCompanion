@@ -64,6 +64,8 @@ export function lifeGainAmount(game, playerId, amount) {
   if (game.noLifeGain?.turn === game.turnNumber) return 0;   // "Players can't gain life this turn" (build 110)
   if ((game.noLifeGainB163B || []).some(x => x.turn === game.turnNumber && x.playerId === playerId)) return 0;   // b163B: Flames of the Blood Hand "that player gains no life"
   if ((game.noLifeGainOpp || []).some(x => x.turn === game.turnNumber && x.by !== playerId)) return 0;   // b117B: "Your opponents can't gain life this turn"
+  // b202B: "Your opponents can't gain life." on a permanent (The Lord of Pain, Erebos) was never applied.
+  if (permanents(game).some(({ p, text }) => p.playerId !== playerId && /(?:^|\n)Your opponents can['’]t gain life\./.test(text))) return 0;
   let n = amount;
   for (const { p, text } of permanents(game)) {
     if (p.playerId === playerId && /If you would gain life, you gain twice that much life instead/i.test(text)) n *= 2;
