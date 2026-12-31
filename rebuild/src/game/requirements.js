@@ -222,6 +222,7 @@ function matchesPermanentScope(game, card, scope, source = null, player = null) 
   else if (/\bblocking\b/.test(scope) && !/\bblocking or\b|\bor blocking\b/.test(scope) && !Object.values(game.combatState?.blocks || {}).some(row => (row?.assignments || []).some(x => x.blockerId === card.instanceId))) return false;   // batch 68 review: "target blocking creature" offered any creature
   if (/\benchanted\b/.test(scope) && !(game.players || []).some(q => (q.deck?.battlefield || []).some(x => x.attachedTo === card.instanceId && /\bAura\b/.test(defOf(game, x)?.typeLine || '')))) return false;
   if (/with a counter on it/.test(scope) && !Object.values(card.counters || {}).some(v => Number(v) > 0)) return false;
+  if (/with an? \+1\/\+1 counters? on (?:it|them)/i.test(scope) && !(Number(card.counters?.['+1/+1'] || 0) > 0)) return false;   // batch 99 review: "target creature with a +1/+1 counter on it" offered any creature (Simic Basilisk)
   if (/\bnontoken\b/.test(scope) && card.token) return false;
   if (/\bface-down\b/.test(scope) && card.definitionId !== 'face-down-2-2' && !card.faceDownKind && !card.faceDown) return false;   // batch 91 review: "target face-down creature" offered every creature (Nosy Goblin)
   if (/\btoken\b/.test(scope.replace(/\bnontoken\b/g, '')) && !card.token) return false;

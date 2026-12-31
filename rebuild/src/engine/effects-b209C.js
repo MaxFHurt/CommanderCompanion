@@ -98,7 +98,7 @@ export function wholeB209C(text, compileFn, sourceName = 'This card') {
     const r = c('Until end of turn, target creature gains "Whenever this creature deals combat damage to a creature, destroy that creature at end of combat."');
     if (!ok(r) || r.effects[0].kind !== 'grant-text' || r.requirements.length !== 1) return null;
     // requirements.js filters "with a counter on it" only; the +1/+1 kind is checked again as it resolves.
-    return done([{ kind: 'b209C-basil', bind: r.requirements[0].bind, grant: r.effects[0] }], [{ ...r.requirements[0], scope: 'target creature with a counter on it', label: 'target creature with a +1/+1 counter on it' }]);
+    return done([{ kind: 'b209C-basil', bind: r.requirements[0].bind, grant: r.effects[0] }], [{ ...r.requirements[0], scope: 'target creature with a +1/+1 counter on it' /* batch 99 review: requirements.js filters +1/+1 counters */, label: 'target creature with a +1/+1 counter on it' }]);
   }
 
   if (l === 'each player secretly chooses a number. then those numbers are revealed. each player with the highest number loses that much life. if you are one of those players, put two +1/+1 counters on this creature'

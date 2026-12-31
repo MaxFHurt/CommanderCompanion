@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 99 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Sixth pass continues (/tmp/p14/b92/rest6.txt lines 2041-2400, three agents). src/engine/effects-b209A-C.js, tests
+b400-b402: about 50 more cards read automatically, every one's compiled effects read. Now working, for example: Obstinate
+Baloth, Gnostro, Spoils of the Vault, Polygraph Orb, Turn the Tables, Captain's Maneuver, Vengeful Archon, Awakener Druid,
+Mizzium Transreliquat, Mythos of Vadrok, Brain Pry, Rhystic Scrying, Menacing Ogre, Harmonic Convergence, Beacon of
+Destiny, Steam Vines, Kudzu, Serpentine Spike, Volrath's Laboratory, Triassic Egg.
+Live fixes by the agents: "If a spell or ability an opponent controls causes you to discard this card, put it onto the
+battlefield" never applied (Loxodon Smiter, Wilt-Leaf Liege, Dodecapod, Nullhide Ferox counted automatic); Nullhide
+Ferox's "can't cast noncreature spells" enforced; "Collect evidence N" activation costs were never paid (Tenth District
+Hero, Forensic Researcher, Cryptex …); "Discard another card named …" (Grandeur) costs were free; "can't be blocked by
+artifact creatures" read as unblockable; "token with defender" in a card's text gave the card defender (rules.js).
+Review: "target creature with a +1/+1 counter on it" offered any creature (requirements.js; b316); b344's Simic Basilisk
+expectation updated; V4/freeze-check.sh now allows tests b4NN.
+Leads: "without horsemanship" targets are not filtered; collect-evidence abilities show as usable with too little in the
+graveyard (legal.js); "Choose one —" activated abilities count as unread even when every mode compiles.
+
 ## Card rules long tail: three test files fixed for release 1.0.45 (31 Dec, branch claude/project-thread-049nky)
 
 The release run found b129, b344 and b389 failing on this branch (my quick-test check read "54/55 passed" as a pass):

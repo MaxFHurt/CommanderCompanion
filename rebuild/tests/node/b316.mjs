@@ -414,4 +414,10 @@ run('unblocked', () => {
   const ids2 = candidatesFor(t.game, { kind: 'target', bind: 't', scope: 'target blocked creature' }, t.P(1)).map(o => o.id ?? o.instanceId ?? o);
   check('"target blocked creature": only the blocked one', ids2.includes(b.instanceId) && !ids2.includes(a.instanceId), JSON.stringify(ids2));
 });
+section('batch 99 review: "target creature with a +1/+1 counter on it" offers only those');
+run('+1/+1 counter scope', () => {
+  const t = setup(); const a = put(t, 0, BEAR), b = put(t, 0, BIG); a.counters = { '+1/+1': 1 }; b.counters = { charge: 2 };
+  const ids = candidatesFor(t.game, { kind: 'target', bind: 't', scope: 'target creature with a +1/+1 counter on it' }, t.P(0)).map(o => o.id ?? o.instanceId ?? o);
+  check('the creature with a +1/+1 counter only', ids.includes(a.instanceId) && !ids.includes(b.instanceId), JSON.stringify(ids));
+});
 done();

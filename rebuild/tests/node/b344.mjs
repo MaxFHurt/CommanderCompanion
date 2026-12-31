@@ -398,7 +398,8 @@ for (const [name, type, text] of [
   ['Trap Runner', 'Creature — Human Soldier', '{T}: Target unblocked attacking creature becomes blocked. Activate only during combat after blockers are declared.'],
   ['Stangg', 'Legendary Creature — Human Warrior', stanggText],
 ]) check(`automatic: ${name}`, auto(SC(name, type, text, { p: '1', t: '1' })).fullyAutomated, JSON.stringify(auto(SC(name, type, text)).unsupported));
-for (const s of ['Each opponent sacrifices an artifact creature and a nonartifact creature.', 'Destroy all non-Wall creatures blocking it.', 'Until end of turn, target creature with a +1/+1 counter on it gains "Whenever this creature deals combat damage to a creature, destroy that creature at end of combat."', 'He becomes a God Warrior Hero.'])
+for (const s of ['Each opponent sacrifices an artifact creature and a nonartifact creature.', 'Destroy all non-Wall creatures blocking it.', 'He becomes a God Warrior Hero.'])
   check(`still by hand: ${s}`, !compileEffectText(s, { sourceName: 'Test Card' }).supported);
 
+check('read since batch 99 (b209C): Simic Basilisk\'s grant', compileEffectText('Until end of turn, target creature with a +1/+1 counter on it gains "Whenever this creature deals combat damage to a creature, destroy that creature at end of combat."', { sourceName: 'Simic Basilisk' }).supported);
 done();
