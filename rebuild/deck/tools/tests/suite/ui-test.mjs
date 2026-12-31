@@ -583,6 +583,20 @@ const lag = await page.evaluate(async () => { const out = {}; S.syncRecs = false
   out.sky = $('#sky').width; d.versions = [{at: 1, cards: d.cards}]; out.copy = 'versions' in deckCopy(d); out.kept = d.versions.length === 1; delete d.versions; return out; });
 T('UI-LAG-01', 'The page stays free: the reference builds and the swap measurements run on the background cores and give the same score, power and upgrades as the page alone; the hidden sky is not painted', lag.says && lag.page.ref === 0 && lag.page.str === 0 && lag.page.batch === 0 && lag.rows > 0 && lag.same && lag.alone && lag.sky === 0 && !lag.copy && lag.kept, JSON.stringify(lag));
 } catch (e) { QUIET = false; T('UI-LAG-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-LOAD-01')) { try { if (SHARD) await RESET();
+// Owner, 31 Dec: "some lag when opening decks for the first time today and reloading upgrades ... it acts like the app crashed. Pop up loading messages when loading".
+// A deck opened before the cards are read is drawn without reading them all, says what it is doing in the loading box, which takes no tap, and lists its upgrades when done;
+// Regenerate says so before it starts; a list saved before the deck had held picks still comes back.
+const lp = await page.evaluate(async () => { const out = {}; S.syncRecs = false; await loadPreconLive('family-matters', 'Family Matters'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.view = 'decks'; S.open = false; render();
+  const nr = S.noReads, rf = S.recFresh; S.noReads = true; S.recFresh = false; const pop = () => { const e = $('#loadpop'); return e.hidden ? '' : e.textContent; }, full = async () => { for (let i = 0; i < 1200 && (recsFor(d).pending || (recsFor(d).pool && !recsFor(d).poolDone)); i++) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 50)); };
+  try { recsFor.k = recsFor.v = recsFor.vid = null; LIB.forEach(c => { delete c._t; delete c._fn; }); warmTags(); handleAct('open-deck', d.id);
+    out.read = LIB.filter(c => c._t).length / LIB.length; out.opening = pop(); out.listed0 = recsFor(d).paths.length; out.deck = /Decklist/.test($('#main').textContent) && document.querySelectorAll('#rows .dl').length > 20; out.taps = getComputedStyle($('#loadpop')).pointerEvents === 'none';
+    const seen = new Set(), t = setInterval(() => seen.add(pop().replace(/\d+%/, 'n%')), 40); await full(); clearInterval(t); out.steps = seen.size; out.rows = recsFor(d).paths.length; loadPop(); out.gone = pop() === '';
+    const s = lsGet('dc.rec.' + d.id); d.recP = {}; out.saved = !!s && s.sig === recSig(d, recsKey(d)); delete d.recP;
+    const p = doRegen(); out.regen = !$('#modal').hidden && /Regenerating/.test($('#modal').textContent) && !!document.querySelector('#modal .think'); await p; await full(); $('#modal').hidden = true; out.rows2 = recsFor(d).paths.length; }
+  finally { S.noReads = nr; S.recFresh = rf; S.syncRecs = true; localStorage.removeItem('dc.rec.' + d.id); } return out; });
+T('UI-LOAD-01', 'Opening a deck before the cards are read draws it at once and says what is loading, then lists its upgrades; Regenerate says so before it starts', lp.read < 0.2 && /^Opening /.test(lp.opening) && lp.listed0 === 0 && lp.deck && lp.taps && lp.steps >= 3 && lp.rows > 0 && lp.gone && lp.saved && lp.regen && lp.rows2 > 0, JSON.stringify(lp));
+} catch (e) { QUIET = false; T('UI-LOAD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-B81-01')) { try { if (SHARD) await RESET();
 // 32. Build 81: decklist A–Z inside each type; a card goes on the player's own buy list with no deck; Upgrades sort by impact;
 // Game Changer chip; health alerts open a Fix menu of direct swaps (with score effect) and can be ignored; Path to Apex tips.

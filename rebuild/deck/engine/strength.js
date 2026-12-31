@@ -1197,9 +1197,16 @@ function barRecheck(d, R, G) {
 // alternatives that keep at least half its pick's gain. A pick's dScore is its change in deck power on this scale, so the
 // chips and sheets read it as power. Spare-land rows from the regular list stay, measured the same way.
 function strengthPaths(d, R) {
-  return upHold(() => strengthPaths0(d, R));
+  return upHold(() => {
+    const g = strengthPathsG(d, R);
+    let x;
+    do x = g.next();
+    while (!x.done);
+    return x.value;
+  });
 }
-function strengthPaths0(d, R) {
+// the same, yielding after each row, so the page can do it a few milliseconds at a time (ui/library.js strengthPathsSoon)
+function* strengthPathsG(d, R) {
   const SR = strengthRef(d);
   if (!SR || !R) return R;
   const P = strPicks(d, SR),
@@ -1255,29 +1262,33 @@ function strengthPaths0(d, R) {
   // a deck over its land target keeps the regular list's spare-land rows: they claim their land before any strength row
   const spareCut = new Set((R.paths || []).filter(L => L.spare).map(L => L.cut));
   const cuts = [...new Set(P.apex.concat(P.mid, P.budget).map(s => s.cut).concat([...held.keys()]))].filter(c => !spareCut.has(c) || held.has(c));
-  let rows = cuts
-    .map(cut => {
-      const H = held.get(cut) || {},
-        o = {};
-      for (const t of ['apex', 'mid', 'budget']) {
-        const n = H[t] || T[t].get(cut);
-        if (!n || !find(n)) continue;
-        const p = pick(cut, n, t, !!H[t]);
-        if (p.held || (!(p.dScore <= 0) && upMaxOk(d, find(n)))) o[t] = p; // a pick that lowers power on the strength scale is not an upgrade; none over the upgrade settings' price
-      }
-      // Apex is the row's strongest pick, Mid the stronger of Mid and Budget (each within its price)
-      const best = (ts, t) => ts.map(x => o[x]).filter(p => p && priceOk(find(p.add), t)).sort((a, b) => b.dScore - a.dScore)[0];
-      if (!H.apex) {
-        const b = best(['apex', 'mid', 'budget'], 'apex');
-        if (b) o.apex = Object.assign({}, b, {t: 'apex'});
-      }
-      if (!H.mid) {
-        const b = best(['mid', 'budget'], 'mid');
-        if (b) o.mid = Object.assign({}, b, {t: 'mid'});
-      }
-      return {cut, opts: o, none: false, gain: o.apex ? o.apex.dScore : 0, str: true, ranked: true};
-    })
-    .filter(L => L.opts.apex || L.opts.mid || L.opts.budget);
+  let rows = [];
+  const cutRow = cut => {
+    const H = held.get(cut) || {},
+      o = {};
+    for (const t of ['apex', 'mid', 'budget']) {
+      const n = H[t] || T[t].get(cut);
+      if (!n || !find(n)) continue;
+      const p = pick(cut, n, t, !!H[t]);
+      if (p.held || (!(p.dScore <= 0) && upMaxOk(d, find(n)))) o[t] = p; // a pick that lowers power on the strength scale is not an upgrade; none over the upgrade settings' price
+    }
+    // Apex is the row's strongest pick, Mid the stronger of Mid and Budget (each within its price)
+    const best = (ts, t) => ts.map(x => o[x]).filter(p => p && priceOk(find(p.add), t)).sort((a, b) => b.dScore - a.dScore)[0];
+    if (!H.apex) {
+      const b = best(['apex', 'mid', 'budget'], 'apex');
+      if (b) o.apex = Object.assign({}, b, {t: 'apex'});
+    }
+    if (!H.mid) {
+      const b = best(['mid', 'budget'], 'mid');
+      if (b) o.mid = Object.assign({}, b, {t: 'mid'});
+    }
+    return {cut, opts: o, none: false, gain: o.apex ? o.apex.dScore : 0, str: true, ranked: true};
+  };
+  for (const cut of cuts) {
+    rows.push(cutRow(cut));
+    yield;
+  }
+  rows = rows.filter(L => L.opts.apex || L.opts.mid || L.opts.budget);
   // each tier ranks rows by its own pick's gain as that tier values cards (Mid and Budget: the casual rating with this
   // commander's play rate), so a Mid deck's list leads with the Mid build's biggest swaps; the deck's own tier sets the order
   const tierOf = t => (TIERS[t] ? t : 'apex'),
@@ -1319,7 +1330,7 @@ function strengthPaths0(d, R) {
       }
       if (L.opts[t]) used.set(L.opts[t].add, L);
     });
-  rows.forEach(L => {
+  const tidyRow = L => {
     // one card per row: a cheaper tier showing the Apex card falls back to it (the row shows each card once); a pick that
     // would lower power on this scale (a casual pick can) takes the next best card or leaves the tier to the one above
     for (const t of ['mid', 'budget']) {
@@ -1341,7 +1352,11 @@ function strengthPaths0(d, R) {
     if (L.opts.budget && [L.opts.apex, L.opts.mid].some(x => x && x.add === L.opts.budget.add) && !L.opts.budget.held) delete L.opts.budget;
     for (const t of ['apex', 'mid', 'budget']) if (L.opts[t]) used.set(L.opts[t].add, L);
     L.gain = L.opts.apex ? L.opts.apex.dScore : Math.max(...Object.values(L.opts).map(p => p.dScore));
-  });
+  };
+  for (const L of rows) {
+    tidyRow(L);
+    yield;
+  }
   rows = rows.filter(L => L.opts.apex || L.opts.mid || L.opts.budget);
   // the list: each tier's strongest UP.strRows rows, in the deck's own tier order
   {
@@ -1366,7 +1381,7 @@ function strengthPaths0(d, R) {
   const themePool = () => TP || (TP = LIB.filter(c => ok(c) && onTheme(c)));
   // alternatives: the next strongest cards for the slot at each tier's price, up to three, each keeping at least half the
   // pick's gain; the strongest card measured for the slot is the row's Highest score card
-  rows.forEach(L => {
+  const altRow = L => {
     const cutC = find(L.cut),
       names = new Set(Object.values(L.opts).map(p => p.add)),
       C = P.pool
@@ -1394,7 +1409,11 @@ function strengthPaths0(d, R) {
         .sort((a, b) => b.g - a.g)
         .slice(0, 4)
         .map(x => ({n: x.c.n, dScore: x.g}));
-  });
+  };
+  for (const L of rows) {
+    altRow(L);
+    yield;
+  }
   // One measure (UP.oneM): every pick, alternative and Highest score card is measured on the power bar (barGainFn); only swaps
   // that raise it are offered, and the chip is that change.
   //   1 (check): the strength builds still choose; a pick that doesn't raise the bar gives way to the next of its alternatives
@@ -1435,8 +1454,8 @@ function strengthPaths0(d, R) {
         for (const t of tierS)
           L._S[t] = (L.opts[t] ? [L.opts[t].add] : []).concat((L.alts[t] || []).map(a => a.n), C.filter(x => priceOk(x.c, t)).slice(0, UP.oneK || 6).map(x => x.c.n), popC(C, t));
       });
-    for (const t of tOrder)
-      rows.forEach(L => {
+    for (const t of tOrder) {
+      const barRow = L => {
         const p = L.opts[t];
         if (!p) return;
         if (p.held) {
@@ -1470,9 +1489,14 @@ function strengthPaths0(d, R) {
           .filter(x => x !== b && x.g >= 0.5 * b.g)
           .slice(0, 3)
           .map(x => ({n: x.n, p: find(x.n).p, dScore: x.g, inc: inc(find(x.n)), vs: b.n, vsScore: b.g, str: true, bar: true}));
-      });
-    if (APEX3)
-      rows.forEach(L => {
+      };
+      for (const L of rows) {
+        barRow(L);
+        yield;
+      }
+    }
+    if (APEX3) {
+      const apexRow = L => {
         if (L.opts.apex && L.opts.apex.held) return;
         // Mid and Budget as the row shows them now (tierPick), Mid lifted to Budget's card when that raises the bar more
         for (const t of ['mid', 'budget']) {
@@ -1497,8 +1521,13 @@ function strengthPaths0(d, R) {
           .filter(x => x !== b && !own.has(x.n) && x.g >= 0.5 * b.g)
           .slice(0, 3)
           .map(x => ({n: x.n, p: find(x.n).p, dScore: x.g, inc: inc(find(x.n)), vs: b.n, vsScore: b.g, str: true, bar: true}));
-      });
-    rows.forEach(L => {
+      };
+      for (const L of rows) {
+        apexRow(L);
+        yield;
+      }
+    }
+    const lastRow = L => {
       // Apex stays the row's best on this measure (2) / strongest pick (1); each card once on a row
       for (const t of ['mid', 'budget']) {
         const p = L.opts[t],
@@ -1588,7 +1617,11 @@ function strengthPaths0(d, R) {
       }
       delete L._C;
       delete L._S;
-    });
+    };
+    for (const L of rows) {
+      lastRow(L);
+      yield;
+    }
     rows = rows.filter(L => L.opts.apex || L.opts.mid || L.opts.budget);
     if (UP.oneM === 2) {
       rows.forEach(L => (L.rk = {apex: (tierPick(L, 'apex') || {}).dScore || -1e9, mid: (tierPick(L, 'mid') || {}).dScore || -1e9, budget: (tierPick(L, 'budget') || {}).dScore || -1e9}));

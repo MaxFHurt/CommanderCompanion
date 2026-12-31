@@ -339,6 +339,7 @@ function render() {
     }
   }
   pagePlace(); // the upgrade page you were on (ui/upgrades.js)
+  loadPop(); // what is still being worked out (ui/base.js)
   healthFill(); // the Health tab's fixes (ui/health.js)
   focusBack(fk);
   if (held) held();

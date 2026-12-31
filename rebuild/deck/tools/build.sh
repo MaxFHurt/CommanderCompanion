@@ -26,12 +26,15 @@ fi
 if [ -s "$PC" ]; then node tools/plan-facts.mjs "$PC" plan-facts.js || echo "plan-facts.js: not regenerated (error above); the committed table is kept"
 else echo "plan-facts.js: no card data (offline); the committed table is kept"; fi
 BUILD=$(node -e "process.stdout.write(String(require('./version.json').build))")
+# the engine's own fingerprint goes into both (self.ENG): the card readings kept in the browser stay good until the engine changes,
+# not until the next version number (ui/storage.js readSigNow)
+ENG=$(node tools/fingerprint.js $(node -e "const F=require('./files.json');process.stdout.write(F.data.concat(F.engine).join(' '))"))
 for role in app engine; do
   LIST=$(node -e "const F=require('./files.json');process.stdout.write(('$role'==='app'?F.data.concat(F.engine,F.ui):F.data.concat(F.engine)).join(' '))")
   FP=$(node tools/fingerprint.js $LIST)
   cat $LIST > ".build-$role.js"
   $ESB ".build-$role.js" --minify --target=es2020 --log-level=error --legal-comments=none --outfile=".build-$role.min.js"
-  { printf '/* Deck Companion build %s · sources %s · made by tools/build.sh from files.json; edit the readable files, not this */\n' "$BUILD" "$FP"; cat ".build-$role.min.js"; } > "$role.min.js"
+  { printf '/* Deck Companion build %s · sources %s · made by tools/build.sh from files.json; edit the readable files, not this */\n' "$BUILD" "$FP"; printf 'self.ENG="%s";' "$ENG"; cat ".build-$role.min.js"; } > "$role.min.js"
   rm -f ".build-$role.js" ".build-$role.min.js"
   echo "$role.min.js: build $BUILD, $(wc -c < "$role.min.js") bytes, sources $FP"
 done

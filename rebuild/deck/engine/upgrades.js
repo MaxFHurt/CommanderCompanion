@@ -2446,6 +2446,34 @@ const UP = {
 };
 // opt.cap: the "best deck with every new card under $cap" package (per card; a card you own counts as free). The same engine,
 // with dearer additions left out from the start instead of being replaced afterwards; held picks belong to the tier rows, not here.
+// how well a card fits the build, whatever its play rate (kept per card and settings: baseScore)
+function upFit(c, dd, ctx, thin) {
+  const a = W_INC,
+    b = W_SYN,
+    p = POP_K;
+  W_INC = 0;
+  W_SYN = 0;
+  if (!thin) POP_K = 0;
+  try {
+    return baseScore(c, dd, ctx).s;
+  } finally {
+    W_INC = a;
+    W_SYN = b;
+    POP_K = p;
+  }
+}
+// The same readings of every card this deck may play, made ahead a few at a time (ui/library.js recsHold): upgradePaths then finds
+// them kept, instead of making them all in one go. Yields after each card.
+function* upFitAhead(d) {
+  const ctx = ctxOf(d),
+    thin = !ctx.edh || ctx.edh.map.size < 60,
+    dd = Object.assign({}, d, {tier: 'apex'});
+  for (const c of LIB) {
+    if (tags(c).land || !legalIn(c, d.format) || !c.ci.every(z => ctx.ident.includes(z))) continue;
+    upFit(c, dd, ctx, thin);
+    yield;
+  }
+}
 function upgradePaths(d, opt) {
   return upHold(() => upgradePaths0(d, opt));
 }
@@ -2464,20 +2492,7 @@ function upgradePaths0(d, opt) {
   const fitCache = new Map(),
     fit = c => {
       if (fitCache.has(c._k)) return fitCache.get(c._k);
-      const a = W_INC,
-        b = W_SYN,
-        p = POP_K;
-      W_INC = 0;
-      W_SYN = 0;
-      if (!thin) POP_K = 0;
-      let s;
-      try {
-        s = baseScore(c, dd, ctx).s;
-      } finally {
-        W_INC = a;
-        W_SYN = b;
-        POP_K = p;
-      }
+      let s = upFit(c, dd, ctx, thin);
       if (isNew(c)) s += EDH_MISS;
       fitCache.set(c._k, s);
       return s;

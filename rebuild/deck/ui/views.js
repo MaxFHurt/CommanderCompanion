@@ -1915,7 +1915,9 @@ async function doRegen() {
   setModal(
     '<div class="panel" role="dialog" aria-label="Regenerate picks"><div class="ph"><h2>Regenerating…</h2><small>' +
     esc(d.name) +
-    '</small></div><p class="note" style="margin:0">Fetching the latest data and weighing every option again.</p></div>');
+    '</small></div><p class="note think" role="status" style="margin:0">Fetching the latest data and weighing every option again. This can take a minute on a phone.</p></div>');
+  $('#modal').hidden = false;
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // the message is on screen before the work starts
   d.recPrev = d.recP || {};
   d.recP = {};
   d.regenAt = new Date().toISOString().slice(0, 10);

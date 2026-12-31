@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Next release — Loading messages, and no freeze on the first open (31 Dec, branch claude/project-thread-cfbc1x, not live)
+
+Owner, 31 Dec: "some lag when opening decks for the first time today and reloading upgrades. A little is probably unavoidable but it acts like
+the app crashed. Pop up loading messages when loading."
+- Cause 1: a deck opened just after the app started read all 30,000 cards in one go, inside the tap. Now the upgrade list waits until the cards are read a few
+  milliseconds at a time (ui/library.js recsHold, fitAhead); the deck itself is on screen at once.
+- Cause 2: the finished upgrade list was put together in one go (engine strengthPaths). It is now done a row at a time (strengthPathsG); same rows, same numbers.
+- The card readings kept in the browser were thrown away with every new version. They now stay until the engine itself changes (self.ENG from tools/build.sh).
+- A saved upgrade list never matched again if the deck got its empty held-picks list after it was made (recsKey).
+- Loading box at the bottom of the screen (ui/base.js loadPop): "Opening <deck>" or "Working out upgrades" and the step under way. It takes no tap.
+  Regenerate shows its message before the work starts.
+- With ?dev=1 the background worker missed three engine files (payoffs, packs, textswap) and failed; the live bundle was not affected.
+- Longest freeze, Chromium slowed 4x: first open 36.3 s to 0.7 s; Regenerate 4.1 s to 1.3 s; a card changed by hand 6.1 s to 1.0 s; settings 3.9 s to 0.8 s. Score, power
+  and upgrades identical on three states of one deck. Not measured on a real iPhone or iPad.
+- Checks: UI-LOAD-01 new; UI-LAG-01, UI-ASYNC-01, UI-READS-01, UI-DEV, UI-BUNDLE and 11 upgrade screen tests pass. Full run still to do with the batch.
+
 ## Next release — Multicolor lands for decks that need several colors at once (31 Dec, branch claude/project-thread-io0cop, not live)
 
 Owner, 31 Dec, on a Peter Parker deck: "I will want lands in lots of each color once. The deck should want multicolored mana way more than basic lands."

@@ -2567,6 +2567,9 @@ function apexFor(d) {
       // on a background core (owner, 27 Dec: "the app is lagging"): this builds a whole deck, and the page answered no tap for
       // several seconds while it did. The page does it itself only when there is no such core, or it fails.
       if (wkGet()) {
+        // the background core gets the stored card readings first; without them it would read every card for this build
+        wkWarm();
+        if (wkWarm.p) await wkWarm.p;
         const ck = apexRefKey(d),
           x = await wkSend({kind: 'ref', nd: deckCopy(d), tot: true});
         if (apexRefKey(d) !== ck) {

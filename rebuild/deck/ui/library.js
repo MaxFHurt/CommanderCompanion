@@ -732,7 +732,8 @@ const RECS_SKIP = new Set([
 ]);
 function recsKey(d) {
   return JSON.stringify([
-    JSON.stringify(d, (k, v) => (RECS_SKIP.has(k) ? undefined : v)),
+    // (no held picks is the same as none yet: the empty list appears after the first check, and a saved list never matched again)
+    JSON.stringify(d, (k, v) => (RECS_SKIP.has(k) || (k === 'recP' && v && !Object.keys(v).length) ? undefined : v)),
     S.swaps,
     !!apexFor(d),
     [...SETCARDS.keys()].join(),
@@ -967,9 +968,83 @@ function recsSettling(d) {
   const c = find(d.commander);
   return !!c && ((EDH.key === c.n && EDH.state === 'loading') || !apexFor(d));
 }
+// how each card fits this deck, worked out a few milliseconds at a time; true while it runs
+function fitAhead(d, c) {
+  const k = [d.id, c.n, EDH.key, EDH.state, Object.keys(EDH.tmap || {}).length].join('|');
+  if (fitAhead.k === k) return !fitAhead.done;
+  fitAhead.k = k;
+  fitAhead.done = false;
+  const g = upFitAhead(d),
+    step = () => {
+      if (fitAhead.k !== k) return;
+      const end = performance.now() + 12;
+      let r;
+      try {
+        r = upHold(() => {
+          let x;
+          do x = g.next();
+          while (!x.done && performance.now() < end);
+          return x;
+        });
+      } catch (e) {
+        r = {done: true};
+      }
+      if (!r.done) return void setTimeout(step, 4);
+      fitAhead.done = true;
+      if (cur() === d) render();
+    };
+  setTimeout(step, 0);
+  return true;
+}
+// The first open after a launch (owner, 31 Dec: "some lag when opening decks for the first time today ... it acts like the app
+// crashed"): the list looks at every card in the game, so a deck opened before the cards were read (ui/storage.js warmTags) read all
+// of them in one go, with the page frozen (9 s on a fast computer), and then again when the commander's play data came in. The list now
+// waits, empty and pending, until the cards are read and, for a deck opened just now, the play data is in (at most 4 s) and
+// the Apex build is made. The deck itself is on screen meanwhile and taps work. Null when nothing is waited for.
+function recsHold(d) {
+  if (S.syncRecs) return null;
+  const c = find(d.commander),
+    H = recsFor.v && recsFor.v.hold === d.id ? recsFor.v : null;
+  let wait = warmTags.done === false;
+  if (!wait && !recsFor.now && d.format === 'commander' && c && DBINFO.complete && (H || recsFor.vid !== d.id)) {
+    const at = H ? H.at : Date.now();
+    wait = (EDH.key !== c.n || EDH.state === 'loading') && Date.now() - at < 4000;
+    if (wait) {
+      clearTimeout(recsFor.wt);
+      recsFor.wt = setTimeout(() => cur() === d && render(), 4050 - (Date.now() - at));
+    } else {
+      const ahead = fitAhead(d, c);
+      wait = (!apexFor(d) && apexFor.busy && !!wkGet()) || ahead;
+    }
+  }
+  if (!wait) return null;
+  if (H) return H;
+  checkStop();
+  recsFor.k = null;
+  recsFor.vid = d.id;
+  const t0 = () => ({free: 0, budget: 0, mid: 0, apex: 0});
+  return (recsFor.v = {
+    hold: d.id,
+    at: Date.now(),
+    pending: true,
+    paths: [],
+    fixes: [],
+    drops: [],
+    fills: 0,
+    count: t0(),
+    cost: t0(),
+    shift: {free: {}, budget: {}, mid: {}, apex: {}},
+    unlock: [],
+    conflicts: [],
+    smart: true,
+    A: analyze(d)
+  });
+}
 function recsFor(d) {
   dropHolds(d);
   refPinFor(d);
+  const H = recsHold(d);
+  if (H) return H;
   const key = recsKey(d);
   if (recsFor.k !== key && carryRecs(d, key)) return recsFor.v;
   // held only when it is a finished, checked list for the very cards the deck has now (only the data around it is changing); it
@@ -1007,13 +1082,6 @@ function recsFor(d) {
       const R = recsFor.v,
         k = key,
         finish = () => {
-          try {
-            stickTheme(d, R);
-            if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // the rows from the strength builds
-            else planListOnly(d, R);
-          } catch (e) {
-            console.error(e);
-          }
           R.pending = false;
           if (!S.syncRecs) poolRun(d, R, k);
           if (!R.pool) recSave(d, R);
@@ -1023,6 +1091,13 @@ function recsFor(d) {
         try {
           const b = evalFor(d);
           if (b) scoreCheck(d, R, {apex: apexFor(d), base: b});
+        } catch (e) {
+          console.error(e);
+        }
+        try {
+          stickTheme(d, R);
+          if (typeof strengthOn === 'function' && strengthOn(d)) strengthPaths(d, R); // the rows from the strength builds
+          else planListOnly(d, R);
         } catch (e) {
           console.error(e);
         }
@@ -1043,6 +1118,14 @@ function recsFor(d) {
             console.error(e);
           }
           if (here()) await picksSoon(d);
+          if (!here()) return;
+          try {
+            stickTheme(d, R);
+            if (typeof strengthOn === 'function' && strengthOn(d)) await strengthPathsSoon(d, R, here); // the rows from the strength builds
+            else planListOnly(d, R);
+          } catch (e) {
+            console.error(e);
+          }
           if (!here()) return;
           // changed while it was measured, and not drawn since: the next drawing starts the new list's own check
           if (recsKey(d) !== k) return void (cur() === d && render());
@@ -1097,6 +1180,22 @@ async function scoreCheckSoon(d, R, o, here) {
     r = step(() => (err ? g.throw(err) : g.next(v)));
   }
   return true;
+}
+// engine strengthPaths a few milliseconds at a time (it measures some hundred swaps); false when the list stopped being wanted
+async function strengthPathsSoon(d, R, here) {
+  const g = strengthPathsG(d, R);
+  for (;;) {
+    const end = performance.now() + 12,
+      x = upHold(() => {
+        let r;
+        do r = g.next();
+        while (!r.done && performance.now() < end);
+        return r;
+      });
+    if (x.done) return true;
+    await new Promise(r => setTimeout(r, 4));
+    if (!here()) return false;
+  }
 }
 async function measureSoon(b, here) {
   if (wkGet()) {
@@ -1231,13 +1330,13 @@ function poolGo(d, R, k) {
       600000
     );
     poolRun.job = p.id;
-    p.then(r => {
+    p.then(async r => {
       if (recsFor.v !== R) return;
       if (r && r.vals && r.vals.length === Q.total) {
         poolApply(Q, r.vals);
         poolFree(d, poolPromote(Q, d));
         stickTheme(d, R);
-        if (R.str) strengthPaths(d, R); // the strength list stays the list: the search's finds don't replace its picks
+        if (!(await poolStr(d, R))) return; // the strength list stays the list: the search's finds don't replace its picks
         ROWC.k = null;
         R.poolDone = true;
         R.poolMs = r.ms;
@@ -1249,9 +1348,19 @@ function poolGo(d, R, k) {
   }
   poolSlices(d, R, Q);
 }
+// the strength list again once the search is in; false when another list took its place meanwhile
+async function poolStr(d, R) {
+  if (R.str)
+    try {
+      await strengthPathsSoon(d, R, () => recsFor.v === R);
+    } catch (e) {
+      console.error(e);
+    }
+  return recsFor.v === R;
+}
 function poolSlices(d, R, Q) {
   // the search belongs to this list: holding the picks on screen re-keys the same list (recsFor.k), which must not stop it (Build 146)
-  const tick = () => {
+  const tick = async () => {
     if (recsFor.v !== R) return;
     let ch;
     try {
@@ -1273,7 +1382,7 @@ function poolSlices(d, R, Q) {
     // every row's Highest score appears at once, when the search is done: nothing shifts while it runs
     poolFree(d, poolPromote(Q, d));
     stickTheme(d, R);
-    if (R.str) strengthPaths(d, R); // the strength list stays the list: the search's finds don't replace its picks
+    if (!(await poolStr(d, R))) return; // the strength list stays the list: the search's finds don't replace its picks
     ROWC.k = null;
     R.poolDone = true;
     recSave(d, R);
