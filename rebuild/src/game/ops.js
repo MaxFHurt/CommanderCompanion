@@ -48,6 +48,7 @@ import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // 
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
 import { gatherB204B, useFaceDownLessB204B } from '../engine/effects-b204B.js';   // b204B
+import { gatherB205A } from '../engine/effects-b205A.js';   // b205A
 import { gatherB201B, noteTappedB201B } from '../engine/effects-b201B.js';   // b201B
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
@@ -1926,6 +1927,7 @@ function runResolve(game, op, ask) {
   gatherB198B(game, top, player, bindings, ask);   // b198B
   gatherB199A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199A
   gatherB202A(game, top, player, bindings, ask);   // b202A
+  gatherB205A(game, top, player, bindings, ask);   // b205A
   gatherB199C(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199C: choices made as it resolves
   gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
