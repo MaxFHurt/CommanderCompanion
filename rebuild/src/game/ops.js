@@ -77,6 +77,7 @@ import { gatherB202A, treasuresB202A } from '../engine/effects-b202A.js';   // b
 import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effects-b199A.js';   // b199A
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { gatherB199C } from '../engine/effects-b199C.js';   // b199C
+import { gatherB207C } from '../engine/effects-b207C.js';   // b207C
 import { gatherB200B } from '../engine/effects-b200B.js';   // b200B
 import { gatherB201A } from '../engine/effects-b201A.js';   // b201A
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
@@ -1947,6 +1948,7 @@ function runResolve(game, op, ask) {
   gatherB202A(game, top, player, bindings, ask);   // b202A
   gatherB205A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b205A
   gatherB199C(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199C: choices made as it resolves
+  gatherB207C(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b207C
   gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 

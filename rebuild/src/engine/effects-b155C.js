@@ -119,6 +119,7 @@ export function wholeB155C(text, compileFn, sourceName = 'This card') {
 }
 
 /** "becomes a copy of <def> until end of turn" on the battlefield card `card` (the engine's copyDef overlay; phase.js ends it at cleanup). */
+export { becomeCopy as becomeCopyB155C };   // b207C: Nascent Metamorph
 function becomeCopy(game, card, baseDef, extraKeywords = []) {
   const own = game.cardDefinitions?.[card.definitionId];
   const keywords = [...(baseDef.keywords || [])];
