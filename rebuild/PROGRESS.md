@@ -8,7 +8,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 ## Version 1.0.45 live (31 Dec, build 1.0.0-rebuild.174, Deck Builder 276)
 
 Batch on 1.0.44: card batches 89-98 (claude/project-thread-049nky 5de3a8e9; entries below, incl. library searches and "Deck Builder plan facts after the card batches") and old test misses plus v4/health.js follow the app (claude/project-thread-0g3ect cffdb32c). Earlier candidates: with 5solgq f6e69092 UI-USE-01 failed (5solgq, pamvs6, io0cop wait for 1.0.46); f2a0e509 (89-92) failed UI-B142-02 (plan facts lost for ~90 cards; Aaron 14:09Z held the release until fixed); e3611e57 (89-97) failed node b129, b344, b389 (readers too wide in batches 96-97), fixed in 5de3a8e9.
-- Tests: (filled in after the full run).
+- Tests: full run on 337f25a7 passed: every node suite (286 files), soak 40 x3 0 problems, Deck Builder UI 216/217 (UI-STATS-01, known flaky, passes alone), accept 39/39, semantics 64/0, genhealth 0 of 8, flows_ui 34/34, game/try/saves/twodev/online/offline all pass, devices_ui 1854/1854; quick 13/13; health.js 24/24; gate clash pass, S21-a freeze-check fails on main too (freeze ended).
 
 ## Card rules long tail: three test files fixed for release 1.0.45 (31 Dec, branch claude/project-thread-049nky)
 
