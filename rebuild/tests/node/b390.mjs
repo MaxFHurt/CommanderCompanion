@@ -10,6 +10,9 @@ import { damageStopped } from '../../src/engine/entry.js';
 import { canTarget } from '../../src/game/requirements.js';
 import { applyEntersChoices } from '../../src/engine/transactions.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
+import { rogueNinjutsuB205B, ninjutsuReturnOkB205B } from '../../src/engine/effects-b205B.js';
+import { specialRows } from '../../src/game/legal.js';
+import { parseActivatedAbilities } from '../../src/engine/rules.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv || 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -90,6 +93,7 @@ section("Council's Deliberation: from the graveyard");
   const txt = 'if you control an Island, you may exile this card from your graveyard. If you do, draw a card.';
   const r = comp(txt, "Council's Deliberation");
   check('supported', r.supported && r.requirements[0].kind === 'yes-no', JSON.stringify(r));
+  { const sp = comp('Draw a card.\nWhenever you scry, if you control an Island, you may exile this card from your graveyard. If you do, draw a card.', "Council's Deliberation"); check('the spell just draws one', sp.supported && sp.effects.length === 1 && sp.effects[0].kind === 'draw' && sp.effects[0].amount === 1, JSON.stringify(sp.effects)); }
   const t = base(), c = mk(t, 0, 'graveyard', SC("Council's Deliberation", 'Instant', 'Draw a card.\nWhenever you scry, if you control an Island, you may exile this card from your graveyard. If you do, draw a card.'));
   const h0 = t.P(0).deck.hand.length;
   run(t, r, { sourceId: c.instanceId, yes205B: 'yes' });
@@ -181,6 +185,32 @@ section('True-Name Nemesis');
   check('you can', canTarget(t.game, n, t.P(0), mine));
   n.chosenPlayerId = null;
   check('no chosen player: normal', !damageStopped(t.game, n.instanceId, foe.instanceId) && canTarget(t.game, n, t.P(1), foe));
+}
+
+section('Zareth San');
+{
+  const text = 'Flash\n{2}{U}{B}, Return an unblocked attacking Rogue you control to its owner\'s hand: Put this card from your hand onto the battlefield tapped and attacking.\nWhenever Zareth San deals combat damage to a player, you may put target permanent card from that player\'s graveyard onto the battlefield under your control.';
+  const t = base(), z = mk(t, 0, 'hand', SC('Zareth San, the Trickster', 'Legendary Creature — Merfolk Rogue', text, { p: '4', t: '4' }));
+  const rogue = mk(t, 0, 'battlefield', SC('Thief', 'Creature — Human Rogue', '', { p: '1', t: '1' })), other = bear(t, 0);
+  const def = t.game.cardDefinitions[z.definitionId];
+  check('cost read', rogueNinjutsuB205B(def.oracleText) === '{2}{U}{B}');
+  check('only a Rogue may be returned', ninjutsuReturnOkB205B(t.game, def, rogue) && !ninjutsuReturnOkB205B(t.game, def, other));
+  t.game.phase = 'declare-blockers'; t.game.activePlayerId = t.P(0).playerId; t.game.flow.blocks = null;
+  const offered = () => specialRows(t.game, t.P(0), z, { running: true }).some(r => r.ability.special === 'ninjutsu' && !/unblocked/.test(JSON.stringify(r.reasons || r)));
+  t.game.combatState = { attackers: [{ instanceId: other.instanceId, playerId: t.P(0).playerId, defenderId: t.P(1).playerId }], blocks: {} };
+  check('a bear attacking: not offered', !offered(), JSON.stringify(specialRows(t.game, t.P(0), z, { running: true })));
+  t.game.combatState.attackers[0].instanceId = rogue.instanceId;
+  check('a Rogue attacking: offered', offered());
+  check('no battlefield activation', parseActivatedAbilities(def).length === 0);
+  const r = comp('you may put target permanent card from that player\'s graveyard onto the battlefield under your control.', 'Zareth San, the Trickster');
+  check('supported', r.supported, JSON.stringify(r.unsupported));
+  const theirs = mk(t, 1, 'graveyard', SC('Rock', 'Artifact')), mineGy = mk(t, 0, 'graveyard', SC('Rock2', 'Artifact'));
+  run(t, r, { target0: mineGy.instanceId, yes205B: 'yes', eventPlayer: t.P(1).playerId });
+  check('not from another graveyard', t.P(0).deck.graveyard.includes(mineGy));
+  run(t, r, { target0: theirs.instanceId, yes205B: 'no', eventPlayer: t.P(1).playerId });
+  check('declined', t.P(1).deck.graveyard.includes(theirs));
+  run(t, r, { target0: theirs.instanceId, yes205B: 'yes', eventPlayer: t.P(1).playerId });
+  check('taken under your control', t.P(0).deck.battlefield.some(x => x.instanceId === theirs.instanceId) || t.P(1).deck.battlefield.some(x => x.instanceId === theirs.instanceId && x.controllerId === t.P(0).playerId));
 }
 
 section('audit: whole cards');

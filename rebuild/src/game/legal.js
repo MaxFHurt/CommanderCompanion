@@ -1,6 +1,7 @@
 // What a player is allowed to do right now. Used by the controller to accept or reject
 // actions and by the view to highlight playable cards and explain blocked ones.
 
+import { rogueNinjutsuB205B, ninjutsuReturnOkB205B } from '../engine/effects-b205B.js';   // b205B
 import { noTargetsB186B } from '../engine/effects-b186B.js';   // b186B
 import {
   validatePlay, validateAttack, validateBlock, parseActivatedAbilities, validateActivatedAbilityFull, planMana,
@@ -157,11 +158,11 @@ export function specialRows(game, player, card, { running = false } = {}) {
     }
     const fore = keywordCost(text, 'Foretell');
     if (fore) row('foretell', 'Foretell (exile face down)', '{2}', [block, game.activePlayerId !== player.playerId && 'Only during your turn.', !payable('{2}') && 'Not enough mana.']);
-    const ninja = keywordCost(text, 'Ninjutsu');
+    const ninja = keywordCost(text, 'Ninjutsu') || rogueNinjutsuB205B(text);   // b205B: Zareth San
     if (ninja) {
       const cs = game.combatState;
       const blocked = new Set(Object.values(cs?.blocks || {}).flatMap(b => (b.assignments || []).map(a => a.attackerId)));
-      const unblocked = game.phase === 'declare-blockers' && !game.flow.blocks && (cs?.attackers || []).some(a => a.playerId === player.playerId && !blocked.has(a.instanceId));
+      const unblocked = game.phase === 'declare-blockers' && !game.flow.blocks && (cs?.attackers || []).some(a => a.playerId === player.playerId && !blocked.has(a.instanceId) && ninjutsuReturnOkB205B(game, def, player.deck.battlefield.find(c => c.instanceId === a.instanceId)) /* b205B */);
       row('ninjutsu', 'Ninjutsu', ninja, [block, !unblocked && 'Only after blockers, with an unblocked attacker.', !payable(ninja) && 'Not enough mana.']);
     }
   }

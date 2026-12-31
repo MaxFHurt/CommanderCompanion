@@ -36,6 +36,12 @@ const WHOLE = [
     () => done([{ kind: 'b205B-archaic' }])],
   ["Council's Deliberation", /^If you control an Island, you may exile this card from your graveyard\. If you do, draw a card$/i,
     () => done([{ kind: 'b205B-deliberate', askBind: 'yes205B' }], [{ kind: 'yes-no', bind: 'yes205B', label: 'Exile this card from your graveyard to draw a card?' }])],
+  // the spell's own text: the second line is the graveyard trigger (triggers.js), not part of the spell
+  ["Council's Deliberation", /^Draw a card\. Whenever you scry, if you control an Island, you may exile this card from your graveyard\. If you do, draw a card$/i,
+    () => done([{ kind: 'draw', scope: 'you', amount: 1 }])],
+  ['Zareth San, the Trickster', /^you may put target permanent card from that player's graveyard onto the battlefield under your control$/i,
+    () => done([{ kind: 'b205B-take', bind: 'target0', askBind: 'yes205B', hostBind: 'takeHost205B' }],
+      [{ kind: 'graveyard-target', bind: 'target0', scope: "target permanent card from defending player's graveyard", label: "target permanent card from that player's graveyard" }, { kind: 'yes-no', bind: 'yes205B', label: 'Put it onto the battlefield under your control?' }])],
   ['Ixidor, Reality Sculptor', /^Turn target face-down creature face up$/i,
     () => done([{ kind: 'b205B-face-up', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target face-down creature', label: 'target face-down creature' }])],
   ['Kitt Kanto, Mayhem Diva', /^you may tap two untapped creatures you control\. When you do, target creature that player controls gets \+2\/\+2 and gains trample until end of turn\. Goad that creature$/i,
@@ -64,7 +70,8 @@ export function wholeB205B(text, compileFn, sourceName = '') {
 /** abilities.js: static lines that the game itself applies. */
 export function staticB205B(line) {
   const l = String(line || '').replace(/\s*\([^()]*\)/g, '').trim();
-  return /^Companion \u2014 [^"]+$/.test(l)   // legal.js / ops.js: "pay {3}: put your companion into your hand" (the rest of the line is deck building)
+  return isZarethLineB205B(l)
+    || /^Companion \u2014 [^"]+$/.test(l)   // legal.js / ops.js: "pay {3}: put your companion into your hand" (the rest of the line is deck building)
     || /^This creature has protection from the chosen player\.$/i.test(l)   // combat.js, entry.js, rules.js
     || /^Face-down creatures get \+1\/\+1\.$/i.test(l);   // combat.js
 }
@@ -154,6 +161,12 @@ export function gatherB205B(game, top, you, bindings, ask) {
       const yes = ask('b205B:kitt', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-one', source, title: source, prompt: 'Tap two untapped creatures you control?', options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }] }));
       bindings[e.tapBind] = yes === 'yes' ? [].concat(ask('b205B:kitt-tap', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-many', source, title: source, prompt: 'Choose two untapped creatures to tap.', options: rows.map(opt), min: 2, max: 2 }))).slice(0, 2) : [];
     }
+    if (e.kind === 'b205B-take') {
+      const hit = locateCardInGame(game, bindings[e.bind]);
+      if (!hit || !/\bAura\b/.test(subs(definitionFor(game, hit.card)))) continue;
+      const hosts = auraHosts(game, hit.card, you.playerId);
+      if (hosts.length) bindings[e.hostBind] = hosts.length === 1 ? hosts[0].id : ask('b205B:take-host', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-one', source, title: source, prompt: 'What does the Aura enchant?', options: hosts }));
+    }
     if (e.kind === 'b205B-gate') {
       const who = playerOf(game, bindings.eventPlayer), card = who?.deck?.remainingLibrary?.[0];
       const d = card && definitionFor(game, card);
@@ -217,6 +230,18 @@ export function applyB205B(game, controllerId, effect, bindings, notes, run, emi
     run(effect.then);
     return;
   }
+  if (k === 'b205B-take') {
+    const id = bindings[effect.bind], hit = id && locateCardInGame(game, id), yes = bindings[effect.askBind];
+    if (!hit || hit.zone !== 'graveyard' || hit.player?.playerId !== bindings.eventPlayer || !(yes === true || yes === 'yes')) return;
+    const d = definitionFor(game, hit.card);
+    if (!/\b(?:Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/.test(head(d))) return;
+    const aura = /\bAura\b/.test(subs(d)), host = aura ? bindings[effect.hostBind] : null;
+    if (aura && !host) return;
+    moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+    if (host) { const h = locateCardInGame(game, id); if (h) h.card.attachedTo = host; }
+    notes.push(`${d?.name || 'The card'} is put onto the battlefield.`);
+    return;
+  }
   if (k === 'b205B-gate') {
     const who = playerOf(game, bindings.eventPlayer), card = who?.deck?.remainingLibrary?.[0];
     if (!card) return;
@@ -241,3 +266,16 @@ export function applyB205B(game, controllerId, effect, bindings, notes, run, emi
   }
 }
 function powerB205B(game, card) { return effectivePower(card, definitionFor(game, card), game); }
+
+// --- Zareth San: a ninjutsu that only returns a Rogue ---------------------------------------------------------------------------
+const ZARETH_LINE = /(?:^|\n)((?:\{[^}]+\})+), Return an unblocked attacking Rogue you control to its owner's hand: Put this card from your hand onto the battlefield tapped and attacking\./;
+/** rules.js: the line is offered from the hand (legal.js), never from the battlefield. */
+export const isZarethLineB205B = line => ZARETH_LINE.test(String(line || '').replace(/\u2019/g, "'"));
+/** legal.js: its cost, or null. */
+export const rogueNinjutsuB205B = text => String(text || '').replace(/\u2019/g, "'").match(ZARETH_LINE)?.[1] || null;
+/** ops.js / legal.js: may this unblocked attacker be returned? */
+export function ninjutsuReturnOkB205B(game, def, card) {
+  if (!rogueNinjutsuB205B(def?.oracleText)) return true;
+  const d = card && definitionFor(game, card);
+  return !!d && (/\bRogue\b/.test(subs(d)) || /(?:^|\n)Changeling\b/.test(d.oracleText || ''));
+}

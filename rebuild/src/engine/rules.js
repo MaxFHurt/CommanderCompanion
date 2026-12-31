@@ -1,5 +1,5 @@
 import { abilityTextB204A, powerBlockLinesB204A } from './effects-b204A.js';   // b204A
-import { reverseLossB205B, fromChosenPlayerB205B } from './effects-b205B.js';   // b205B
+import { reverseLossB205B, fromChosenPlayerB205B, isZarethLineB205B } from './effects-b205B.js';   // b205B
 import { effectivePower as powerNowB204A } from './combat.js';   // b204A
 import { attackablePermanents } from '../game/helpers.js';   // b198C
 import { flashNextB203A } from './effects-b203A.js';   // b203A
@@ -795,7 +795,7 @@ export function parseActivatedAbilities(definition) {
   for (const line of lines) {
     // A colon inside quotes is an ability granted to something else ('Equipped creature has "{T}: …"').
     const quoteAt = line.indexOf('"');
-    const looksActivated = line.includes(':') && !(quoteAt >= 0 && quoteAt < line.indexOf(':')) && !/^[•—-]/.test(line) && !/^(When|Whenever|At)\b/i.test(line) && !/(?:^|[—-]\s*)(When|Whenever|At)\b/i.test(line);
+    const looksActivated = !isZarethLineB205B(line) /* b205B: a hand ability, offered by legal.js */ && line.includes(':') && !(quoteAt >= 0 && quoteAt < line.indexOf(':')) && !/^[•—-]/.test(line) && !/^(When|Whenever|At)\b/i.test(line) && !/(?:^|[—-]\s*)(When|Whenever|At)\b/i.test(line);
     if (looksActivated) {
       if (current)
         abilities.push(current);

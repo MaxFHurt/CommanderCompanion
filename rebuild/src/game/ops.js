@@ -48,7 +48,7 @@ import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // 
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
 import { gatherB204B, useFaceDownLessB204B } from '../engine/effects-b204B.js';   // b204B
-import { gatherB205B } from '../engine/effects-b205B.js';   // b205B
+import { gatherB205B, ninjutsuReturnOkB205B } from '../engine/effects-b205B.js';   // b205B
 import { gatherB201B, noteTappedB201B } from '../engine/effects-b201B.js';   // b201B
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
@@ -1534,7 +1534,7 @@ function runSpecialAction(game, op, ask, player, card, def, force) {
     const cs = game.combatState;
     const blocked = new Set(Object.values(cs?.blocks || {}).flatMap(b => (b.assignments || []).map(a => a.attackerId)));
     const rows = (cs?.attackers || []).filter(a => a.playerId === player.playerId && !blocked.has(a.instanceId))
-      .map(a => { const c = player.deck.battlefield.find(x => x.instanceId === a.instanceId); return c && { id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `attacking ${playerById(game, a.defenderId)?.displayName || ''}`, instanceId: c.instanceId, definitionId: c.definitionId }; }).filter(Boolean);
+      .map(a => { const c = player.deck.battlefield.find(x => x.instanceId === a.instanceId); return c && ninjutsuReturnOkB205B(game, def, c) /* b205B */ && { id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `attacking ${playerById(game, a.defenderId)?.displayName || ''}`, instanceId: c.instanceId, definitionId: c.definitionId }; }).filter(Boolean);
     if (!rows.length) throw new GameError('You have no unblocked attacker.');
     const back = ask('ninjutsu', () => ({ ...base, kind: 'choose-one', title: `${def.name} — ninjutsu`, prompt: 'Return an unblocked attacker to your hand.', options: rows }));
     commit(game, { type: 'special-action', kind: 'ninjutsu', playerId: player.playerId, instanceId: card.instanceId, returnId: back, payment, label: `${player.displayName} uses ninjutsu: ${def.name} enters tapped and attacking.` });
