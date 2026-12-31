@@ -334,7 +334,9 @@ section('Night Dealings: a source you control deals damage to another player; Qu
   const r2 = dmg('damage-player', me, opp, 2); resolveRow(t, r2[0]);
   check('noncombat damage: 2 more counters', nd.counters?.theft === 6, JSON.stringify(nd.counters));
   check('0 damage (prevented): no trigger', dmg('damage-player', me, opp, 0).length === 0);
-  fa('Night Dealings', 'Enchantment', txt + '\n{2}{B}{B}, Remove X theft counters from this enchantment: Search your library for a nonland card with mana value X, reveal it, put it into your hand, then shuffle.');
+  // b202S: the search's "mana value X" was ignored (any nonland card could be fetched), so that line is now resolved by hand.
+  const s = auto('Night Dealings', 'Enchantment', txt + '\n{2}{B}{B}, Remove X theft counters from this enchantment: Search your library for a nonland card with mana value X, reveal it, put it into your hand, then shuffle.');
+  check('Night Dealings: the trigger is automatic, the search with mana value X is by hand', s.triggers.every(x => x.supported) && s.activated.length === 1 && !s.activated[0].supported, JSON.stringify(s.unsupported));
   const q = auto('Quest for Pure Flame (trigger line)', 'Enchantment', 'Whenever a source you control deals damage to an opponent, you may put a quest counter on this enchantment.');
   check('Quest for Pure Flame first line is automatic (its second line stays by hand)', q.fullyAutomated, JSON.stringify(q.unsupported));
 }

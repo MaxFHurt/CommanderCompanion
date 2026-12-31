@@ -73,7 +73,7 @@ import { gatherB201A } from '../engine/effects-b201A.js';   // b201A
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
-import { librarySearchSpec, searchFilter } from './library-search.js';
+import { librarySearchSpec, searchFilter, sharesLandType } from './library-search.js';
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
 import { attach, enchantTarget } from './attachments.js';
 import { landsLoyaltyB184C } from '../engine/effects-b184C.js';   // b184C
@@ -185,6 +185,7 @@ function guidedSpec(title, oracleText, unsupported) {
 }
 
 function searchCount(spec) {
+  if (spec?.count) return spec.count;   // b202S
   const m = String(spec?.text || '').match(/search your library for up to (\w+)/i);
   return m ? (Number(m[1]) || NUMBER_WORDS[m[1].toLowerCase()] || 1) : 1;
 }
@@ -1300,16 +1301,12 @@ function runActivate(game, op, ask) {
   }
 
   let compiled = { effects: [], requirements: [] }, guided = null, search = null, optional = false;
-  // A search that is only part of the ability (Sword of Hearth and Home: exile, then search) runs as compiled effects.
-  const whole = /search your library/i.test(effectText) && !/^(?:you may )?search your library/i.test(effectText) ? compileFor(effectText, def.name) : null;
-  if (whole?.compiled.supported) { compiled = whole.compiled; optional = whole.optional; }
-  else if (/search your library/i.test(effectText)) {
-    search = /search your library for any number of/i.test(effectText) ? null : librarySearchSpec(effectText);   // batch 92 review: by hand
-    if (!search) guided = guidedSpec(`${def.name} — resolve by hand`, effectText, [effectText]);
-  } else {
+  // b202S: the plain search only when it reads the whole ability; else compiled effects (Sword of Hearth and Home, riders) or by hand.
+  search = /search your library/i.test(effectText) ? librarySearchSpec(effectText) : null;
+  if (!search) {
     const result = compileFor(effectText, def.name);
     if (result.compiled.supported) { compiled = result.compiled; optional = result.optional; }
-    else guided = guidedSpec(`${def.name} — resolve by hand`, effectText, result.compiled.unsupported);
+    else guided = guidedSpec(`${def.name} — resolve by hand`, effectText, result.compiled.unsupported?.length ? result.compiled.unsupported : [effectText]);
   }
   const { cast, resolve } = splitRequirements((compiled.requirements || []).filter(r => !(r.kind === 'number' && r.bind === 'X' && bindings.X !== undefined)));
   castReqsB191A(cast, resolve);   // b191A: Keeper of the Flame
@@ -1711,11 +1708,18 @@ function runResolve(game, op, ask) {
     const spec = top.search, filter = searchFilter(spec), count = searchCount(spec);
     const rows = player.deck.remainingLibrary.filter(c => filter(defOf(game, c)) && (spec.manaValue === undefined || Number(defOf(game, c)?.manaValue ?? 0) === spec.manaValue));   // transmute: the same mana value
     const options = rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
-    if (options.length) {
+    if (options.length && spec.shareLandType) {
+      // b202S: Myriad Landscape: the second card is offered only if it shares a land type with the first.
+      picks = [].concat(ask('search', () => ({ ...base, kind: 'choose-many', private: true, title: `${name} — search your library`, prompt: `Choose the first ${spec.label} (you may choose none).`, options, min: 0, max: 1, searchable: true })) || []);
+      const first = rows.find(c => c.instanceId === picks[0]);
+      const more = first ? options.filter(o => o.id !== first.instanceId && sharesLandType(defOf(game, first), defOf(game, rows.find(c => c.instanceId === o.id)))) : [];
+      if (more.length) picks = [...picks, ...[].concat(ask('search:2', () => ({ ...base, kind: 'choose-many', private: true, title: `${name} — search your library`, prompt: 'Choose a second one that shares a land type (or none).', options: more, min: 0, max: 1, searchable: true })) || [])];
+    } else if (options.length) {
+      const min = spec.exact && !spec.optional ? Math.min(count, options.length) : spec.optional || count > 1 ? 0 : 1;   // b202S: "search for two cards"
       picks = ask('search', () => ({
         ...base, kind: 'choose-many', private: true, title: `${name} — search your library`,
-        prompt: `Choose ${count > 1 ? `up to ${count} ${spec.label}s` : `a ${spec.label}`}${spec.optional || count > 1 ? ' (you may choose none)' : ''}.`,
-        options, min: spec.optional || count > 1 ? 0 : 1, max: Math.min(count, options.length), searchable: true
+        prompt: `Choose ${count > 1 ? `${min === count ? '' : 'up to '}${count} ${spec.label.replace(/\bcard\b(?!.*\bcard\b)/, 'cards')}` : `a ${spec.label}`}${min === 0 ? ' (you may choose none)' : ''}.`,
+        options, min, max: Math.min(count, options.length), searchable: true
       }));
     }
   }
@@ -1939,7 +1943,8 @@ function runResolve(game, op, ask) {
     const spec = top.search;
     top.searchResult = {
       instanceId: picks[0] || null, to: spec.destination, position: spec.destination === 'library' ? 'top' : undefined,
-      entersTapped: spec.entersTapped, shuffle: spec.shuffle, untapIfLandsAtLeast: spec.untapIfLandsAtLeast
+      entersTapped: spec.entersTapped, shuffle: spec.shuffle, untapIfLandsAtLeast: spec.untapIfLandsAtLeast,
+      instanceIds: picks.slice(), split: !!spec.split   // b202S: every chosen card goes to the destination (Cultivate splits)
     };
   }
   top.effectBindings = bindings;
@@ -1987,14 +1992,6 @@ function runResolve(game, op, ask) {
     queueTriggers(game, { type: 'library-searched', playerId: searcher.playerId, controllerId: searcher.playerId });
   }
 
-  // Extra searched cards (for example Cultivate's second land goes to hand).
-  for (const id of picks.slice(1)) {
-    const i = player.deck.remainingLibrary.findIndex(c => c.instanceId === id);
-    if (i < 0) continue;
-    const [extra] = player.deck.remainingLibrary.splice(i, 1);
-    extra.zone = 'hand';
-    player.deck.hand.push(extra);
-  }
   if (picks.length) log(game, `${player.displayName} finds ${plural(picks.length, 'card')} with ${name}.`);
   else if (top.search) log(game, `${player.displayName} searches with ${name} and finds nothing.`);
 

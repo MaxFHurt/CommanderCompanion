@@ -1,3 +1,4 @@
+import { searchSpecExact } from '../game/library-search.js';   // b202S
 import { staticB198C } from './effects-b198C.js';   // b198C
 import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review: trigger texts use the expanded short name, so static lines must too
 // Commander Companion V0.7.27 capability classifier.
@@ -120,7 +121,7 @@ export function activatedAbilitySupport(definition, ability) {
   // found one card of any type (Realmbreaker, Ugin Eye of the Storms, Nissa): by hand until searches for several cards are read.
   if (/search your library for any number of/i.test(ability.effect || '') && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
-  if (/search your library/i.test(ability.effect || ''))
+  if (searchSpecExact(ability.effect || ''))   // b202S: only a search read exactly; else compiled below or by hand
     return { supported: true, kind: 'search', compiled: null, reasons: [] };
   const compiled = compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' });
   return compiled.supported ? { supported: true, kind: 'effect', compiled, reasons: [] } : { supported: false, kind: 'effect', compiled, reasons: [`Effect resolver needs guided resolution for: ${(compiled.unsupported || []).join(' | ') || ability.effect}`], guidedFallback: true };
@@ -146,7 +147,7 @@ export function spellSupport(definition) {
   }
   if (/search your library for any number of/i.test(text) && !compileEffectText(text, { sourceName: definition?.name || 'Spell' }).supported)   // batch 92 review (see activatedAbilitySupport)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
-  if (/search your library/i.test(text))
+  if (searchSpecExact(text))   // b202S
     return { supported: true, kind: 'search-spell', compiled: null, reasons: [] };
   const compiled = compileEffectText(text, { sourceName: definition?.name || 'Spell' });
   return compiled.supported ? { supported: true, kind: 'effect', compiled, reasons: [] } : { supported: false, kind: 'effect', compiled, reasons: [`Effect resolver needs guided resolution for: ${(compiled.unsupported || []).join(' | ') || text}`], guidedFallback: true };

@@ -2003,8 +2003,8 @@ function compileRound3(c, ctx, subjectBind) {
   }
   // A library search inside a longer instruction or a mode (Verdant Confluence): the player chooses as it resolves.
   if ((m = c.match(/^(?:you may )?search your library for .+$/i)) && !/ and \/or |each player|target player|that player|different names|up to X |any number of /i.test(c)) {   /* batch 92 review: "any number of" found one card into your hand (Protean Hulk, Sarkhan) */   // several cards ("up to X … with different names") are not found one at a time here
-    const spec = librarySearchSpec(ctx.restore(c));
-    if (spec && spec.filterKey !== 'any' || /for (?:a|up to one) card\b/i.test(c)) {
+    const spec = librarySearchSpec(ctx.restore(c), { clause: true });   // b202S
+    if (spec && !spec.shareLandType) {   // b202S: exact searches only
       const bind = `search${requirements.length}`;
       requirements.push({ kind: 'library-search', bind, text: ctx.restore(c), label: spec.label });
       effects.push({ kind: 'library-search', bind, text: ctx.restore(c) });
@@ -2601,14 +2601,17 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       return true;
     }
     case 'library-search': {
-      const spec = librarySearchSpec(effect.text);
-      for (const id of [].concat(bindings[effect.bind] || [])) {
+      const spec = librarySearchSpec(effect.text, { clause: true }) || { destination: 'hand', shuffle: true };   // b202S: a saved effect this reader no longer reads
+      for (const [n, id] of [].concat(bindings[effect.bind] || []).entries()) {
         if (!controller.deck.remainingLibrary.some(c => c.instanceId === id)) continue;
-        if (spec.destination === 'battlefield') moveCard(game, id, 'battlefield', { controllerId, tapped: !!spec.entersTapped, onEvent: emit });
+        if (spec.split && n > 0) moveCard(game, id, 'hand', { onEvent: emit });   // b202S
+        else if (spec.destination === 'battlefield') moveCard(game, id, 'battlefield', { controllerId, tapped: !!spec.entersTapped, onEvent: emit });
         else if (spec.destination === 'library') moveCard(game, id, 'library', { position: 'top', onEvent: emit });
-        else moveCard(game, id, 'hand', { onEvent: emit });
+        else moveCard(game, id, spec.destination === 'graveyard' ? 'graveyard' : 'hand', { onEvent: emit });   // b202S
         notes.push(`${controller.displayName} finds ${name(locateCardInGame(game, id)?.card)}.`);
       }
+      if (spec.untapIfLandsAtLeast && (controller.deck.battlefield || []).filter(c => /\bLand\b/i.test(definitionFor(game, c)?.typeLine || '')).length >= spec.untapIfLandsAtLeast)   // b202S
+        for (const c of controller.deck.battlefield) if ([].concat(bindings[effect.bind] || []).includes(c.instanceId)) c.tapped = false;
       if (spec.shuffle) { const lib = controller.deck.remainingLibrary, top = spec.destination === 'library' ? lib.shift() : null; H.shuffle(lib); if (top) lib.unshift(top); }
       emit({ type: 'library-searched', playerId: controllerId, controllerId });
       return true;
@@ -2895,13 +2898,12 @@ export function gatherRound3(game, ctx, req, bindings, ask, key, title, base, ut
     return true;
   }
   if (req.kind === 'library-search') {
-    const spec = librarySearchSpec(req.text), fits = searchFilter(spec);
-    const m = String(req.text).match(/search your library for up to (\w+)/i);
-    const count = m ? (num(m[1]) || 1) : 1;
+    const spec = librarySearchSpec(req.text, { clause: true }) || { label: 'card' }, fits = searchFilter(spec);   // b202S
+    const count = spec.count || 1;   // b202S
     // Several searches in one resolution (the same mode chosen twice) can't find the same card twice.
     const taken = new Set(Object.entries(bindings).filter(([k]) => k.startsWith('search') && k !== req.bind).flatMap(([, v]) => [].concat(v || [])));
     const rows = (player.deck.remainingLibrary || []).filter(c => fits(util.defOf(game, c)) && !taken.has(c.instanceId));
-    bindings[req.bind] = rows.length ? ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title: `${ctx.sourceName} — search your library`, prompt: `Choose ${count > 1 ? `up to ${count} ${spec.label}s` : `a ${spec.label}`}${spec.optional || count > 1 ? ' (you may choose none)' : ''}.`, options: rows.map(c => util.cardOption(game, c, player, util.defOf(game, c)?.typeLine || '')), min: spec.optional || count > 1 ? 0 : 1, max: Math.min(count, rows.length), searchable: true })) : [];
+    bindings[req.bind] = rows.length ? ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title: `${ctx.sourceName} — search your library`, prompt: `Choose ${count > 1 ? `${spec.exact && !spec.optional ? '' : 'up to '}${count} ${spec.label.replace(/\bcard\b(?!.*\bcard\b)/, 'cards')}` : `a ${spec.label}`}${spec.optional || (count > 1 && !spec.exact) ? ' (you may choose none)' : ''}.`, options: rows.map(c => util.cardOption(game, c, player, util.defOf(game, c)?.typeLine || '')), min: spec.exact && !spec.optional ? Math.min(count, rows.length) : spec.optional || count > 1 ? 0 : 1, max: Math.min(count, rows.length), searchable: true })) : [];
     return true;
   }
   return false;

@@ -589,43 +589,52 @@ function applySearchResult(game, player, obj) {
     }
     return;
   }
-  const found = locate(deck, search.instanceId);
-  if (!found || found.z !== 'remainingLibrary')
-    throw new Error('The selected searched card is no longer in the library');
-  const [searched] = found.a.splice(found.i, 1);
+  // b202S: all the chosen cards go to the destination; Cultivate's split puts the others into the hand.
   const to = search.to || 'hand';
-  searched.zone = to;
-  if (to === 'battlefield') {
-    searched.controllerId = player.playerId;
-    searched.enteredTurn = game.turnNumber;
-    searched.enteredFrom = 'library';
-    searched.controlSinceTurn = game.turnNumber;
-    searched.tapped = !!search.entersTapped;
+  const ids = search.instanceIds?.length ? search.instanceIds : [search.instanceId];
+  const moved = [];
+  for (const [n, id] of ids.entries()) {
+    const found = locate(deck, id);
+    if (!found || found.z !== 'remainingLibrary')
+      throw new Error('The selected searched card is no longer in the library');
+    const [searched] = found.a.splice(found.i, 1);
+    const dest = search.split && n > 0 ? 'hand' : to;
+    searched.zone = dest;
+    if (dest === 'battlefield') {
+      searched.controllerId = player.playerId;
+      searched.enteredTurn = game.turnNumber;
+      searched.enteredFrom = 'library';
+      searched.controlSinceTurn = game.turnNumber;
+      searched.tapped = !!search.entersTapped;
+    }
+    moved.push({ searched, dest });
   }
   const target = deck[zoneKey(to)];
   if (!target)
     throw new Error('Invalid search destination');
   // b122B: "…, then shuffle and put that card on top" (Insatiable Avarice, Old Thrush): shuffle first, the found card goes on top afterwards
-  const shuffledFirst = to === 'library' && search.position === 'top' && !!search.shuffle;
+  const onTop = to === 'library' && search.position === 'top';
+  const shuffledFirst = onTop && !!search.shuffle;
   if (shuffledFirst) {
     shuffleArray(deck.remainingLibrary);
     emit(game, { type: 'library-shuffled', playerId: player.playerId, controllerId: player.playerId });
   }
-  if (to === 'library' && search.position === 'top')
-    target.unshift(searched);
-  else
-    target.push(searched);
+  for (const { searched, dest } of moved) {
+    if (onTop) target.unshift(searched);
+    else deck[zoneKey(dest)].push(searched);
+  }
   if (search.shuffle && !shuffledFirst) {
     shuffleArray(deck.remainingLibrary);
     emit(game, { type: 'library-shuffled', playerId: player.playerId, controllerId: player.playerId });   // b116C
   }
-  if (to === 'battlefield' && search.untapIfLandsAtLeast) {
+  const entering = moved.filter(x => x.dest === 'battlefield').map(x => x.searched);
+  if (entering.length && search.untapIfLandsAtLeast) {
     const landCount = (deck.battlefield || []).filter(x => /\bLand\b/i.test(defFor(game, x)?.typeLine || '')).length;
     if (landCount >= Number(search.untapIfLandsAtLeast))
-      searched.tapped = false;
+      for (const c of entering) c.tapped = false;
   }
-  if (to === 'battlefield')
-    emit(game, { type: 'enters-battlefield', sourceId: searched.instanceId, definitionId: searched.definitionId, controllerId: player.playerId, ownerId: searched.ownerId, typeLine: defFor(game, searched)?.typeLine || '' });
+  for (const c of entering)
+    emit(game, { type: 'enters-battlefield', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: player.playerId, ownerId: c.ownerId, typeLine: defFor(game, c)?.typeLine || '' });
 }
 /** What was chosen as a permanent enters (ops.js askAsEnters): kept on the card, its counters put on. */
 export function applyEntersChoices(game, card, choices) {
