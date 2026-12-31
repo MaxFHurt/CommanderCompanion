@@ -454,6 +454,7 @@ function putSpellOnStack(game, player, action, deck) {
     stackObject.colorCounts = cc; }
   const manaSpent = Object.entries(action.payment || {}).filter(([k]) => !k.startsWith('__')).reduce((n, [, v]) => n + Math.max(0, Number(v || 0)), 0) + (action.payment?.__sourceAssignments || []).length;
   stackObject.manaFrom = [...new Set(player.mana.spentTags || [])];   // the kinds of source the mana came from (Treasure)
+  stackObject.treasureManaB206B = (player.mana.spentTags || []).filter(t => String(t).split(' ').includes('Treasure')).length;   // b206B: Marut counts each mana
   stackObject.manaSpentCount = manaSpent;   // "the amount of mana spent to cast this spell"
   stackObject.convokedB158C = [...new Set((action.payment?.__sourceAssignments || []).filter(a => a.cvkB158C && a.instanceId).map(a => a.instanceId))];   // b158C: the creatures tapped for convoke ("each creature that convoked it")
   emit(game, { type: 'spell-cast', priorCastB135B: priorIsB135B, sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, fromZone: from, ...(card.preparedOf ? { prepared: true } : {}), stackId: stackObject.id, castMode: stackObject.castMode, kicked: !!action.kicked, ...(action.kickCount ? { kickCount: Number(action.kickCount) } : {}) /* b191B */, manaSpent, manaFrom: stackObject.manaFrom, typeLine: defFor(game, card)?.typeLine || '', manaValue: Number(defFor(game, card)?.manaValue ?? defFor(game, card)?.cmc ?? 0) });
