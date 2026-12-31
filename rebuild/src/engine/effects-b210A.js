@@ -74,7 +74,7 @@ export function wholeB210A(text, compileFn, sourceName = 'This card') {
     const spite = l.includes("owner's hand");
     return done([{ kind: 'b210A-spite', mode: spite ? 'bounce' : 'shrink', pickBind: 'keepB210A' }], [
       // Choosing the player is not targeting them; both creatures are targets of that player's.
-      { kind: 'player', bind: 'player0', scope: spite ? 'player' : 'opponent', notTargeted: true, label: spite ? 'Whose two creatures?' : 'Which opponent\u2019s two creatures?' },
+      { kind: 'player', bind: 'player0', scope: spite ? 'player' : 'opponent', notTargeted: true, noAnnounceB210A: true, label: spite ? 'Whose two creatures?' : 'Which opponent\u2019s two creatures?' },
       { kind: 'target', bind: 'target0', scope: 'target creature that player controls', label: 'First creature' },
       { kind: 'target', bind: 'target1', scope: 'target creature that player controls', label: 'Second creature', excludeBind: 'target0' }]);
   }

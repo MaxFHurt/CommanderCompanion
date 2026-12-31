@@ -632,4 +632,43 @@ for (const [n, kind] of [["Tourach's Chant", 'Forest'], ["Thelon's Chant", 'Swam
   moveCard(t.game, f.instanceId, 'battlefield', { onEvent: e => queueTriggers(t.game, e) }); flow(t);
   check('a Plains does nothing', t.P(1).life === l);
 }
+section('the cards\' other lines are really applied');
+for (const [n, k] of [['Clockwork Beast', 7], ['Clockwork Avian', 4]]) {
+  const t = base(); const c = card(t, n);
+  cast(t, c);
+  check(`${n} enters with ${k} +1/+0 counters`, now(t, c).counters?.['+1/+0'] === k, JSON.stringify(now(t, c).counters));
+  now(t, c).enteredTurn = 0; now(t, c).controlSinceTurn = 0;
+  toCombat(t); attack(t, [c]); block(t, []); toEnd(t);
+  check(`${n}: one removed at end of combat after attacking`, now(t, c).counters?.['+1/+0'] === k - 1, JSON.stringify(now(t, c).counters));
+}
+{
+  const t = base(); card(t, 'Kill-Suit Cultist', 'battlefield');
+  toCombat(t);
+  const r = t.ctl.dispatch({ type: 'attack', attacks: [] }, t.as(0)); flow(t);
+  const n = t.ctl.dispatch({ type: 'next-phase' }, t.as(0));
+  check('Kill-Suit Cultist attacks if able', !r.ok || !n.ok, `${r.error} ${n.error} ${t.game.phase}`);
+}
+{
+  const t = base(); const v = card(t, 'Voodoo Doll', 'battlefield'); now(t, v).tapped = true;
+  queueTriggers(t.game, { type: 'upkeep', playerId: pid(t, 0), controllerId: pid(t, 0) }); flow(t);
+  check('Voodoo Doll gets a pin counter in upkeep', now(t, v).counters?.pin === 1, JSON.stringify(now(t, v).counters));
+}
+for (const [n, pays] of [["Tourach's Chant", false], ["Thelon's Chant", false]]) {
+  const t = base(); const c = card(t, n, 'battlefield');
+  queueTriggers(t.game, { type: 'upkeep', playerId: pid(t, 0), controllerId: pid(t, 0) }); flow(t, d => d.options?.some(o => o.id === 'no') ? 'no' : undefined);
+  check(`${n}: sacrificed if unpaid`, grave(t, c), zone(t, c));
+}
+{
+  const t = base(); const cube = card(t, "Delif's Cube", 'battlefield'), a = bear(t, 0, 'A'); cube.counters = { cube: 1 };
+  const err = activate(t, cube, 1, say(a.instanceId));
+  check("Delif's Cube: removes a cube counter to regenerate", !err && !(now(t, cube).counters.cube > 0), `${err} ${JSON.stringify(now(t, cube).counters)}`);
+}
+{
+  const t = base(); const a = bear(t, 0, 'Atk', 2, 2); card(t, 'Scarwood Bandits', 'battlefield', 1);
+  const s = card(t, 'Scarwood Bandits', 'battlefield'); mk(t, 1, 'battlefield', SC('F', 'Basic Land — Forest'));
+  toCombat(t); attack(t, [s]);
+  const b = bear(t, 1, 'B');
+  check('forestwalk: cannot be blocked', !!block(t, [[s, b]]), '');
+}
 done();
+
