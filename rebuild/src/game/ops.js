@@ -73,6 +73,8 @@ import { gatherB196B } from '../engine/effects-b196B.js';   // b196B
 import { gatherB197B } from '../engine/effects-b197B.js';   // b197B
 import { gatherB198B, castTextB198B, revealDragonB198B } from '../engine/effects-b198B.js';   // b198B
 import { gatherB206B, castInfoB206B, beheldB206B } from '../engine/effects-b206B.js';   // b206B
+import { gatherB207B, stripHandAbilityB207B, askBlightB207B } from '../engine/effects-b207B.js';   // b207B
+import { isModifiedB125B } from '../engine/effects-b125B.js';   // b207B
 import { gatherB202A, treasuresB202A } from '../engine/effects-b202A.js';   // b202A
 import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effects-b199A.js';   // b199A
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
@@ -313,6 +315,8 @@ const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice
 export function castText(text, { kicked = false, overload = false, cleave = false, gift = false, bargained = false, teamwork = false, surged = false, awaken = 0, altPaid = '' } = {}) {
   let t = foldDieTablesB118C(String(text || '')).split('\n').filter(line => !/^\s*\([^()]*\)\s*$/.test(line) /* b129A: a line of pure reminder text ("({C} represents colorless mana.)" before "Choose one —") */ && !/^\s*(?:Awaken \d|Gift an? |Splice onto |Dredge \d|Surge|Transmute|Ascend\s*(?:\(|$)|Entwine|Escalate|Replicate|Casualty|Conspire|Bargain|Offspring|Squad|Spree|Kicker|Multikicker|Buyback|Flashback|Escape|Evoke|Dash|Blitz|Overload|Cleave|Foretell|Morph|Megamorph|Disguise|Convoke|Improvise|Emerge|Spectacle|Delve|Affinity for \w+|Undaunted|Cascade|Ripple \d|Storm|Gravestorm|Prowess|Undying|Persist|Cycling|(?:Basic )?[A-Za-z]+cycling|Retrace|Harmonize|Jump-start|Mayhem(?=\s*\{)|Split second|Rebound|Madness|Miracle|Suspend|Plot|Fuse|Reinforce \d|Prowl(?=\s*\{)|Freerunning(?=\s*\{)|Impending \d)\b/i.test(line)).join('\n');   // b126C: Prowl / Freerunning / Impending lines
   t = castTextB198B(t, text, bargained);   // b198B: Voltage Surge, Dragonlord's Prerogative
+  t = stripHandAbilityB207B(t);   // b207B: Elemental Masterpiece
+  if (/may blight \d/i.test(String(text || ''))) t = t.replace(/Choose one\. If this spell's additional cost was paid, choose both instead\./i, 'Choose one. If this spell was blighted, choose both instead.');   // b207B: Pyrrhic Strike (the cost line is dropped below)
   t = t.replace(/Metalcraft — (?=This spell costs \{\d+\} less to cast if you control three or more artifacts\.)/g, '');   // b203B: Stoic Rebuttal
   t = t.replace(/Corrupted — (?=This spell costs \{\d+\} less to cast if an opponent has three or more poison counters\.)/g, '');   // b171B: the ability word goes with its cost line (Distorted Curiosity)
   t = t.replace(/(?:^|\n)Corrupted \u2014 As long as an opponent has three or more poison counters and this card is in your graveyard, it has flashback (?:\{[^}]+\})+\.?/gi, '');   // b187A: Viral Spawning (casting.js adds the graveyard cast)
@@ -645,6 +649,10 @@ function runPlay(game, op, ask) {
     lifeForCost = ask('cost:life-x', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — pay X life`, prompt: 'Choose X: you pay that much life.', min: 0, max: Math.max(0, Number(player.life || 0)) }));
   }
 
+  // b207B: "you may blight N" as an additional cost (Cinder Strike, Pyrrhic Strike), chosen now because the modes depend on it.
+  const blightB207B = faceDown ? null : askBlightB207B(game, player, card, def, ask);
+  if (blightB207B) altPayOps.push({ op: 'blight', id: blightB207B.id, amount: blightB207B.amount });
+
   // The card as cast: face down it is a vanilla 2/2; kicker and overload change what it does.
   const castDef = faceDown ? faceDownDefinition(faceDown) : { ...def, oracleText: castText(def.oracleText, { kicked: kickCount > 0, overload: mode.id === 'overload', cleave: mode.id === 'cleave', gift: !!giftTo, bargained: !!bargainId, teamwork: !!teamworkIds, surged: mode.id === 'surge', altPaid: mode.id, awaken: mode.id === 'awaken' ? Number(mode.awaken || 0) : 0 }) };
   const permanent = !isInstantOrSorcery(castDef);
@@ -658,8 +666,8 @@ function runPlay(game, op, ask) {
       const modal = support.modal, count = modal.repeat ? modal.count : Math.min(modal.count, modal.modes.length);
       // "one or more" (Farewell): any number; "choose both" with a commander (Jeska's Will, Akroma's Will).
       const both = (modal.commanderBoth && controlsACommander(game, player)) || (!!modal.bothCond && checkCondition(game, player.playerId, modal.bothCond, {}) === true /* b157C: Soul Transfer, See Double */);
-      const min = count;
-      let max = modal.oneOrMore ? modal.modes.length : both ? Math.min(2, modal.modes.length) : count;
+      const min = modal.bothIfPaidB207B && blightB207B ? 2 : count;   // b207B: Pyrrhic Strike
+      let max = modal.bothIfPaidB207B && blightB207B ? 2 : modal.oneOrMore ? modal.modes.length : both ? Math.min(2, modal.modes.length) : count;
       // Entwine: pay the entwine cost to choose all modes.
       let entwined = false;
       if (extras.entwine && !modal.repeat) {
@@ -730,6 +738,7 @@ function runPlay(game, op, ask) {
     }
   }
   const bindings = addCost?.kind === 'life-x' ? { X: lifeForCost } : altPayX != null ? { X: altPayX } : {};
+  if (blightB207B) bindings.blightedB207B = true;
   if (splicedB201B.length) bindings.splicedB201B = splicedB201B;   // b201B
   // Addendum: "If you cast this spell during your main phase" (checked as it resolves).
   if (game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase)) bindings.castInMain = true;
@@ -894,7 +903,7 @@ function runPlay(game, op, ask) {
   { const ri = !permanent && card.zone === 'hand' ? (player.temporaryPermissions || []).findIndex(x => x?.kind === 'b157A-next-return') : -1; if (ri >= 0) { player.temporaryPermissions.splice(ri, 1); if (to === 'graveyard') to = 'hand'; } }   // b157A: Soulfire Grand Master, the next instant or sorcery cast from hand returns to hand as it resolves
   const fixed = permanent && !faceDown ? [...new Set(tapManaAbilities(def).flatMap(a => a.options))] : [];
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
-  if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
+  if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; bindings.sacrificedModifiedB207B = !!isModifiedB125B(game, sac); } }   // b177C: Agency Coroner; b207B: Lethal Throwdown
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
   if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
   if (extras.multikicker) bindings.timesPaidB201A = kickCount;   // b201A: Taste of Paradise
@@ -1950,6 +1959,7 @@ function runResolve(game, op, ask) {
   delete bindings.b197BplanFor; delete bindings.b197Bpay;   // b197B
   gatherB198B(game, top, player, bindings, ask);   // b198B
   gatherB206B(game, top, player, bindings, ask);   // b206B
+  gatherB207B(game, top, player, bindings, ask);   // b207B
   gatherB199A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199A
   gatherB202A(game, top, player, bindings, ask);   // b202A
   gatherB205A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b205A
