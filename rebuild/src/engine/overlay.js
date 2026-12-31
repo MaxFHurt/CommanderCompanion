@@ -101,6 +101,8 @@ export function withOverlay(card, def) {
   if (def && /Class|Level up/.test(`${def.typeLine}${String(def.oracleText || '').slice(0, 12)}`)) def = leveled(card, def);
   if (def && card?.entry) { def = applyEntry(def, card.entry); if (card.entry.land) { def = { ...def }; applyLandType(def, card.entry.land); } }   // the choices of "As this enters, …" (entry.js)
   if (def && card?.b182Cflood && Number(card.counters?.flood || 0) > 0) { def = { ...def }; applyLandType(def, { types: ['Island'] }); }   // b182C: Aquitect's Will
+  // b204C: a Case's "Solved —" abilities exist only while it is solved (cases-b204C.js).
+  if (def && card?.zone === 'battlefield' && /\bCase\b/.test(String(def.typeLine || ''))) def = { ...def, oracleText: String(def.oracleText || '').replace(card.solved ? /^Solved — /gm : /(?:\n|^)Solved — [^\n]*/g, '') };
   // Abilities granted in quotes by an Aura, Equipment or anthem ('Equipped creature has "{T}: …"'), kept on the card by
   // attachments.js syncAttachments.
   if (def && card?.grantedText?.length) def = { ...def, oracleText: [def.oracleText, ...card.grantedText].filter(Boolean).join('\n') };

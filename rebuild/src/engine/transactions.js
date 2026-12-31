@@ -159,6 +159,7 @@ function leaveBattlefield(card, to = 'graveyard') {
   delete card.attacking;
   delete card.blocking;
   delete card.unlockedFaces;   // Room doors lock again
+  delete card.solved;   // b204C: a new object is an unsolved Case
   clearCastState(card, to);
   return last;
 }
@@ -1054,6 +1055,7 @@ export function createTransactionEngine(game) {
           delete card.attacking;
           delete card.blocking;
           delete card.unlockedFaces;   // Room doors lock again
+          delete card.solved;   // b204C: a new object is an unsolved Case
         }
         clearCastState(card, action.to);
         const wasTappedBeforeMove = !!card.tapped;

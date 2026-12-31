@@ -1,4 +1,5 @@
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
+import { noteB204C } from './cases-b204C.js';   // b204C
 import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
 import { noteB200A } from './effects-b200A.js';   // b200A
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
@@ -940,6 +941,7 @@ function dueDelayedTriggers(game, event) {
 function tallyTurn(game, event) {
   const type = event?.type;
   tallyB114(game, event);
+  noteB204C(game, event);   // b204C: what Case conditions count
   tallyB135C(game, event);   // b135C
   tallyB136C(game, event);   // b136C
   tallyB138A(game, event);   // b138A: Ennis

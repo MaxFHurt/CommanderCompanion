@@ -925,6 +925,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
   const reasons = [...base.reasons];
   if (!player)
     reasons.push('The activating player is unavailable.');
+  if (/^Solved — /.test(String(ability?.text || ability?.cost || '')) && !instance?.solved) reasons.push('This Case is not solved yet.');   // b204C
   if (ability?.sacrificesSelf && instance?.zone !== 'battlefield')
     reasons.push('The source permanent is no longer on the battlefield to sacrifice.');
   const cost = String(ability?.cost || '');

@@ -7,6 +7,7 @@ import { castCopyB187C } from './effects-b187C.js';   // b187C
 import { compileEffectText, definitionFor } from './effects.js';
 import { keywordTriggersB119C, finalChapterExtraB119C } from './effects-b119C.js';
 import { keywordTriggersB49 } from './keyword-triggers-b49.js';
+import { caseTriggerB204C } from './cases-b204C.js';   // b204C
 import { keywordTriggersB126C } from './effects-b126C.js';   // b126C
 
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
@@ -41,6 +42,7 @@ export function keywordTriggers(game, row, event) {
   const self = event.sourceId === card.instanceId;
   const add = (id, text, effect, extra = {}) => out.push({ id: `keyword-${id}`, text, trigger: '', effect, modes: [], builtin: true, ...extra });
   const onField = row.zone === 'battlefield' && !row.lastKnown;
+  caseTriggerB204C(game, row, event, add);   // b204C: Cases solve at their controller's end step
 
   if (onField && event.type === 'spell-cast' && event.controllerId === row.player.playerId && !/Creature/i.test(event.typeLine || '') && hasKeyword(d, 'Prowess'))
     add('prowess', 'Prowess — this creature gets +1/+1 until end of turn.', 'This creature gets +1/+1 until end of turn.');

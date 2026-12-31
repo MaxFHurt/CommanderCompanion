@@ -1,4 +1,5 @@
 import { searchSpecExact } from '../game/library-search.js';   // b202S
+import { isCaseB204C, parseToSolveB204C, caseGapsB204C } from './cases-b204C.js';   // b204C
 import { staticB198C } from './effects-b198C.js';   // b198C
 import { expandShortNameB125C } from './effects-b125C.js';   // batch 15 review: trigger texts use the expanded short name, so static lines must too
 // Commander Companion V0.7.27 capability classifier.
@@ -167,6 +168,7 @@ function staticLines(definition) {
 export function staticAbilitySupport(definition) {
   const rows = [];
   for (const line of staticLines(definition)) {
+    if (/^To solve — /.test(line) && isCaseB204C(definition) && parseToSolveB204C(definition.oracleText)) { rows.push({ text: line, supported: true, family: 'case' }); continue; }   // b204C
     if (/^As .* enters/i.test(line) || /enters(?: the battlefield)? tapped/i.test(line) || /enters(?: the battlefield)? with .* counters? on it/i.test(line)) {
       rows.push({ text: line, supported: true, family: 'replacement/entry' });
       continue;
@@ -239,6 +241,9 @@ export function unreadEntryLines(definition) {
     && !asEntersChoiceSpec({ oracleText: l }) && !isTextSwapLine(l) && !isEntryLine(l) && !/^As (?:this land|The Black Gate) enters(?: the battlefield)?, you may pay \d+ life\. If you don['’]t, it enters(?: the battlefield)? tapped\.?$/i.test(l));
 }
 export function analyzeDefinitionSupport(definition) {
+  // b204C: a Case is judged as it reads once solved (overlay.js strips "Solved — "), and only when its To solve condition is read.
+  const caseUnread = isCaseB204C(definition) && !parseToSolveB204C(definition.oracleText);
+  if (isCaseB204C(definition)) definition = { ...definition, oracleText: String(definition.oracleText).replace(/^Solved — /gm, '') };
   const report = analyzeDefinitionSupportRaw(definition), name = definition?.name;
   for (const a of report.activated) if (a.supported && !COUNTING_COST.test(a.ability?.cost || '') && /\bthat (?:many|much)\b/i.test(a.ability?.effect || '') && readsMissingAmountB114(compiledOf(a.ability.effect, name))) { a.supported = false; a.noAmount = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
   for (const t of report.triggers) if (t.supported && NO_AMOUNT_TRIGGER.test(t.trigger || '') && /\bthat (?:many|much)\b/i.test(t.effect || '') && !/mana symbols? in its mana cost/i.test(t.trigger || '') /* b121C: Namor reads the symbols (ops.js triggerBindings) */ && !/mana value equal to the number of [a-z+\/0-9-]+ counters on this/i.test(t.trigger || '') /* b163B: Imminent Doom "that much" is the spell's mana value (ops.js) */ && readsMissingAmountB114(compiledOf(t.effect, name))) { t.supported = false; t.noAmount = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
@@ -292,7 +297,8 @@ export function analyzeDefinitionSupport(definition) {
   if (/\bexile a card from your graveyard for each 1 damage prevented this way\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Replacement: damage prevented this way is not applied');
   if (report.spell?.supported && report.spell.compiled && /\bthat (?:many|much)\b/i.test(String(definition?.oracleText || '')) && readsMissingAmountB114(report.spell.compiled.effects)) { report.spell = { ...report.spell, supported: false, reasons: ['"that many" has no amount to read in a spell'] }; report.unsupported.push(`Spell: ${report.spell.reasons[0]}`); }
   for (const l of unreadEntryLines(definition)) report.unsupported.push(`Other: not carried out as it enters: ${l}`);
-  if (/\bCase\b/.test(String(definition?.typeLine || '')) && /(?:^|\n)Solved —/.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: a Case is never solved by the game, so its Solved ability would work unsolved.');   // batch 93 review (Case of the Locked Hothouse …)
+  if (caseUnread) report.unsupported.push('Other: the Case\'s "To solve" condition is not read, so it is never solved by the game.');   // b204C
+  if (isCaseB204C(definition)) report.unsupported.push(...caseGapsB204C(report.unsupported));   // b204C: Locked Hothouse, Pilfered Proof, Gorgon's Kiss
   report.fullyAutomated = report.unsupported.length === 0; report.guidedFallbackAvailable = report.unsupported.length > 0;
   return report;
 }

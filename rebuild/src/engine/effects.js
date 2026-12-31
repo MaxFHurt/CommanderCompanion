@@ -1,5 +1,6 @@
 // Commander Companion V0.7.27 shared Oracle-effect resolver.
 // Design rule: an automated effect must mutate authoritative game state or fail loudly.
+import { applySolveB204C, compileVolleyB204C } from './cases-b204C.js';   // b204C
 import { withOverlay } from './overlay.js';
 import { copiedEntry, damageStopped, loyaltyAfterDamage } from './entry.js';
 import { dropTextBox } from './text-box.js';   // Deadpool's exchanged text box
@@ -430,6 +431,7 @@ function resetOnZoneChange(card) {
   dropTextBox(card);   // Deadpool's exchange ends for this permanent
   delete card.temporaryGrants;   // granted abilities end; grantedText stays for last-known information (dies triggers)
   delete card.exhaustedB128;   // batch 18 review: a new object may use its exhaust abilities again
+  delete card.solved;   // b204C: a new object is an unsolved Case
   delete card.resolvedB197A;   // b197A: Gimli counts its ability's resolutions per object
   delete card.renowned; delete card.echoDone; delete card.tributePaid; delete card.copyOf; delete card.copyDef; delete card.copyUntilTurn; delete card.gySeen;   // a new object
   card.tapped = false;
@@ -1556,6 +1558,16 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b200C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB200C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b200C
+    if (effect.kind === 'b204C-volley') {   // b204C: each creature you control is the source of its own damage
+      const source = bindings.sourceId;
+      for (const c of [...(game.players.find(p => p.playerId === controllerId)?.deck?.battlefield || [])]) {
+        if (c.phasedOut || !/\bCreature\b/.test(definitionFor(game, c)?.typeLine || '')) continue;
+        bindings.sourceId = c.instanceId;
+        notes.push(...applyEffectsUnsafe(game, controllerId, [{ kind: 'damage', amount: effect.amount, bind: effect.bind }], bindings));
+      }
+      bindings.sourceId = source; continue;
+    }
+    if (effect.kind === 'b204C-solve') { applySolveB204C(game, controllerId, bindings, notes); continue; }   // b204C
     if (effect.kind === 'b198C-tax') { applyTaxB198C(game, controllerId, effect, bindings, notes); continue; }
     if (effect.kind === 'b198C-treasures') { const n = treasureCountB198C(game, controllerId); if (n) notes.push(...applyEffectsUnsafe(game, controllerId, [{ ...effect.token, amount: n }], bindings)); else notes.push('No opponent controls a creature with power 4 or greater: no Treasures.'); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b153B-') && applyB153B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, who = controllerId) => notes.push(...applyEffectsUnsafe(game, who, fx, bindings)))) continue;   // b153B
@@ -2536,7 +2548,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       continue;
     }
     if (effect.kind === 'suspect') {
-      const id = effect.bind === 'sourceId' ? bindings.sourceId : effect.bind === 'lastTarget' ? (bindings.lastTargetId || bindings.target0) : bindings[effect.bind];
+      const id = effect.bind === 'sourceId' ? bindings.sourceId : effect.bind === 'lastTarget' ? (bindings.lastTargetId || bindings.target0 || [...(bindings.lastCreated || [])].pop()) /* b204C: "create a token and suspect it" (Stashed Skeleton) */ : bindings[effect.bind];
       const hit = id ? locateCardInGame(game, id) : null;
       if (!hit || hit.zone !== 'battlefield') { notes.push('Nothing is suspected.'); continue; }
       if (cannotSuspectB198A(game, hit.card)) { notes.push(`${cardName(game, hit.card)} can\u2019t become suspected.`); continue; }   // b198A
@@ -4461,6 +4473,8 @@ export function compileEffectText(text, opts = {}) {
       const per = Number(scal[3] ?? scal[2]), base = scal[3] != null ? Number(scal[2]) : 0;
       return { ...made, effects: made.effects.map(e => (e === setX ? { ...e, amount: { kind: 'sum', parts: [base, { kind: 'times', n: per, of: setX.amount }] } } : e)) };
     }
+    const volley = compileVolleyB204C(text);   // b204C
+    if (volley) return volley;
     let r = compileEffectTextB57R(text, opts);
     r = spellBounceB198B(r);   // b198B: "Return target spell to its owner's hand" offered no target (a permanent lookup)
     // batch 73 review: "up to one target creature and up to one target land" became ONE target whose scope swallowed the second (Kiora, Restoration Specialist, Pull from the Deep, Retrieve…): by hand

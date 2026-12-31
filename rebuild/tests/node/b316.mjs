@@ -361,9 +361,9 @@ run('any-number searches', () => {
   check('Hulk-style trigger by hand', !mk('Test Hulk', 'Creature — Golem', 'When this creature dies, search your library for any number of creature cards with total mana value 6 or less, put them onto the battlefield, then shuffle.'));
   check('a plain one-card search still reads', mk('Test Tutor', 'Artifact', '{2}, {T}: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'));
 });
-section('batch 93 review: Cases are never solved, so they stay by hand');
+section('batch 93 review, b204C: a Case whose To solve condition is not read stays by hand');
 run('Cases', () => {
-  const d = scryfallToDefinition({ name: 'Case of the Test', type_line: 'Enchantment — Case', oracle_text: 'When this Case enters, draw a card.\nTo solve — You control seven or more lands. (If unsolved, solve at the beginning of your end step.)\nSolved — {T}: Add {G}.', mana_cost: '{1}{G}', cmc: 2, colors: ['G'], color_identity: ['G'], legalities: { commander: 'legal' } });
+  const d = scryfallToDefinition({ name: 'Case of the Test', type_line: 'Enchantment — Case', oracle_text: 'When this Case enters, draw a card.\nTo solve — You have visited every plane. (If unsolved, solve at the beginning of your end step.)\nSolved — {T}: Add {G}.', mana_cost: '{1}{G}', cmc: 2, colors: ['G'], color_identity: ['G'], legalities: { commander: 'legal' } });
   check('a Case is by hand', !analyzeDefinitionSupport(d).fullyAutomated);
 });
 done();
