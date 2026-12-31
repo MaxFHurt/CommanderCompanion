@@ -30,6 +30,10 @@ Review: "target creature with a +1/+1 counter on it" offered any creature (requi
 expectation updated; V4/freeze-check.sh now allows tests b4NN.
 Leads: "without horsemanship" targets are not filtered; collect-evidence abilities show as usable with too little in the
 graveyard (legal.js); "Choose one —" activated abilities count as unread even when every mode compiles.
+## Version 1.0.45 live (31 Dec, build 1.0.0-rebuild.174, Deck Builder 276)
+
+Batch on 1.0.44: card batches 89-98 (claude/project-thread-049nky 5de3a8e9; entries below, incl. library searches and "Deck Builder plan facts after the card batches") and old test misses plus v4/health.js follow the app (claude/project-thread-0g3ect cffdb32c). Earlier candidates: with 5solgq f6e69092 UI-USE-01 failed (5solgq, pamvs6, io0cop wait for 1.0.46); f2a0e509 (89-92) failed UI-B142-02 (plan facts lost for ~90 cards; Aaron 14:09Z held the release until fixed); e3611e57 (89-97) failed node b129, b344, b389 (readers too wide in batches 96-97), fixed in 5de3a8e9.
+- Tests: full run on 337f25a7 passed: every node suite (286 files), soak 40 x3 0 problems, Deck Builder UI 216/217 (UI-STATS-01, known flaky, passes alone), accept 39/39, semantics 64/0, genhealth 0 of 8, flows_ui 34/34, game/try/saves/twodev/online/offline all pass, devices_ui 1854/1854; quick 13/13; health.js 24/24; gate clash pass, S21-a freeze-check fails on main too (freeze ended).
 
 ## Card rules long tail: three test files fixed for release 1.0.45 (31 Dec, branch claude/project-thread-049nky)
 
@@ -230,6 +234,18 @@ Test b316 "control durations". Quick tests: about 250 test files pass (A, B, C).
 
 Aaron 31 Dec 04:42Z: regenerating picks on iPhone showed a page cut off at Filters. Cause: in Safari's engine the Build panel kept its old height when a section inside it opened, and .app clipped everything below. Fix (claude/project-thread-1b5lqx 8ab8adc3): 4 CSS lines in deck/index.html phone-only media blocks; check script deck/tools/tests/suite/webkit-panel.py (WebKitGTK: cut-off 853 px on 1.0.43, 0 after). Shipped alone on quick checks.
 - Tests: Deck Builder quick 13/13 on the stamped build; WebKitGTK panel check by the fix thread (phone upright and sideways 0 px cut off, iPad portrait unchanged).
+## Next release — old test misses and the deck health tool brought up to date (31 Dec, branch claude/project-thread-0g3ect, tests and tools only)
+
+No app file changed; on 1.0.43 (7e0b728c). Every one was the test or the tool, not the app:
+- flows_ui "Commander Companion header": the title names the screen since the visual rebuild (ui/views.js), so a seat's Deck Builder button shows My Decks. The test now
+  checks the logo and that title. 34/34.
+- semantics "Selvala …": a repeating draw for every player keeps the draw job (owner, 28 Nov). "Looting is filtering": looting is still read as filtering, but the rules
+  reading adds the draw job (UP.v2r draw+). The test now states both. 64/0.
+- v4/health.js read 4 of 24 because it counted "too many" as a problem, which Aaron left as a warning (28 Dec, UP.hOver 0). It and genhealth.js now share one reading of the
+  Health tab (v4/healthread.js); too many is listed as "over". 24 of 24 healthy; a deck stripped of draw and lands still reads as a problem.
+- Open (idea lootdraw, Aaron's choice): 181 cards count as card draw for looting alone. Left out in a trial, 11 of 13 built decks changed, scores moved -3 to +2, none fell
+  short on draw.
+- Not run: full suites. V4/freeze-check.sh (S21-a) still fails: it guards a freeze that ended 6 Dec; not touched.
 
 ## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
 

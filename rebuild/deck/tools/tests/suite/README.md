@@ -52,7 +52,7 @@ UP='{"strPopW":0}' before any of them (and bench.js) sets the blend. Owner, 21 N
 
     node accept.js ../candidate | tail -1           # acceptance: 39 passed, 0 failed
     AIMS=edh node accept.js ../candidate | tail -1  # same, aimed at EDHREC themes
-    node semantics.js ../candidate | tail -1        # card roles: 44 passed
+    node semantics.js ../candidate | tail -1        # card roles: 64 passed
     node claims.js ../candidate every               # every reason shown on a card is true: FALSE 0
     node cisweep.js ../candidate                    # nothing outside colour identity: outsideIdentity 0
     node scheck.js ../candidate | tail -1           # no suggested swap lowers the deck score: bad 0
