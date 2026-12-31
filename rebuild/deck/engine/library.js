@@ -455,6 +455,8 @@ const AIM_TEXT = {
   graveyard: c => isReanimEngine(c) || REANIM_PLAN.test(c.o || '') || ENTOMB_PLAN.test(c.o || ''),
   clones: c => !!tags(c).th.clones || copiesMore(c)
 };
+// Any card that discards counts for the discard plan it fits (strats.js discards; owner, 31 Dec), below the cards its players run
+const AIM_PART = {discard: 'opp', 'self-discard': 'self', looting: 'self', madness: 'self'};
 function matchAim(c, key, tribe) {
   if (isPlanAim(key)) return planAim(c, key);   // a game plan read from the deck's cards (plans.js, UP.planList)
   if (isPackAim(key)) return packFit(c, key);   // a plan with everything it needs (packs.js)
@@ -463,11 +465,12 @@ function matchAim(c, key, tribe) {
       x = m && edhOf(m, c),
       all = EDH.map && edhOf(EDH.map, c);
     if (UP.aimText && m && AIM_TEXT[key.slice(4)] && AIM_TEXT[key.slice(4)](c)) return 1;
-    if (!x || x.inc < 0.2) return 0;
+    const part = UP.aimText && m && AIM_PART[key.slice(4)] && discards(c)[AIM_PART[key.slice(4)]] ? 0.7 : 0;
+    if (!x || x.inc < 0.2) return part;
     // A card that is a core piece of the theme (in UP.dom of its decks or more) fits it even when it is just as common across
     // all of this commander's decks (Zombie lords for Gisa, whose players mostly build Zombies anyway).
     if (UP.dom && x.inc >= UP.dom && x.inc >= (all ? all.inc : 0)) return 1;
-    return x.inc >= (all ? all.inc : 0) + 0.05 ? 1 : 0;
+    return x.inc >= (all ? all.inc : 0) + 0.05 ? 1 : part;
   }
   if (key === 'tribal') {
     if (!tribe) return 0;

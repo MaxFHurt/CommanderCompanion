@@ -304,6 +304,19 @@ shouldn't outweigh a good ramp spell replacing a poor one."
   Health fixes, money to spend, the card window, Card search, the Buy List, Versions, builds from your cards and Decks you can build.
 - Tests: UI-INUSE-01 new, COL-31 to 35 new, UI-CS-OWN-01 and UI-B112-01 updated; 18 related screen tests pass. Full run not done.
   v4/architect.js ARH-01 fails the same way without this change.
+## Next release — every card that discards counts for a discard plan (branch claude/project-thread-p776rh, 31 Dec 2026, on 1.0.44)
+
+Aaron, 31 Dec, declining idea lootdraw: "This still allows players to get through more cards and they draw. Leave it and count any card that
+discards towards discard game plans." Looting stays card draw. discards(c) (engine/strats.js) reads who a card makes discard: 215 more cards
+count for Discard your own cards (looters worded "up to two", connive, Blood tokens, wheels, lands), 77 more for Hand disruption (each player
+or opponent loses "... or discards a card", ward—discard). Hand disruption counts those at 0.7, so Thoughtseize still comes first; EDHREC's discard,
+self-discard, looting and madness themes read them too (AIM_PART). Ward—Discard no longer counts as discarding your own cards (13 cards). Not
+counted: cards that only discard themselves (cycling has its own plan).
+Decks finished before and after: four with a discard mechanic picked changed by 5 to 12 cards and hold about as many discard cards; Gonti with
+the whole Hand disruption plan and the decks without a discard plan did not change.
+Quick check: accept 39/39, semantics 61/2 (same two as before), v4/strats.js, Apex upgrade bench identical, UI STRAT-01, SUM-01, PACK-01 and
+PLANPICK-01 pass. No full run, generator bench or devices_ui (batch run).
+What's new: "Every card that discards now counts toward your discard plans, for your own hand or your opponents'."
 
 ## Version 1.0.44 live (31 Dec, build 1.0.0-rebuild.173, Deck Builder 275), hotfix
 

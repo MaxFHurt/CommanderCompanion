@@ -52,7 +52,7 @@ const PACKS = {
   graveyard: {label: 'Graveyard value', group: 'grave', parts: [['Using cards from your graveyard', 9, ['graveyard', 'castgrave', 'delirium'], c => pickFit(c, 'castgrave') >= 1 || pickFit(c, 'delirium') >= 1 || /\b(?:from|in) your graveyard\b/i.test(c.o || '')], ['Filling your graveyard', 7, ['selfmill', 'selfdiscard'], packFeed('mill', 'dis')], ['Getting cards back', 4, ['reanimator'], c => feeds(c).recur || planJobDid(c, 'reanimator')]]},
   // ----- disrupt
   annoy: {label: 'Annoy the whole table', group: 'disrupt', parts: [['Steady trouble for every opponent', 12, ['annoy', 'groupslug', 'pingers', 'curses'], c => pickFit(c, 'annoy') >= 1 || feeds(c).table], ['Taking cards from their hands', 3, ['discard']], ['Taxes and forced attacks', 3, ['taxes', 'forced']]]},
-  discard: {label: 'Hand disruption (discard)', group: 'disrupt', parts: [['Making opponents discard', 14, ['discard']], ['Punishing empty hands and draws', 3, ['drawpunish', 'hellbent'], c => pickFit(c, 'drawpunish') >= 1 || /\bfewer cards in hand\b|opponent[^.\n]*no cards in hand|whenever (?:an opponent|a player) discards/i.test(c.o || '')], ['Everyone throws their hand away', 2, ['wheels']]]},
+  discard: {label: 'Hand disruption (discard)', group: 'disrupt', parts: [['Making opponents discard', 14, ['discard'], c => pickFit(c, 'discard') >= 0.7], ['Punishing empty hands and draws', 3, ['drawpunish', 'hellbent'], c => pickFit(c, 'drawpunish') >= 1 || /\bfewer cards in hand\b|opponent[^.\n]*no cards in hand|whenever (?:an opponent|a player) discards/i.test(c.o || '')], ['Everyone throws their hand away', 2, ['wheels']]]},
   taxes: {label: 'Slow everyone down (stax)', group: 'disrupt', parts: [['Taxes and locks', 14, ['taxes', 'hexed', 'stun']], ['Land destruction', 0, ['landkill']]]},
   control: {label: 'Control', group: 'disrupt', parts: [['Counterspells and removal', 14, ['control', 'counterspells', 'removal']], ['Card draw', 7, ['draw'], packRole('draw')], ['Playing on opponents’ turns', 3, ['flash']]]},
   milling: {label: 'Mill opponents', group: 'disrupt', parts: [['Milling opponents', 14, ['milling']], ['Using their graveyards', 3, ['reanimator', 'steal'], c => /(?:from|in) (?:an opponent's|opponents'|a|any|that player's) graveyards?/i.test(c.o || '')]]},
@@ -197,6 +197,8 @@ function packFit(c, a) {
     // tokens of another kind
     if (id === 'tokens' && tok.length && does[0] !== 0) return does.length ? PACK_PART : matchAim(c, 'tokens', '') >= 1 ? 0.5 : 0;
   }
+  // a card that makes opponents discard on the side counts, below the ones built for it (strats.js discards)
+  if (id === 'discard' && does.length === 1 && does[0] === 0 && pickFit(c, 'discard') < 1) return PACK_PART;
   // the first part, and whatever the single mechanic at the plan's heart counts in full (a search that fills the graveyard)
   if (does[0] === 0 || matchAim(c, packCore(packId(a)), '') >= 1) return 1;
   const s = aimSlug(a);

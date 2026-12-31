@@ -847,6 +847,8 @@ function ownAim(c, slug, ctx) {
   if (slug === 'combo') return !!(ctx && typeof comboFor === 'function' && comboFor(c, ctx));
   if (slug === 'control') return tg.roles.has('counter') || tg.roles.has('removal') || tg.roles.has('wipe');
   if (OWN_ROLE[slug]) return tg.roles.has(OWN_ROLE[slug]);
+  if (slug === 'discard' && discards(c).opp) return true; // strats.js: who a card makes discard
+  if ((slug === 'self-discard' || slug === 'looting') && discards(c).self) return true;
   if (OWN_RE[slug]) return OWN_RE[slug].test(o) || (slug === 'equipment' && /Equipment/.test(t));
   if (slug === 'legends') return /\bLegendary\b/.test(t) || /\blegendary\b/i.test(o);
   if (slug === 'artifacts') return /\bArtifact\b/.test(t) || /\bartifacts?\b/i.test(o);
