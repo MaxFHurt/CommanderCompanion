@@ -284,6 +284,7 @@ import { wholeB208A, applyB208A } from './effects-b208A.js';   // b208A
 import { wholeB209A, applyB209A, replaceDiscardB209A } from './effects-b209A.js';   // b209A
 import { wholeB209B, applyB209B } from './effects-b209B.js';   // b209B
 import { wholeB209C, applyB209C } from './effects-b209C.js';   // b209C
+import { wholeB210B, applyB210B, noteDamageB210B, preventedB210B, tickB210B } from './effects-b210B.js';   // b210B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -1053,7 +1054,8 @@ function applyProliferate(game, controller, effect, bindings, notes) {
   notes.push(`${controller.displayName} proliferates.`);
   emit(bindings, { type: 'proliferated', playerId: controller.playerId, controllerId: controller.playerId });
 }
-export function preventDamage(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; const hit = locateCardInGame(game, targetId); if (left > 0 && hit?.zone === 'battlefield' && Number(hit.card?.counters?.shield || 0) > 0) {
+export function preventDamage(game, targetId, amount, sourceId = null) { const dealtB210B = preventDamageB210B(game, targetId, amount, sourceId); noteDamageB210B(game, targetId, sourceId, dealtB210B); return dealtB210B; }   // b210B: what dealt damage this turn
+function preventDamageB210B(game, targetId, amount, sourceId) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; const hit = locateCardInGame(game, targetId); if (left > 0 && hit?.zone === 'battlefield' && Number(hit.card?.counters?.shield || 0) > 0) {
   hit.card.counters.shield = Math.max(0, Number(hit.card.counters.shield) - 1);
   return 0;
 } for (const shield of game.damagePrevention || []) {
@@ -1070,6 +1072,7 @@ export function preventDamage(game, targetId, amount, sourceId = null) { let lef
   if (shield.b192A) preventedB192A(game, shield, sourceId, used);   // b192A: Deflecting Palm
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: the damage is dealt to the redirect target instead
   if (shield.b207A) preventedB207A(game, shield, used, queueB207A);   // b207A: Awe Strike
+  if (shield.b210B) preventedB210B(game, shield, sourceId, used);   // b210B
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 // Last-known information about the card an effect just moved, for follow-up sentences such as
 // "Its controller gains life equal to its power."
@@ -1103,6 +1106,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
   prepareBindings(game, bindings);
   for (let effect of effects || []) {
     if (bindings.__logWrapped) bindings.__fxSeq++;   // which instruction an event came from ("that many" after it: effects-b114.js)
+    tickB210B(game);   // b210B: "the next time" shields (one instruction = one damage event)
     if (effect.soft && effect.bind && !effect.targetId && effect.kind !== 'copy-stack') { const id = bindings[effect.bind]; const h = id && locateCardInGame(game, id); if (!h || h.zone !== 'battlefield') { notes.push('It is no longer on the battlefield.'); continue; } }
     // "Its controller creates …": remember who controlled the target before it moves, then do it for them.
     if (effect.optionalTarget && effect.bind && !bindings[effect.bind]) { notes.push('No target was chosen.'); continue; }
@@ -1589,6 +1593,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b209A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB209A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings))); continue; }   // b208A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b208B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB208B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b208B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b209C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB209C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b209C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b210B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB210B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b210B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b200C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB200C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b200C
     if (effect.kind === 'b204C-volley') {   // b204C: each creature you control is the source of its own damage
       const source = bindings.sourceId;
@@ -4709,6 +4714,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w99C = typeof text === 'string' ? wholeB199C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w99C) return w99C; }   // b199C
   { const w97C = typeof text === 'string' ? wholeB207C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w97C) return w97C; }   // b207C
   { const w09C = typeof text === 'string' ? wholeB209C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w09C) return w09C; }   // b209C
+  { const w10B = typeof text === 'string' ? wholeB210B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w10B) return w10B; }   // b210B
   { const w08A = typeof text === 'string' ? wholeB208A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w08A) return w08A; }   // b208A
   { const w09A = typeof text === 'string' ? wholeB209A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w09A) return w09A; }   // b209A
   { const w90C = typeof text === 'string' ? wholeB190C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w90C) return w90C; }   // b190C
