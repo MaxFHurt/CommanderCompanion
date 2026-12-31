@@ -267,6 +267,7 @@ import { wholeB202C, applyB202C } from './effects-b202C.js';   // b202C
 import { wholeB203A, applyB203A } from './effects-b203A.js';   // b203A
 import { wholeB203B, applyB203B, emblemIndestructibleB203B } from './effects-b203B.js';   // b203B
 import { wholeB203C, applyB203C } from './effects-b203C.js';   // b203C
+import { wholeB204B, applyB204B, uncounterableB204B } from './effects-b204B.js';   // b204B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -1549,6 +1550,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b203A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB203A(game, controllerId, effect, bindings, notes, (fx, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b203A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b203B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB203B(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b203B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b203C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else { const run = (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)); run.emit = e => emit(bindings, e); run.power = c => effectivePower(c, definitionFor(game, c), game); applyB203C(game, controllerId, effect, bindings, notes, run); } continue; }   // b203C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b204B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB204B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b204B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b200C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB200C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b200C
@@ -2585,7 +2587,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
       const i = (game.stack || []).findIndex(x => x.id === stackId);
       if (i < 0)
         throw new Error('The targeted spell is no longer on the stack.');
-      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, game.stack[i].card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '').replace(/[^\n.]*\bIf [^\n]*?, this spell can'?t be countered[^\n]*/gi, '') /* batch 76 review: Banefire, Exquisite Firecraft, Dragonlord's Prerogative are conditional */ /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, game.stack[i]) /* b186C: Demonfire hellbent */)) {
+      if (game.stack[i].kind === 'spell' && (game.stack[i].cantBeCountered || /This spell can'?t be countered/i.test(String(definitionFor(game, game.stack[i].card)?.oracleText || '').replace(/Hellbent \u2014 [^\n]*/g, '').replace(/[^\n.]*\bIf [^\n]*?, this spell can'?t be countered[^\n]*/gi, '') /* batch 76 review: Banefire, Exquisite Firecraft, Dragonlord's Prerogative are conditional */ /* b186C: Demonfire's is conditional */) || uncounterableB186C(game, game.stack[i]) /* b186C: Demonfire hellbent */ || uncounterableB204B(game, game.stack[i]) /* b204B: Taigam */)) {
         notes.push(`${game.stack[i].label || cardName(game, game.stack[i].card)} can't be countered.`);
         continue;
       }
@@ -4498,6 +4500,7 @@ export function compileEffectText(text, opts = {}) {
 function compileEffectTextB57R(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
   { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
+  { const w04B = typeof text === 'string' ? wholeB204B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w04B) return w04B; }   // b204B
   { const w03B = typeof text === 'string' ? wholeB203B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w03B) return w03B; }   // b203B
   { const w02C = typeof text === 'string' ? wholeB202C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w02C) return w02C; }   // b202C
   { const w03A = typeof text === 'string' ? wholeB203A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w03A) return w03A; }   // b203A

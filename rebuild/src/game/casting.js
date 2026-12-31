@@ -35,6 +35,7 @@ import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.j
 import { costLessB189A } from '../engine/effects-b189A.js';   // b115X: b189A
 import { partyB197B } from '../engine/effects-b197B.js';   // b197B
 import { colorLessB195B, flashModesB195B } from '../engine/effects-b195B.js';   // b195B
+import { colorLessB204B, castModesB204B, faceDownLessB204B } from '../engine/effects-b204B.js';   // b204B
 import { beamCostB190B } from '../engine/effects-b190B.js';   // b190B
 import { costLessB123C, costMoreB123C } from '../engine/effects-b123C.js';   // b123C
 import { costLessB171B } from '../engine/effects-b171B.js';   // b171B
@@ -317,6 +318,7 @@ export function castModes(game, player, card, def, base = null) {
       if (up) { modes.push({ id, cost: '{3}', faceDown: id === 'megamorph' ? 'morph' : id, turnUpCost: up, megamorph: id === 'megamorph' }); break; }
     }
   }
+  for (const bm of castModesB204B(game, player, card, def, text, keywordCost)) modes.push(bm);   // b204B: Silver Scrutiny, web-slinging
   // b185A: Rout, Harbinger of the Tides: "You may cast this spell as though it had flash if you pay {2} more to cast it."
   { const fp = (zone === 'hand' || zone === 'command') && def?.manaCost && String(text).match(/(?:^|\n)\s*You may cast this spell as though it had flash if you pay ((?:\{[^}]+\})+) more to cast it\b/i);
     if (fp) modes.push({ id: 'flash-paid', cost: def.manaCost + fp[1], flash: true, altLabel: `Pay ${fp[1]} more and cast it as though it had flash` }); }
@@ -461,6 +463,8 @@ export function modeCost(game, player, card, def, mode, { tax = 0, extra = '' } 
   const changes = mode.faceDown ? { delta: 0, notes: [] } : costChanges(game, player, def, card);
   cost = adjustGeneric(cost, tax + changes.delta);
   if (!mode.faceDown) cost = colorLessB195B(game, player, def, cost);   // b195B: Even the Score
+  if (!mode.faceDown) cost = colorLessB204B(game, player, def, cost);   // b204B: Ertai's Scorn
+  else { const n = faceDownLessB204B(player); if (n) cost = adjustGeneric(cost, -n); }   // b204B: Panoptic Projektor
   const improvise = hasImprovise(def) || nextSpellHas(player, def, 'improvise');   // Archway of Innovation
   const conv = hasConvoke(def) || nextSpellHas(player, def, 'convoke');   // b158B: Flockchaser Phantom "the next spell you cast this turn has convoke"
   return { cost, notes: changes.notes, convoke: mode.faceDown ? [] : [...(conv ? convokeSources(game, player, card) : []), ...(improvise ? improviseSources(game, player, card).filter(x => !(conv && convokeSources(game, player, card).some(y => y.instanceId === x.instanceId))) : [])], delve: !mode.faceDown && hasDelve(def) ? delveCards(player, card).length : 0 };
@@ -487,6 +491,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     if (mode.discard && !(player.deck?.hand || []).length) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a card in hand to discard.']; }
     if (mode.discardTwo && (player.deck?.hand || []).length < 2) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need two cards in hand to discard.']; }   // b185C
     if (mode.returnCreature && !(player.deck?.battlefield || []).some(c => /\bCreature\b/.test(defOf(game, c)?.typeLine || ''))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a creature you control to return to its owner\u2019s hand.']; }   // b190B
+    if (mode.tappedOnly && !(player.deck?.battlefield || []).some(c => c.tapped && /\bCreature\b/.test(defOf(game, c)?.typeLine || ''))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a tapped creature you control to return to its owner\u2019s hand.']; }   // b204B
     if (mode.discardLand && !(player.deck?.hand || []).some(c => isLand(defOf(game, c)))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a land card in hand to discard.']; }
     if (mode.faceDown) result.reasons = result.reasons.filter(r => !/color identity/i.test(r));
     if (mode.sorceryOnly && !(game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase) && !(game.stack || []).length)) { result.legal = false; result.reasons = ['A plotted card can be cast only as a sorcery.', ...(result.reasons || [])]; }
