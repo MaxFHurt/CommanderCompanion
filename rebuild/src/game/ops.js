@@ -31,6 +31,7 @@ import { asEntersChoiceSpec, entersWithCountersSpec, modalSpellSpec, spellSuppor
 import { entryBonusB185A } from '../engine/effects-b185A.js';   // b185A
 import { compileEffectText, parseCondition, checkCondition, conditionHolds, interveningIfFails } from '../engine/effects.js';
 import { copyableDef } from '../engine/effects.js';   // b181B
+import { applyEffects } from '../engine/effects.js';   // b202A
 import { exileGraveyardB160C } from '../engine/effects-b160C.js';   // b160C
 import { availableModalTriggerModes, recordModalTriggerModeChoice, queueTriggers } from '../engine/triggers.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -62,6 +63,7 @@ import { gatherB195B, costB195B } from '../engine/effects-b195B.js';   // b195B
 import { gatherB196B } from '../engine/effects-b196B.js';   // b196B
 import { gatherB197B } from '../engine/effects-b197B.js';   // b197B
 import { gatherB198B, castTextB198B, revealDragonB198B } from '../engine/effects-b198B.js';   // b198B
+import { gatherB202A, treasuresB202A } from '../engine/effects-b202A.js';   // b202A
 import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effects-b199A.js';   // b199A
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
 import { gatherB199C } from '../engine/effects-b199C.js';   // b199C
@@ -1893,6 +1895,7 @@ function runResolve(game, op, ask) {
   delete bindings.b197BplanFor; delete bindings.b197Bpay;   // b197B
   gatherB198B(game, top, player, bindings, ask);   // b198B
   gatherB199A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199A
+  gatherB202A(game, top, player, bindings, ask);   // b202A
   gatherB199C(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199C: choices made as it resolves
   gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
@@ -2268,7 +2271,7 @@ function stackSpecial(game, player, trigger, spec) {
   if (top) Object.assign(top, {
     name, label: `${name} — ${SPECIAL_LABEL[spec.special]}`, text: trigger.abilityText || SPECIAL_LABEL[spec.special],
     special: spec.special, amount: spec.amount ?? trigger.amount ?? null, spellStackId: trigger.spellStackId || null,
-    manaValue: trigger.manaValue ?? null, stormCount: trigger.stormCount ?? null, copyIfB159B: trigger.copyIfB159B ?? null, madnessCost: trigger.madnessCost ?? null, event: trigger.event ? structuredClone(trigger.event) : null, resolveReqs: []
+    b202ATreasures: trigger.b202ATreasures || null /* b202A */, manaValue: trigger.manaValue ?? null, stormCount: trigger.stormCount ?? null, copyIfB159B: trigger.copyIfB159B ?? null, madnessCost: trigger.madnessCost ?? null, event: trigger.event ? structuredClone(trigger.event) : null, resolveReqs: []
   });
 }
 
@@ -2320,6 +2323,8 @@ function runSpecial(game, top, player, ask) {
       for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
       for (const c of rest) { c.zone = 'library'; lib.push(c); }
       log(game, hit ? `${player.displayName} ${SPECIAL_LABEL[special].toLowerCase()}s into ${defOf(game, hit)?.name}${choice === 'cast' ? ' and casts it' : choice === 'no' && special === 'discover' ? ' and puts it into their hand' : ''}.` : `${player.displayName} reveals no qualifying card.`);
+      // b202A: Hit the Mother Lode: a Treasure, tapped, for each point the discovered card is short of 10.
+      if (special === 'discover' && top.b202ATreasures && hit) { const short = limit - Number(defOf(game, hit)?.manaValue ?? defOf(game, hit)?.cmc ?? 0); if (short > 0) applyEffects(game, player.playerId, treasuresB202A(short)); }
       if (special === 'discover') queueTriggers(game, { type: 'discover', playerId: player.playerId, controllerId: player.playerId, amount: limit });   // b195C: Curator of Sun's Creation
     };
   } else if (special === 'storm') {

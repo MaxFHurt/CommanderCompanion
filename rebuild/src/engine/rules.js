@@ -19,6 +19,7 @@ import { selfFlashB177C, landwalkReasonB177C } from './effects-b177C.js';   // b
 import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
 import { activationOnlyReasonB64R } from './activation-b64r.js';   // batch 64 review: "Activate only if …" restrictions legal.js does not read
 import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptures you control can't attack or block"
+import { noBlockReasonB202A } from './effects-b202A.js';   // b202A
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // b191C: "Sacrifice a white creature" costs.
@@ -368,6 +369,10 @@ function spellTargetLegalityIssues({ game, player, definition, definitions } = {
   // A permanent spell's enters-trigger target, and any "up to one target … card", don't have to exist to cast it (Nyla with an empty graveyard).
   if (!/\b(?:Instant|Sorcery)\b/i.test(String(definition?.typeLine || '').split('—')[0]) || /\bup to (?:one|two|three|\w+) target (?:creature )?cards?\b/i.test(text))
     return issues;
+  // b202A: a modal spell's graveyard mode doesn't stop the other modes (Will of the Abzan with an empty graveyard); the chosen
+  // mode's own requirement still refuses it when nothing can be targeted.
+  if (/(?:^|\n)\s*\u2022/.test(text) && /^Choose\b/i.test(text))
+    return issues;
   const graveRows = (ownerOnly = false) => {
     const players = ownerOnly ? [player] : (game?.players || []);
     return players.filter(Boolean).flatMap(p => p.deck?.graveyard || []);
@@ -565,6 +570,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
+  { const why = game && noBlockReasonB202A(game, attacker, blocker); if (why) reasons.push(why); }   // b202A: Skrelv, The Black Gate
   { const why = landwalkReasonB177C(game, attacker, blocker); if (why) reasons.push(why); }   // b177C: landwalk granted until end of turn
   { const why = blockExceptReasonB135B(attacker, attackerDefinition, definition); if (why) reasons.push(why); }   // b135B: "can't be blocked except by Spirits"
   { const why = blockReasonB190C(game, attacker, blocker); if (why) reasons.push(why); }   // b190C: Dread Charge

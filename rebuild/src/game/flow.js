@@ -530,6 +530,7 @@ function toAfterCombat(game, opts) {
   if (Number(game.extraBeforeMain2 || 0) > 0 && !combatSkippedB142C(game)) {
     const p = activePlayer(game);
     game.extraBeforeMain2 -= 1;
+    game.combatNumber = Number(game.combatNumber || 1) + 1;   // b202A: this is not the turn's first combat phase either (Karlach)
     p.confirmations = { ...(p.confirmations || {}), attackers: false };
     game.combatState = { attackers: [], defenders: [], blocks: {}, damage: [], waitingFor: null, resolved: false };
     log(game, `${p.displayName} begins an additional combat phase.`);

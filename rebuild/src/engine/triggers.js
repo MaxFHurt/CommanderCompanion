@@ -474,6 +474,8 @@ function triggerMatches(game, row, ability, event) {
   }
   if (event?.type === 'unblocked') return false;
   if (event?.type === 'enters-battlefield' && /\benters from anywhere other than a graveyard or exile\b/i.test(String(ability?.trigger || '')) && ['graveyard', 'exile'].includes(event.fromZone)) return false;   // b191C: "Name Sticker" Goblin
+  // b202A: "… enters untapped" (Charismatic Conqueror): a permanent that entered tapped does not count.
+  if (event?.type === 'enters-battlefield' && /\benters untapped\b/i.test(String(ability?.trigger || '')) && (game.players || []).some(p => (p.deck?.battlefield || []).some(c => c.instanceId === event.sourceId && c.tapped))) return false;
   const t = normalizeTriggerB123C(String(ability.trigger || '')), d = row.definition;   // b123C: "to one of your opponents" reads as "to an opponent"
   if (!event || !selfZoneConditionMatches(row, ability))
     return false;
@@ -1061,7 +1063,7 @@ function queueTriggersInner(game, event) {
     const src = (game.players || []).flatMap(p => ['battlefield', 'graveyard', 'exile', 'hand'].flatMap(z => p.deck?.[z] || [])).find(c => c.instanceId === event.sourceId);
     game.pendingTriggers = game.pendingTriggers || [];
     game.pendingTriggers.push({ id: `trigger:${Date.now()}:${Math.random()}`, controllerId: event.playerId, sourceId: event.sourceId || null, sourceDefinitionId: src?.definitionId || null, sourceName: defFor(game, src)?.name || 'Ability',
-      abilityId: `special-${event.special}`, abilityText: event.special === 'venture' ? 'Venture into the dungeon.' : event.special === 'discover' ? `Discover ${event.amount}.` : 'You take the initiative.', effectText: '', special: event.special, amount: event.amount ?? null, modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString() });
+      abilityId: `special-${event.special}`, abilityText: event.special === 'venture' ? 'Venture into the dungeon.' : event.special === 'discover' ? `Discover ${event.amount}.` : 'You take the initiative.', effectText: '', special: event.special, amount: event.amount ?? null, ...(event.b202ATreasures ? { b202ATreasures: true } : {}) /* b202A: Hit the Mother Lode */, modal: null, compiled: { supported: true, effects: [], requirements: [], unsupported: [] }, event: null, createdAt: new Date().toISOString() });
     return [];
   }
   // Earthbend (build 77): a land that was earthbent returns to the battlefield tapped when it dies or is exiled (a trigger of the
