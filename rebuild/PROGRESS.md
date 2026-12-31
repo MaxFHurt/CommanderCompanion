@@ -5,6 +5,23 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 93 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Sixth pass continues (/tmp/p14/b92/rest6.txt lines 361-720). src/engine/effects-b203A-C.js, tests b383-b385: about 51 more
+cards read automatically (A 17, B 14, C 20), every one's compiled effects read. Now working, for example: Wrenn and Six (its
+retrace emblem), Elspeth Knight-Errant (indestructible emblem), Mind Grind, Crypt Rats and Consume Spirit ("Spend only black
+mana on X"), Fork, Dromoka's Command, Lazav Dimir Mastermind, Radagast, Basri Ket, Linvala Shield of Sea Gate, Kotis,
+Majestic Genesis, Pir's Whim, Hot Pursuit, Cemetery Gatekeeper, Shaun Father of Synths.
+Live fixes by the agents: "Remove fifty charge counters" costs were free (Fire Nation Turret; fifteen and twenty too);
+"creature card in a graveyard" abilities could not be activated with no creature on the battlefield; Test of Faith gave no
+counters for prevented combat damage.
+Review (abilities.js): Cases are never solved by the game, so their "Solved —" abilities worked unsolved: the 12 Cases that
+counted automatic (Case of the Locked Hothouse, Stashed Skeleton, Gorgon's Kiss …) are by hand until solving is built (b316).
+Leads: build Case solving; "can't be sacrificed" (Hithlain Rope) unenforced; casting.js "{N} less if you control three or more";
+"fights another target creature you control" doesn't compile generically; counter-added events with only sourceId may miss
+"counters are put on" triggers; a copied spell shares its damage source id (Dromoka's Command prevention).
+Quick tests: about 250 test files pass.
+
 ## Card rules long tail, Phase 14 batch 92 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth pass starts: a second look at the most popular cards still by hand (/tmp/p14/b92/rest6.txt = rest5 minus the names
