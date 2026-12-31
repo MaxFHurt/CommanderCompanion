@@ -2,6 +2,7 @@ import { noteCorrection } from './corrections.js';
 // The game's "what happens next" loop. After every player input the controller calls settle(),
 // which keeps moving the game forward until a person has to decide something.
 
+import { paralyzedB201B } from '../engine/effects-b201B.js';   // b201B
 import { renewHexproofB197C } from '../engine/effects-b197C.js';   // b197C
 import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { cleanupB189C } from '../engine/effects-b189C.js';   // b189C
@@ -178,6 +179,7 @@ export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   for (const c of p.deck.battlefield) {
     if (!c.tapped || stagnantB200A) continue;
     if (/doesn['’]t untap during your untap step/i.test(defOf(game, c)?.oracleText || '')) continue;
+    if (paralyzedB201B(c)) continue;   // b201B: Dread Wight
     if (staticNoUntapB191C(game, c)) continue;   // b191C: Thelon's Curse
     if (landsDontUntapB174A(game, c, defOf(game, c))) continue;   // b174A: Rising Waters, Hokori, Choke, Back to Basics, Curse of Marit Lage
     if ((c.temporaryEffects || []).some(e => e?.kind === 'combat-restriction' && e?.restriction === 'no-untap')) continue;

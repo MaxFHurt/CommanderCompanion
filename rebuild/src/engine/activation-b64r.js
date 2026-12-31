@@ -4,6 +4,7 @@
 // Here each restriction sentence is split on "and only"; each part is read into a check. A sentence with a part that
 // cannot be read makes activationOnlyB64R return null, and the audit (abilities.js) then keeps the card by hand.
 import { activationPartB198A } from './effects-b198A.js';   // b198A
+import { activationPartB201B } from './effects-b201B.js';   // b201B
 import { activationPartB200B } from './effects-b200B.js';   // b200B
 import { parseCondition, conditionHolds } from './effects.js';
 import { effectivePower } from './combat.js';
@@ -35,6 +36,7 @@ function partCheck(p, name) {
   const s = p.trim().replace(/,$/, '');
   let m;
   if (/^as an instant$/i.test(s)) return () => null;
+  { const c = activationPartB201B(s, defOf); if (c) return c; }   // b201B: Kjeldoran Guard
   { const c = activationPartB200B(s); if (c) return c; }   // b200B: Hakim
   { const c = activationPartB197A(s); if (c) return c; }   // b197A: Cavernous Maw
   { const c = activationPartB190A(s); if (c) return c; }   // b190A: Trap Runner

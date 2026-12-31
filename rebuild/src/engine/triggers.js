@@ -23,6 +23,7 @@ import { b159cTriggerMatch, noteB159C, WORDING_B159C, PROBE_EVENTS_B159C, PROBE_
 import { rewriteTriggerEffectB137C } from './effects-b137C.js';   // b137C
 import { rewriteTriggerEffectB138C } from './effects-b138C.js';   // b138C
 import { rewriteTriggerEffectB139C, b139cTriggerMatch, WORDING_B139C, PROBE_EVENTS_FAST_B139C, PROBE_VARIANTS_B139C } from './effects-b139C.js';   // b139C
+import { triggerMatchB201B, dueB201B } from './effects-b201B.js';   // b201B
 import { dueB133C } from './effects-b133C.js';   // b133C
 import { leaveWatchB177C } from './effects-b177C.js';   // b177C
 import { blockedColorFitsB179C } from './effects-b179C.js';   // b179C
@@ -308,6 +309,7 @@ function generalMatch(game, row, t, event) {
   { const c = b159cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b159C: Kaust (turned face up this turn)
   { const c = b164cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b164C: Frenzied Raider (boast)
   { const c = b139cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b139C
+  { const c = triggerMatchB201B(game, row, t, event); if (c !== undefined) return c; }   // b201B: Infinite Authority
   { const c = triggerMatchB189C(game, row, t, event); if (c !== undefined) return c; }   // b189C: Venom, Eye of Singularity, Circle of Confinement
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
@@ -911,6 +913,7 @@ function dueDelayedTriggers(game, event) {
     { const r = dueB153C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b153C: Vraska the Unseen (until your next turn)
     { const r = dueB158A(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b158A: Delif's Cone
     { const r = dueB154C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b154C: Azra Oddsmaker
+    { const r = dueB201B(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b201B: Goblin Flotilla, Kjeldoran Guard
     { const r = dueB133C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b133C: Saffi Eriksdotter
     { const r = dueB128C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b128C: "When that creature dies this turn, …"
     // Batch 82 review: "When you next cast … this turn" (sameTurn) used to wait for ever and copied a spell turns later: it ends with its turn.
