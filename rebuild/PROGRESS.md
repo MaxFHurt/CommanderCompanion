@@ -5,6 +5,22 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 91 (31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-90)
+
+Last cards of the fifth pass (/tmp/p14/rest5.txt lines 3121-3249, two agents). src/engine/effects-b201A-B.js, tests b377-b378:
+about 30 more cards read automatically (A 17, B 13), every one's compiled effects read.
+Now working, for example: Hidden Stag, Nimbus Champion, Ogre Geargrabber, Runed Arch, Flash Conscription, Sealed Fate,
+Wand of Ith, Phantasmal Sphere, Oracle's Attendants, Veiled Apparition, Elite Spellbinder and Zero, Dread Wight,
+Kjeldoran Guard, Minamo's Meddling.
+Live fixes: the Hidden and Opal "if this permanent is an enchantment, it becomes a creature" triggers animated the land or
+spell that set them off instead of themselves (agent A). Review (requirements.js): "target face-down creature" offered every
+creature (Nosy Goblin, Skirk Alarmist); "target card from defending player's graveyard" offered every graveyard, yours too
+(Graven Abomination, Hive of the Eye Tyrant). Tests in b316.
+Leads: Hidden/Opal/Veiled creatures stay enchantments while animated (the real cards stop being enchantments); a resolving
+instant or sorcery may not see its multikicker count; flow.js reads landwalk from printed text only (granted landwalk);
+"target nonattacking, nonblocking creature" unfiltered; the generic delay note says "at the next main phase" for other events.
+Quick tests: about 250 test files pass.
+
 ## Card rules long tail, Phase 14 batch 90 (31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-89)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 2761-3120, ranks 24,838 to 29,901). src/engine/effects-b200A-C.js,
