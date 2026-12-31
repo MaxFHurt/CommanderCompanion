@@ -8,7 +8,8 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.173 = version 1.0.44** (31 Dec): hotfix, iPhone Build tab blank below an opened section (1b5lqx 8ab8adc3, CSS only).
+- Live build: **1.0.0-rebuild.174 = version 1.0.45** (31 Dec): card batches 89-98 incl. library search fix and Deck Builder plan facts kept (049nky 5de3a8e9) + test tools follow the app (0g3ect cffdb32c).
+- Previous: **1.0.0-rebuild.173 = version 1.0.44** (31 Dec): hotfix, iPhone Build tab blank below an opened section (1b5lqx 8ab8adc3, CSS only).
 - Previous: **1.0.0-rebuild.172 = version 1.0.43** (31 Dec): card batches 81-88 with attack taxes (049nky 7ac0e671) + pasted decks start on their own plan (e3ce9c c7966777) + counters strategy reads Doubling Season and others (p776rh d67cce6e); midnight ET batch release.
 - Previous: **1.0.0-rebuild.171 = version 1.0.42** (30 Dec): card batches 70-80 (049nky 2d246fd) + suggested cuts by job (5solgq 4f15a8c); midnight ET batch release.
 - Previous: **1.0.0-rebuild.170 = version 1.0.41** (29 Dec): the 88 "As this enters" cards (src/engine/entry.js, src/game/as-enters.js), Build a Deck in steps (deck/engine/packs.js, payoffs.js, ui/planflow.js), Deadpool's exchange in the Deck Builder (deck/engine/textswap.js, UP.swap).

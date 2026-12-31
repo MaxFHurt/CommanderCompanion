@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.45 live (31 Dec, build 1.0.0-rebuild.174, Deck Builder 276)
+
+Batch on 1.0.44: card batches 89-98 (claude/project-thread-049nky 5de3a8e9; entries below, incl. library searches and "Deck Builder plan facts after the card batches") and old test misses plus v4/health.js follow the app (claude/project-thread-0g3ect cffdb32c). Earlier candidates: with 5solgq f6e69092 UI-USE-01 failed (5solgq, pamvs6, io0cop wait for 1.0.46); f2a0e509 (89-92) failed UI-B142-02 (plan facts lost for ~90 cards; Aaron 14:09Z held the release until fixed); e3611e57 (89-97) failed node b129, b344, b389 (readers too wide in batches 96-97), fixed in 5de3a8e9.
+- Tests: (filled in after the full run).
+
 ## Card rules long tail: three test files fixed for release 1.0.45 (31 Dec, branch claude/project-thread-049nky)
 
 The release run found b129, b344 and b389 failing on this branch (my quick-test check read "54/55 passed" as a pass):
