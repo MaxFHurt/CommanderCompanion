@@ -9,6 +9,7 @@ import { triggerMatchB195A, batchB195A } from './effects-b195A.js';   // b195A
 import { dueB190A } from './effects-b190A.js';   // b190A
 import { noteB190B, isDiscardCauseB190B, discardCauseFitsB190B } from './effects-b190B.js';   // b190B
 import { entryCountersB192C } from './effects-b192C.js';   // b192C
+import { noteB208B } from './effects-b208B.js';   // b208B
 import { entryCountersB195B, triggerMatchB195B, WORDING_B195B } from './effects-b195B.js';   // b195B
 import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effects-b190C.js';   // b190C
 import { tallyB181C } from './effects-b181C.js';   // b181C
@@ -1033,6 +1034,7 @@ export function queueTriggers(game, event) {
   recordStat(game, event);
   tallyTurn(game, event);
   entryCountersB192C(game, event);   // b192C: lands that enter with counters, "… you control enters with an additional +1/+1 counter"
+  noteB208B(game, event);   // b208B: "Permanents enter tapped this turn"
   entryCountersB204A(game, event);   // b204A: Runadi
   entryCountersB195B(game, event);   // b195B: Zameck Guildmage
   noteB120C(game, event);   // b120C: who damaged whom this turn (stamps 'dies' events)

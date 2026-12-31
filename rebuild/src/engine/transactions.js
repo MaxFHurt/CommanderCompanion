@@ -518,6 +518,7 @@ function payAbilityCosts(game, player, action, deck) {
     player.life -= action.lifeCost;
     emit(game, { type: 'life-lost', playerId: player.playerId, amount: action.lifeCost, controllerId: player.playerId, sourceId: card.instanceId });
   }
+  for (const id of action.costBounceIds || []) moveCard(game, id, 'hand', { onEvent: e => emit(game, { ...e, cost: true }) });   // b208B
   if (Array.isArray(action.costMoveIds))
     for (const id of action.costMoveIds) {
       const mv = locate(deck, id);

@@ -46,6 +46,7 @@ import {
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
+import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
 import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // b203B
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
@@ -1106,6 +1107,8 @@ function runActivate(game, op, ask) {
 
   const costMoveIds = [];
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
+  // b208B: "Return this enchantment to its owner's hand:" was never paid (Gossamer Chains, Shimmering Wings …).
+  const costBounceIds = (!fromZone || fromZone === 'battlefield') && /\bReturn this (?:artifact|enchantment|creature|permanent|Aura|Equipment|land) to its owner['\u2019]s hand\b/i.test(ability.cost || '') ? [card.instanceId] : [];
   if (ability.sacrificeRequirement && !ability.sacrificesSelf) {
     const type = ability.sacrificeRequirement;
     const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && (type === 'modified creature' ? { test: t => /\bCreature\b/.test(t) && modifiedB181A(game, c, player.playerId, d => defOf(game, { definitionId: d })) } /* b181A */ : type === 'basic land' ? /\bBasic\b[^—]*\bLand\b/ : COLOR_CREATURE_B191C.test(type) ? { test: t => /\bCreature\b/.test(t) && colorFitsB191C(type, defOf(game, c)) } /* b191C */ : new RegExp(`\\b(?:${type === 'permanent' ? '' : type.replace(/ or /g, '|')})`, 'i')).test(defOf(game, c)?.typeLine || ''));   // b177C: "Sacrifice a basic land" (Excavator)
@@ -1281,7 +1284,7 @@ function runActivate(game, op, ask) {
   if (!plan.ok && !force) throw new GameError(plan.reason || 'The cost cannot be paid.');
   const common = {
     playerId: player.playerId, instanceId: card.instanceId, requiresTap: ability.requiresTap && !(force && card.tapped), requiresUntap: ability.requiresUntap,
-    anyPlayer, sacrificeSelf: ability.sacrificesSelf, keepCountersB180A: costExileIds.includes(card.instanceId) && /\bcounters? on (?:this|it|SELFNAME)\b/i.test(ability.effect || '') ? { ...(card.counters || {}) } : null /* b180A: Lost Isle Calling exiles itself and then counts its counters */, costMoveIds, costExileIds, costTapIds /* b180A */, costRemoveCounters, payment: plan.ok ? plan.chosen : null, lifeCost: lifeCostNow, energyCost: ability.energyCost, fromZone
+    anyPlayer, sacrificeSelf: ability.sacrificesSelf, keepCountersB180A: costExileIds.includes(card.instanceId) && /\bcounters? on (?:this|it|SELFNAME)\b/i.test(ability.effect || '') ? { ...(card.counters || {}) } : null /* b180A: Lost Isle Calling exiles itself and then counts its counters */, costMoveIds, costExileIds, costBounceIds /* b208B */, costTapIds /* b180A */, costRemoveCounters, payment: plan.ok ? plan.chosen : null, lifeCost: lifeCostNow, energyCost: ability.energyCost, fromZone
   };
   const short = ability.text.length > 90 ? `${ability.text.slice(0, 88)}…` : ability.text;
 
@@ -1930,6 +1933,7 @@ function runResolve(game, op, ask) {
   gatherB205B(game, top, player, bindings, ask);   // b205B
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
+  gatherB208B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }), targets: reqs => { try { gatherRequirements(game, { player, sourceName: name, source: base.source, cancellable: false }, reqs, bindings, ask, 'b208B'); return true; } catch (e) { if (e instanceof NoLegalChoice) return false; throw e; } } });   // b208B
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {
     const pays = n => planMana(playerManaAvailability(player, game), `{${n}}`, 0, { lifeAvailable: Math.max(0, Number(player.life || 0)) });
