@@ -1,3 +1,4 @@
+import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
 import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
 import { noteB200A } from './effects-b200A.js';   // b200A
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
@@ -197,6 +198,7 @@ function abilityZones(definition, ability) {
   { const first = String(definition?.name || '').split(/[ ,]/)[0]; if (first.length > 2) t = t.replace(new RegExp(`\\bif ${escRe(first)} is (?=in the command zone|on the battlefield)`, 'g'), 'if this card is '); }   // b116C: "if Edgar is in the command zone or on the battlefield" (Edgar Markov)
   const m = t.match(ZONE_RX);
   if (m) return new Set([m[1], m[2]].filter(Boolean).map(ZONE_OF));
+  if (GENJU_B200B.test(String(ability?.trigger || ''))) return null;   // b200B
   if (/^When enchanted Forest is put into a graveyard$/i.test(String(ability?.trigger || ''))) return null;   // b199B: Genju of the Cedars triggers while the Aura is still on the battlefield
   if (/attached to a creature that shares a creature type with that creature/i.test(String(ability?.effect || ''))) return null;   // b189B: Reins of the Vinesteed triggers from the battlefield (the Aura has not left yet)
   if (/^(?:when|whenever) (?:this|it)\b/i.test(selfText(definition, ability?.trigger || ''))) return null;   // its own dies / leaves trigger: last-known rows already cover it
@@ -293,6 +295,7 @@ function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
   { const c = triggerMatchB195C(game, row, t, event); if (c !== undefined) return c; }   // b195C
+  { const c = triggerMatchB200B(game, t, row, event); if (c !== undefined) return c; }   // b200B: Genju of the Falls / Fens, Krovikan Horror
   { const c = triggerMatchB199B(game, t, row, event); if (c !== undefined) return c; }   // b199B: Genju of the Cedars
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
   { const c = triggerMatchB192A(game, t, event, row); if (c !== undefined) return c; }   // b192A: Vengeful Ancestor
@@ -836,7 +839,7 @@ export function collectTriggers(game, event) {
   const out = [];
   const seen = new Set();
   for (const row of sourceRows(game, event))
-    for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? parseTriggeredAbilities(row.definition).filter(a => /^if this card is suspended, remove a time counter from it\.?$/i.test(String(a.effect || '').trim())) /* b193C: Deep-Sea Kraken's own line works while suspended */ : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
+    for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? parseTriggeredAbilities(row.definition).filter(a => /^if this card is suspended, remove a time counter from it\.?$/i.test(String(a.effect || '').trim()) || /^if this card is suspended, that player may put a time counter on this card\.?$/i.test(String(a.effect || '').replace(/\s*\([^()]*\)/g, '').trim()) /* b200B: Pardic Dragon */) /* b193C: Deep-Sea Kraken's own line works while suspended */ : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
       if (!ability.builtin && !triggerMatches(game, row, ability, event))
         continue;
       if (!ability.builtin && !row.card.suspended && /^if this card is suspended,/i.test(String(ability.effect || '').trim()))
@@ -1121,6 +1124,8 @@ export function resolveTrigger(game, trigger, bindings = {}) {
 const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 'draw-step', 'damage-permanent', 'combat-damage-creature', 'attackers-declared', 'attacks', 'unblocked', 'begin-combat', 'blocks', 'combat-damage-dealt', 'combat-damage-player', 'counter-added', 'damage-player', 'dies', 'discard', 'draw', 'end-combat', 'end-step', 'enters-battlefield', 'leaves-battlefield', 'life-gained', 'life-lost', 'precombat-main-start', 'sacrificed', 'spell-cast', 'tapped', 'token-created', 'upkeep'];
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
+  if (definition?.name === 'Krovikan Horror' && /^At the beginning of the end step$/i.test(String(ability?.trigger || ''))) return true;   // b200B: fires only with a creature card above it
+  if (GENJU_B200B.test(String(ability?.trigger || ''))) return true;   // b200B: played in tests/node/b375.mjs
   if (/^When enchanted Forest is put into a graveyard$/i.test(String(ability?.trigger || ''))) return true;   // b199B: Genju of the Cedars (played in tests/node/b372.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
