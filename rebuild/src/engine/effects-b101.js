@@ -303,6 +303,12 @@ export function compileB101Clause(c, ctx) {
     return true;
   }
   // "Target creature blocks this turn if able." / "It must be blocked this turn if able." / "All creatures able to block target creature this turn do so."
+  // b208B: "attacks or blocks this turn if able" must attack as well (the "blocks" reader below read "attacks or" as part of the target).
+  if ((m = c.match(/^(target creature(?: you control| you don't control| an opponent controls)?) attacks or blocks this turn if able\.?$/i))) {
+    const bind = H.targetRequirement(requirements, m[1].toLowerCase(), m[1]);
+    effects.push({ kind: 'combat-restriction', bind, restriction: 'must-attack', expires: 'cleanup' }, { kind: 'b101-temp', bind, fx: { kind: 'must-block-any', expires: 'cleanup' }, note: 'must block this turn if able' });
+    return true;
+  }
   if ((m = c.match(rx(`^(target creature(?: [a-z' ]+)?|${SELF}|it|that creature) blocks this turn if able\\.?$`)))) {
     const bind = /^target/i.test(m[1]) ? H.targetRequirement(requirements, m[1].toLowerCase(), m[1]) : /^it$/i.test(m[1]) ? 'b101It' : /^that/i.test(m[1]) ? 'b101That' : 'sourceId';
     effects.push({ kind: 'b101-temp', bind, fx: { kind: 'must-block-any', expires: 'cleanup' }, note: 'must block this turn if able' });
