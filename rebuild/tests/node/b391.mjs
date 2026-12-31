@@ -6,6 +6,8 @@ import { applyEffects, compileEffectText, moveCard, changeControl } from '../../
 import { queueTriggers, resolveTrigger } from '../../src/engine/triggers.js';
 import { gatherRequirements } from '../../src/game/requirements.js';
 import { goadersOf, validateBlockAssignments } from '../../src/engine/rules.js';
+import { castModes } from '../../src/game/casting.js';
+import { costTypeFitsB206A } from '../../src/engine/effects-b206A.js';
 import { effectivePower } from '../../src/engine/combat.js';
 import { selfFlashB177C, selfFlashKnownB177C } from '../../src/engine/effects-b177C.js';
 
@@ -172,6 +174,51 @@ section('The Borg Queen: assimilate');
   check('under my control', c && c.controllerId === pid(t, 0) && t.P(0).deck.battlefield.includes(c));
   check('+1/+1 counter, artifact Borg only', c.counters['+1/+1'] === 1 && c.temporaryEffects.some(e => e.kind === 'animate' && e.subtypes?.[0] === 'Borg' && e.replaceSubtypes), JSON.stringify(c.temporaryEffects));
   check('the rest is on the bottom', t.P(1).deck.remainingLibrary.length === n0 - 1 && t.P(1).deck.remainingLibrary.at(-1).instanceId === miss.instanceId);
+}
+
+section('Fatal Grudge, Malik: each picks, then sacrifices');
+{
+  const txt = 'Each opponent chooses a permanent they control that shares a card type with the sacrificed permanent and sacrifices it. Draw a card.';
+  const r = comp(txt, 'Fatal Grudge'); sup('Fatal Grudge', r);
+  const t = base(), art = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), art2 = mk(t, 1, 'battlefield', SC('Rock2', 'Artifact')), cr = bear(t, 1, 'Ogre');
+  const h0 = t.P(0).deck.hand.length;
+  const res = play(t, r, { sacrificedTypeLine: 'Legendary Artifact' }, () => art2.instanceId);
+  check('only artifacts offered, to the opponent', res.asked[0].playerId === pid(t, 1) && res.asked[0].options.length === 2);
+  check('that one is sacrificed, card drawn', zoneOf(t, art2) === 'graveyard' && zoneOf(t, art) === 'battlefield' && zoneOf(t, cr) === 'battlefield' && t.P(0).deck.hand.length === h0 + 1);
+  check('a nonland permanent cost fits an artifact, not a land', costTypeFitsB206A('Artifact', 'nonland permanent') && !costTypeFitsB206A('Land — Forest', 'nonland permanent'));
+
+  const m = comp('you and target opponent each secretly choose a creature that player controls. Then those choices are revealed, and that player sacrifices those creatures.', 'Malik, Grim Manipulator'); sup('Malik', m);
+  const t2 = base(), a = bear(t2, 1, 'A'), b = bear(t2, 1, 'B'), c = bear(t2, 1, 'C'), mine = bear(t2, 0, 'Mine');
+  let n = 0;
+  const res2 = play(t2, m, {}, o => (o.some(x => x.id === pid(t2, 1)) ? pid(t2, 1) : [a, b][n++ % 2].instanceId));
+  const picks = res2.asked.filter(d => d.private);
+  check('me and them are asked, secretly', picks.length === 2 && picks[0].playerId === pid(t2, 0) && picks[1].playerId === pid(t2, 1), JSON.stringify(res2.asked.map(d => [d.playerId, d.private])));
+  check('both chosen are sacrificed', zoneOf(t2, a) === 'graveyard' && zoneOf(t2, b) === 'graveyard' && zoneOf(t2, c) === 'battlefield' && zoneOf(t2, mine) === 'battlefield');
+}
+
+section('Supper for Spiders');
+{
+  const r = comp('Put onto the battlefield under your control all creature cards in your opponents\' graveyards that were put there from the battlefield this turn. They are Food artifacts with "{2}, {T}, Sacrifice this artifact: You gain 3 life." (They lose all other types and subtypes.)', 'Supper for Spiders'); sup('Supper', r);
+  const t = base(), died = bear(t, 1, 'Died'), old = mk(t, 1, 'graveyard', SC('Old', 'Creature — Bear', '', { p: '2', t: '2' }));
+  moveCard(t.game, died.instanceId, 'graveyard');
+  play(t, r);
+  const c = find(t, died);
+  check('returns under my control as a Food artifact with the ability', c && c.controllerId === pid(t, 0) && c.copyDef?.typeLine === 'Artifact — Food' && /You gain 3 life/.test(c.copyDef.oracleText));
+  check('an older graveyard card stays', zoneOf(t, old) === 'graveyard');
+  moveCard(t.game, died.instanceId, 'graveyard');
+  check('back to itself once it leaves', !t.P(1).deck.graveyard.find(x => x.instanceId === died.instanceId)?.copyDef);
+}
+
+section('Songcrafter Mage');
+{
+  const r = comp('target instant or sorcery card in your graveyard gains harmonize until end of turn. Its harmonize cost is equal to its mana cost.', 'Songcrafter Mage'); sup('Songcrafter', r);
+  const t = base(), bolt = mk(t, 0, 'graveyard', SC('Bolt', 'Instant', 'Draw a card.', { cost: '{R}' }));
+  const modes = () => { const card = t.P(0).deck.graveyard.find(x => x.instanceId === bolt.instanceId); return castModes(t.game, t.P(0), card, t.game.cardDefinitions[card.definitionId]); };
+  check('not castable before', !modes().some(x => x.id === 'harmonize'));
+  play(t, r, {}, () => bolt.instanceId);
+  check('harmonize at its mana cost, exiled after', modes().some(x => x.id === 'harmonize' && x.cost === '{R}' && x.exileAfter), JSON.stringify(modes()));
+  t.game.turnNumber += 1;
+  check('gone next turn', !modes().some(x => x.id === 'harmonize'));
 }
 
 section('conditional flash: Molten Exhale and Take for a Ride');

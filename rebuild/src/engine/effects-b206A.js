@@ -90,8 +90,31 @@ export function wholeB206A(text, compileFn, sourceName = 'This card') {
   // ---- The Borg Queen
   if (/^target opponent exiles cards from the top of their library until they exile a creature card\. assimilate that card\. they put the rest on the bottom in a random order\.?$/i.test(s))
     return done([{ kind: 'b206A-assimilate', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }]);
+
+  // ---- Fatal Grudge
+  if (/^each opponent chooses a permanent they control that shares a card type with the sacrificed permanent and sacrifices it\.( draw a card\.)?$/i.test(s)) {
+    const draw = /draw a card\.$/i.test(s) ? c('Draw a card.') : null;
+    return done([{ kind: 'b206A-sac-picks', bind: 'grudgeB206A' }, ...(ok(draw) ? draw.effects : [])], [{ kind: 'b181C-pick', bind: 'grudgeB206A', mode: 'b206A-grudge' }]);
+  }
+
+  // ---- Malik, Grim Manipulator
+  if (/^you and target opponent each secretly choose a creature that player controls\. then those choices are revealed, and that player sacrifices those creatures\.?$/i.test(s))
+    return done([{ kind: 'b206A-sac-picks', bind: 'malikB206A' }],
+      [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'Target opponent' }, { kind: 'b181C-pick', bind: 'malikB206A', mode: 'b206A-malik', playerBind: 'player0' }]);
+
+  // ---- Supper for Spiders
+  if (/^put onto the battlefield under your control all creature cards in your opponents' graveyards that were put there from the battlefield this turn\. they are food artifacts with "\{2\}, \{t\}, sacrifice this artifact: you gain 3 life\."$/i.test(s))
+    return done([{ kind: 'b206A-supper' }]);
+
+  // ---- Songcrafter Mage
+  if (/^target instant or sorcery card in your graveyard gains harmonize until end of turn\. its harmonize cost is equal to its mana cost\.?$/i.test(s))
+    return done([{ kind: 'b206A-harmonize', bind: 'grave0' }],
+      [{ kind: 'graveyard-target', bind: 'grave0', scope: 'target instant or sorcery card in your graveyard', label: 'target instant or sorcery card in your graveyard' }]);
   return null;
 }
+
+/** casting.js / ops.js: "sacrifice a nonland permanent" as an additional cost matched no type line, so Fatal Grudge could not be cast. */
+export const costTypeFitsB206A = (typeLine, filter) => { const t = String(typeLine || '').toLowerCase().split('\u2014')[0]; return filter === 'nonland permanent' ? !/\bland\b/.test(t) && !/\b(instant|sorcery)\b/.test(t) : String(typeLine || '').toLowerCase().includes(filter); };
 
 /** rules.js block legality: "This creature can't be blocked by more than one creature." given for a turn (Full Steam Ahead). */
 export const oneBlockerGrantB206A = card => (card?.temporaryEffects || []).some(e => e?.kind === 'b206A-one-blocker');
@@ -101,6 +124,27 @@ export function gatherB206A(game, ctx, req, bindings, ask, key, title, base, uti
   const { player } = ctx, name = ctx.sourceName || 'Effect';
   const typeOf = c => String(definitionFor(game, c)?.typeLine || '').split('—')[0];
   const rows = [];
+  const creatureRows = q => (q.deck.battlefield || []).filter(c => !c.phasedOut && /\bCreature\b/.test(typeOf(c))).map(c => util.cardOption(game, c, q, `${q.displayName}'s creature`));
+  if (req.mode === 'b206A-grudge' || req.mode === 'b206A-malik') {
+    const picks = [];
+    const one = (who, options, prompt, part) => (options.length === 0 ? null : options.length === 1 ? options[0].id : ask(`${key}:${part}`, () => ({ ...base, playerId: who.playerId, cancellable: false, private: req.mode === 'b206A-malik', kind: 'choose-one', title: `${name} — ${who.displayName}`, prompt, options })));
+    if (req.mode === 'b206A-malik') {
+      const foe = (game.players || []).find(p => p.playerId === bindings[req.playerBind]);
+      if (foe) for (const who of [player, foe]) { const options = creatureRows(foe); const id = one(who, options, `Secretly choose a creature ${foe.displayName} controls. They will sacrifice it.`, who.playerId); if (options.some(o => o.id === id)) picks.push({ playerId: foe.playerId, id }); }
+    } else {
+      const types = ['artifact', 'creature', 'enchantment', 'planeswalker', 'land', 'battle'].filter(t => new RegExp(`\\b${t}\\b`, 'i').test(String(bindings.sacrificedTypeLine || '').split('—')[0]));
+      const n = game.players.length, start = game.players.findIndex(p => p.playerId === player.playerId);
+      for (let i = 1; i < n; i++) {
+        const q = game.players[(start + i) % n];
+        if (q.eliminated) continue;
+        const options = (q.deck.battlefield || []).filter(c => !c.phasedOut && types.some(t => new RegExp(`\\b${t}\\b`, 'i').test(typeOf(c)))).map(c => util.cardOption(game, c, q, `${q.displayName}'s permanent`));
+        const id = one(q, options, `${q.displayName}: sacrifice a permanent that shares a card type with the sacrificed permanent.`, q.playerId);
+        if (options.some(o => o.id === id)) picks.push({ playerId: q.playerId, id });
+      }
+    }
+    bindings[req.bind] = picks;
+    return true;
+  }
   if (req.mode === 'b206A-grave') {
     const who = (game.players || []).find(p => p.playerId === bindings[req.playerBind]);
     for (const [list, where] of [[who?.deck?.graveyard || [], 'graveyard'], [(who?.deck?.remainingLibrary || []).slice(0, req.n), 'about to be milled']])
@@ -128,6 +172,39 @@ export function applyB206A(game, controllerId, effect, bindings, notes, emit) {
   const onField = id => { const h = id && locateCardInGame(game, id); return h && h.zone === 'battlefield' ? h : null; };
   const run = (list, b = bindings) => { notes.push(...(applyEffects(game, controllerId, list, { ...b, onEvent: emit, skipEffects: 0 }) || [])); };
 
+  if (k === 'b206A-sac-picks') {
+    const done1 = new Set();
+    for (const p of bindings[effect.bind] || []) {
+      const h = onField(p.id);
+      if (!h || done1.has(p.id) || h.card.controllerId !== p.playerId) continue;
+      done1.add(p.id);
+      notes.push(...(applyEffects(game, p.playerId, [{ kind: 'sacrifice', targetId: p.id }], { ...bindings, onEvent: emit, skipEffects: 0 }) || []));
+    }
+    return;
+  }
+  if (k === 'b206A-supper') {
+    const ability = '{2}, {T}, Sacrifice this artifact: You gain 3 life.';
+    const cards = (game.players || []).filter(p => p.playerId !== controllerId).flatMap(p => (p.deck.graveyard || []).filter(c => c.fromBattlefieldTurn === game.turnNumber && /\bCreature\b/.test(String(definitionFor(game, c)?.typeLine || '').split('—')[0])));
+    for (const c of cards) {
+      const events = [];
+      moveCard(game, c.instanceId, 'battlefield', { controllerId, onEvent: e => events.push(e) });
+      const h = onField(c.instanceId);
+      if (h) {
+        const def = definitionFor(game, h.card), legend = /\bLegendary\b/.test(String(def?.typeLine || '').split('—')[0]) ? 'Legendary ' : '';
+        becomeCopy(game, h.card, { ...def, typeLine: `${legend}Artifact — Food`, oracleText: [def?.oracleText, ability].filter(Boolean).join('\n') }, true);
+        notes.push(`${nm(h.card)} returns as a Food artifact.`);
+      }
+      for (const e of events) emit(e.typeLine ? { ...e, typeLine: definitionFor(game, c)?.typeLine } : e);
+    }
+    return;
+  }
+  if (k === 'b206A-harmonize') {
+    const h = locateCardInGame(game, [].concat(bindings[effect.bind] || [])[0]);
+    if (!h || h.zone !== 'graveyard') return;
+    h.card.harmonizeB206A = game.turnNumber;
+    notes.push(`${nm(h.card)} gains harmonize until end of turn.`);
+    return;
+  }
   if (k === 'b206A-others-damage') {
     const d = effect.damage;
     run([{ ...d, exceptId: bindings.sourceId }]);

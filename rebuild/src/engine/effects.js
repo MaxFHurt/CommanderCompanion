@@ -447,7 +447,7 @@ function resetOnZoneChange(card) {
   delete card.blocking;
   delete card.unlockedFaces;   // Room doors lock again
   delete card.prepared; delete card.prepInit;   // a new object is not prepared (prepare.js)
-  delete card.linkedExile; delete card.untilLeavesExile; delete card.untilLeavesExileHand; delete card.untilLeavesGyB176B; delete card.leaveDestroyB177C; delete card.exiledBy;   // 400.7: a new object remembers nothing it exiled
+  delete card.linkedExile; delete card.untilLeavesExile; delete card.untilLeavesExileHand; delete card.untilLeavesGyB176B; delete card.leaveDestroyB177C; delete card.exiledBy; delete card.harmonizeB206A /* b206A */;   // 400.7: a new object remembers nothing it exiled
 }
 /** The object whose effect is resolving right now: cards it moves into exile are "exiled with" it (607.2). */
 let EXILER = null, CUR = null;

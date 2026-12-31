@@ -1,3 +1,4 @@
+import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
 import { xColorB203A, spellCastB203A } from '../engine/effects-b203A.js';   // b203A
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
@@ -598,7 +599,7 @@ function runPlay(game, op, ask) {
     for (const id of picked) altPayOps.push({ op: 'discard', id });
     altPayX = n;
   } else if (addCost?.kind === 'sacrifice') {
-    const rows = player.deck.battlefield.filter(c => addCost.filters.some(f => String(defOf(game, c)?.typeLine || '').toLowerCase().includes(f)))
+    const rows = player.deck.battlefield.filter(c => addCost.filters.some(f => costTypeFitsB206A(defOf(game, c)?.typeLine, f) /* b206A */))
       .map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Permanent', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
     if (!rows.length && !force) throw new GameError(`You need a ${addCost.filters.join(' or ')} to sacrifice.`);
     if (rows.length) sacrificeForCost = ask('cost:sacrifice', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — additional cost`, prompt: `${addCost.label} to cast it.`, options: rows }));

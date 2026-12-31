@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { escapeB205A, costLessB205A } from '../engine/effects-b205A.js';   // b205A
 import { emblemRetraceB203B, costLessB203B, costMoreB203B } from '../engine/effects-b203B.js';   // b203B
 import { anyTimesCostB201A } from '../engine/effects-b201A.js';   // b201A
@@ -396,6 +397,7 @@ export function castModes(game, player, card, def, base = null) {
     { const cf = !fb && corruptedFlashbackB187A(game, player, def); if (cf) modes.push({ id: 'flashback', cost: cf, exileAfter: true }); }   // b187A: Viral Spawning
     const hz = keywordCost(text, 'Harmonize');   // build 112: cast from the graveyard; a tapped creature's power pays part (ops.js)
     if (hz) modes.push({ id: 'harmonize', cost: hz, exileAfter: true });
+    else if (card.harmonizeB206A === game.turnNumber && /\b(?:Instant|Sorcery)\b/.test(def?.typeLine || '') && def?.manaCost) modes.push({ id: 'harmonize', cost: def.manaCost, exileAfter: true });   // b206A: Songcrafter Mage
     const js = keywordCost(text, 'Jump-start') !== null || /(?:^|\n)\s*Jump-start\b/i.test(strip(text));
     if (js && def?.manaCost) modes.push({ id: 'jump-start', cost: def.manaCost, exileAfter: true, discard: 1 });
     if (def?.manaCost && /(?:^|\n)\s*You may cast this card from your graveyard by discarding two cards in addition to paying its other costs\./i.test(strip(text))) modes.push({ id: 'b185C-two', cost: def.manaCost, discardTwo: true });   // b185C: Rona
@@ -507,7 +509,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     if (lock) { result.legal = false; result.reasons = [`${lock.source || 'An effect'} stops you casting ${lock.noncreature ? 'noncreature ' : lock.onlyCreature ? 'creature ' : ''}spells this turn.`, ...(result.reasons || [])]; }
     { const why = mode.faceDown ? null : castRestrictionB117C(game, player, card, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b117C: Threshold "You can't cast this spell unless …"
     const extra = mode.faceDown ? null : additionalCost(def);
-    if (extra?.kind === 'sacrifice' && !(player.deck?.battlefield || []).some(c => extra.filters.some(f => String(defOf(game, c)?.typeLine || '').toLowerCase().includes(f)))) { result.legal = false; result.reasons = [...(result.reasons || []), `You need a ${extra.filters.join(' or ')} to sacrifice.`]; }
+    if (extra?.kind === 'sacrifice' && !(player.deck?.battlefield || []).some(c => extra.filters.some(f => costTypeFitsB206A(defOf(game, c)?.typeLine, f) /* b206A */))) { result.legal = false; result.reasons = [...(result.reasons || []), `You need a ${extra.filters.join(' or ')} to sacrifice.`]; }
     if (extra?.kind === 'reveal-creature' && !(player.deck.hand || []).some(c => c.instanceId !== card.instanceId && (!extra.colorless || !(game.cardDefinitions[c.definitionId]?.colors || []).length) /* b193A */ && /\bCreature\b/.test(String(game.cardDefinitions[c.definitionId]?.typeLine || '').split('\u2014')[0]))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a creature card in your hand to reveal.']; }   // b191B
     if (extra?.kind === 'choose-power' && !choosePowerRows(game, player, card, extra).length) { result.legal = false; result.reasons = [...(result.reasons || []), extra.warped ? 'You need a creature you control or a warped creature card in exile.' : 'You need a creature you control or a creature card in your hand.']; }
     if (extra?.kind === 'discard' && (player.deck?.hand || []).length < 2) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need another card in hand to discard.']; }
