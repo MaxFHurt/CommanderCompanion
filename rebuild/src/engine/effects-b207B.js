@@ -30,7 +30,7 @@ export function wholeB207B(text, compileFn, sourceName = 'This card') {
     return done(r.effects, [{ ...r.requirements[0], scope: 'target attacking creature', max: WORDS[m[1]], label: `Choose up to ${m[1]} attacking creatures` }]);
   }
   // Turntimber Basilisk
-  if ((m = l.match(/^(you may have )?target creature blocks? (.+?) this turn if able$/)) && m[1] && isSelf(m[2])) {
+  if ((m = l.match(/^(you may have )?target creature blocks? (.+?) this turn if able$/)) && m[1] && m[2] !== 'it' /* batch 98 fix: "block it" is the attacker or the entering creature (b129) */ && isSelf(m[2])) {
     const r = c('Target creature blocks this creature this turn if able.');
     if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'force-block' || r.effects[0].attackerBind !== 'sourceId') return null;
     return done(ifChosen('mayB207B', r.effects), [{ kind: 'yes-no', bind: 'mayB207B', label: 'Make the creature block this creature this turn?' }, ...r.requirements]);
