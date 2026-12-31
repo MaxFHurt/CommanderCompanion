@@ -4292,7 +4292,7 @@ function fixCuts(d, kind) {
     .filter(x => (!nf || !nf.is(x.c)) && (!core || !core.did(x.c)))
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
     .sort((a, b) => a.v - b.v);
-  return (lands ? L : offPlanFirst(L, d))
+  return (lands ? L : offPlanFirst(worstFirst(L, d), d))
     .slice(0, 6)
     .map(x => x.n);
 }

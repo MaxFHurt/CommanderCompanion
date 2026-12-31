@@ -194,6 +194,12 @@ function planSwapOk(cut, add, d) {
   // a spare land gives its slot to a plan card, or to a job card this commander's players really run
   if (tags(cut).land) return STR_ROLES.some(job) && strInc(add, d) >= UP.planInc;
   if (on(cut)) return false;
+  // a card for a job the deck is short of may take the slot of a job it has too much of: that mends the deck (owner, 31 Dec)
+  if (UP.worst && !d.__fin && !d.__ref && strInc(add, d) >= UP.planInc) {
+    const A = analyze(d),
+      L = STR_ROLES.filter(r => tags(cut).roles.has(r));
+    if (L.length && L.every(r => jobTooMany(d, A, r)) && STR_ROLES.some(r => job(r) && jobShort(A, r))) return true;
+  }
   return STR_ROLES.some(r => job(r) && tags(cut).roles.has(r)) && strInc(add, d) >= UP.planInc;
 }
 // A card the app swapped in stays: it is not offered as a cut while it still serves the plan (owner, 24 Dec: "at some point there
@@ -213,7 +219,8 @@ function upMinOf(d) {
 }
 // Why a card is suggested, or may go, in the player's terms: the plan it serves or the job it does, and how many of this
 // commander's players run it
-function planWhy(n, d, cut) {
+const cutSay = L => L.join(', ').replace(/^./, x => x.toUpperCase());
+function planWhy(n, d, cut, runsOnly) {
   const c = find(n);
   if (!c) return [];
   const cx = ctxOf(d),
@@ -224,6 +231,7 @@ function planWhy(n, d, cut) {
     x = E && E.map && edhOf(E.map, c),
     runs = x ? 'in ' + Math.max(1, Math.round(100 * x.inc)) + '% of ' + name + ' decks' : '',
     fits = aims.length ? 'Fits your plan: ' + aims.join(', ') : onPlan(c, d) ? 'Fits ' + name + '’s plan' : job.length ? 'Does a job the deck needs: ' + job[0] : '';
+  if (runsOnly) return runs ? [runs] : [];
   if (cut) return [(onPlan(c, d) ? 'On plan, but its replacement does more for it' : 'Doesn’t serve the deck’s plan') + (runs ? '; ' + runs : '')];
   return [[fits, runs].filter(Boolean).join(' · ') || (strIsNew(c) ? 'New card: too new for play data; read by what it does' : 'A strong card for these colors')];
 }
@@ -410,6 +418,78 @@ function deckCore(d) {
       .map(c => c.n)
   );
 }
+// ===== The worst card in a deck (owner, 31 Dec: "Upgrades shouldn't replace the lowest powered card. It should replace the worst card
+// with power, gameplan, and health considered") =====
+// Every spell gets a worth (low goes first): 45% power, 40% plan, 15% health.
+//   power   where its strength value stands among the deck's spells
+//   plan    does the main plan's work, pays the commander off, or holds a combo or game-plan chain together 1; serves a picked plan 0.75;
+//           else up to 0.4 by how well it fits the commander
+//   health  does a job Health says the deck needs 1, a spare one 0.6, no job 0.4, one there is too much of 0.1; less for an expensive
+//           card in a deck whose curve is too high. A card the practice games never use, or that works against the plan, drops further
+// Health leads only when it mends something (owner, 31 Dec: "change priority based on if it fixes a health issue or just slightly makes
+// it better ... a slight health gain shouldn't outweigh a good ramp spell replacing a poor one"). fix names the jobs Health calls a
+// problem of too many that taking this card out helps: the worst such cards off the plan, as many as are over. cutFixes says whether a
+// swap mends it; those go before every other card. A job a card or two over is not a problem, and moves only the 15%.
+// play: read the practice games now (the background core does); otherwise they count only when they are already known.
+// Returns {name: {w, p, g, h, fix, why}}.
+const CUT_W = new Map();
+function cutWorth(d, play) {
+  const U = d.cards.length ? (play ? cardUse(d) : CU_M.get(cuKey(d))) : null,
+    kept = new Set((d.keepU || []).map(norm)),
+    key = cuKey(d) + '|' + JSON.stringify([strW(d), strAimW(d), strTm(d), STRENGTH.date, STRENGTH.cmd.size, leanKey(d), COMBOS.list.length, [...kept]]) + (U ? '|U' : '');
+  if (CUT_W.has(key)) return CUT_W.get(key);
+  const A = analyze(d),
+    pc = planJob(d),
+    L = [...new Set(strSlots(d))].filter(c => !tags(c).land),
+    v = new Map(L.map(c => [c, strValue(c, d, false)])),
+    order = L.slice().sort((a, b) => v.get(a) - v.get(b) || (a.n < b.n ? -1 : 1)),
+    last = Math.max(1, L.length - 1),
+    combo = new Set(COMBOS.list.length ? combosOf(d, ctxOf(d).ident).full.filter(x => x.win).flatMap(x => x.keys) : []),
+    nFin = L.filter(isFinisher).length,
+    dear = (((A.ctx && A.ctx.cmd && A.ctx.cmd.cmc) || 0) >= 7 ? 4.5 : 3.3) < A.avg,
+    idle = new Map(((U && U.list) || []).filter(x => !kept.has(norm(x.n))).map(x => [x.n, x])),
+    out = {};
+  order.forEach((c, i) => {
+    const p = i / last,
+      jobs = STR_ROLES.filter(r => tags(c).roles.has(r)),
+      need = jobs.filter(r => jobNeeded(A, r)),
+      over = jobs.length > 0 && jobs.every(r => jobTooMany(d, A, r)),
+      x = idle.get(c.n),
+      piece = combo.has(c._k) || combo.has(c._n),
+      on = planCard(c, d),
+      main = piece || (pc && pc.did(c)) || paysCmd(c, d) || !chainCutOk(d, c.n),
+      why = [];
+    let g = main ? 1 : on ? 0.75 : 0.4 * Math.max(0, Math.min(1, strFit(c, d))),
+      h = need.length || piece || (isFinisher(c) && nFin <= 4) || (pc && pc.did(c) && pc.have <= pc.want) ? 1 : over ? 0.1 : jobs.length ? 0.6 : 0.4;
+    if (dear && (c.cmc || 0) >= 6 && !need.length) h = Math.max(0, h - 0.3);
+    if (x) (h = 0), x.why === 'clash' && (g = 0);
+    if (p <= 0.34) why.push('low power for this deck');
+    if (x) why.push(x.why === 'clash' ? 'works against your plan' : 'sat unused in most practice games');
+    else if (g < 0.5) why.push('not part of your plan');
+    if (!x && over) why.push('more ' + jobs.map(r => JOB_LABEL[r]).join(' and ') + ' than you need');
+    else if (!x && !jobs.length && h <= 0.4) why.push('no job the deck is short of');
+    out[c.n] = {w: 0.45 * p + 0.4 * g + 0.15 * h - (x ? 0.25 : 0), p, g, h, fix: [], why, spare: over && !main && !on && !kept.has(norm(c.n)) ? jobs : []};
+  });
+  const rank = Object.keys(out).sort((a, b) => out[a].w - out[b].w);
+  STR_ROLES.forEach(r => {
+    if (jobTooMany(d, A, r)) rank.filter(n => out[n].spare.includes(r)).slice(0, jobExcess(d, A, r)).forEach(n => out[n].fix.push(r));
+  });
+  CUT_W.set(key, out);
+  if (CUT_W.size > 20) CUT_W.delete(CUT_W.keys().next().value);
+  return out;
+}
+// does this swap mend a job Health says there is too much of? Not when the card coming in does the same job, or tips another one over
+function cutFixes(x, add, d, A) {
+  return !!(x && x.fix.length) && !x.fix.some(r => tags(add).roles.has(r)) && !STR_ROLES.some(r => tags(add).roles.has(r) && jobFull(d, A, r));
+}
+// The player's fixes and "take these out" lists: the worst card first, L = [{n, c, v}]; add (optional): the job coming in
+function worstFirst(L, d) {
+  if (!UP.worst || !strengthOn(d)) return L;
+  const W = cutWorth(d),
+    w = x => (W[x.n] ? W[x.n].w : 1),
+    f = x => (W[x.n] && W[x.n].fix.length ? 0 : 1);
+  return L.slice().sort((a, b) => f(a) - f(b) || w(a) - w(b) || a.v - b.v);
+}
 const STR_ROLES = ['ramp', 'draw', 'removal', 'wipe'];
 function strSlots(d) {
   return d.cards.flatMap(e => {
@@ -418,13 +498,15 @@ function strSlots(d) {
   });
 }
 // a build from the deck: the weakest slot swapped for the strongest card allowed while it gains (cap: price limit or null)
-function strBuild(d, cap, casual, pool, core) {
+// worth (cutWorth): the upgrade list's own builds give up the worst card first; without it (the reference builds, new decks) the weakest
+function strBuild(d, cap, casual, pool, core, worth) {
   const ident = ctxOf(d).ident,
     isL = c => tags(c).land,
     A0 = analyze(d),
     // the deck's own counts are the floor (not only the formula's targets): a 9-mana commander needs more ramp than
     // the minimum, and the deck's finishers and protection are how it wins (owner, 12 Nov: fix the mana first)
-    need = Object.fromEntries(STR_ROLES.map(r => [r, A0.roles[r]])),
+    // (worth: what Health says is too many of a job may go)
+    need = Object.fromEntries(STR_ROLES.map(r => [r, A0.roles[r] - (worth && jobTooMany(d, A0, r) ? jobExcess(d, A0, r) : 0)])),
     winJob = c => isFinisher(c) || tags(c).roles.has('protect'),
     // a spell comes in only if the deck's lands are enough sources for its coloured pips at its mana value (Karsten's
     // table, as the generator's mana base uses it, 2 short allowed), unless it asks no more than the card it replaces
@@ -450,14 +532,25 @@ function strBuild(d, cap, casual, pool, core) {
     const have = new Set(list.map(c => c.n)),
       rc = Object.fromEntries(STR_ROLES.map(r => [r, list.filter(c => tags(c).roles.has(r)).length]));
     let best = null;
-    const open = [...new Set(list)].filter(c => !core.has(c.n)).sort((a, b) => vv(a) - vv(b)),
-      cutsOf = {true: open.filter(isL), false: open.filter(c => !isL(c))}; // sorted once per pass, weakest first
+    const wo = c => (worth[c.n] ? worth[c.n].w : 1 + vv(c)), // a card this build brought in goes last
+      open = [...new Set(list)].filter(c => !core.has(c.n)).sort(worth ? (a, b) => wo(a) - wo(b) || vv(a) - vv(b) : (a, b) => vv(a) - vv(b)),
+      cutsOf = {true: open.filter(isL), false: open.filter(c => !isL(c))}, // sorted once per pass, weakest first
+      mends = worth && open.some(c => worth[c.n] && worth[c.n].fix.length),
+      cutsFor = add => {
+        const L = cutsOf[isL(add)];
+        if (!mends || isL(add)) return L;
+        const fx = L.filter(c => cutFixes(worth[c.n], add, d, A0) && worth[c.n].fix.some(r => rc[r] > need[r]));
+        return fx.length ? fx.concat(L.filter(c => !fx.includes(c))) : L;
+      };
     for (const [add, vin] of cand) {
       if (have.has(add.n)) continue;
       if (best && vin <= best.g) break;
-      for (const cut of cutsOf[isL(add)]) {
+      for (const cut of cutsFor(add)) {
         const g = vin - vv(cut);
-        if (g <= 1e-4) break;
+        if (g <= 1e-4) {
+          if (worth) continue;
+          break;
+        }
         // a land only replaces a land whose deck colours it also makes (the Fix menus' rule, Build 137): strong decks of other
         // colours run Polluted Delta and Reliquary Tower, but in a mono-red deck they would take the place of its Mountains
         if (isL(add)) continue;
@@ -770,18 +863,19 @@ function strOk(d) {
 // (the power scale stays the reference builds').
 function strPicks(d, SR) {
   const ok = strOk(d),
-    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX, leanKey(d), !!d.__fin]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
+    k = SR.key + '|' + JSON.stringify([d.dismissed || [], d.sets || [], !!d.setsMust, d.types || [], !!d.typesMust, d.keys || [], !!d.keysMust, themeLockOf(d), THEME_RELAX, leanKey(d), !!d.__fin, UP.worst || 0, d.keepU || [], d.cards.filter(e => e.l).map(e => e.n)]) + '|' + (SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? '' : JSON.stringify(d.cards.map(e => [e.n, e.q])));
   if (SR.picks && SR.picks.k === k) return SR.picks;
   const L = leanOf(d),
     pool = SR.pool.filter(ok).concat(L && L.sig ? L.sig.map(find).filter(c => c && ok(c) && !SR.pool.includes(c)) : []), // signature cards join the pool
     same = !leanOf(d) && pool.length === SR.pool.length && SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])); // a pinned reference from other cards: the picks are the builds from the deck as it is now
-  const B = same
+  const W = UP.worst && upSetOf(d) && !d.__fin && !d.__ref ? cutWorth(d, true) : null,
+    B = same && !W
     ? {apex: SR.apex, mid: SR.mid, budget: SR.budget}
     : (() => {
-        const core = new Set([...(SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? SR.core : deckCore(d)), ...strKept(d)]);
-        return {apex: strBuild(d, null, false, pool, core), mid: strBuild(d, 12, true, pool, core), budget: strBuild(d, 3, true, pool, core)};
+        const core = new Set([...(SR.basis === JSON.stringify(d.cards.map(e => [e.n, e.q])) ? SR.core : deckCore(d)), ...strKept(d), ...(W ? d.cards.filter(e => e.l).map(e => (find(e.n) || e).n) : [])]); // a locked card stays
+        return {apex: strBuild(d, null, false, pool, core, W), mid: strBuild(d, 12, true, pool, core, W), budget: strBuild(d, 3, true, pool, core, W)};
       })();
-  SR.picks = {k, pool, apex: strNet(d, B.apex), mid: strNet(d, B.mid), budget: strNet(d, B.budget)};
+  SR.picks = {k, pool, worth: W, apex: strNet(d, B.apex), mid: strNet(d, B.mid), budget: strNet(d, B.budget)};
   return SR.picks;
 }
 // A generated deck finished on the strength scale (owner, 12 Nov: "I generated an apex deck with heroes in a half shell. It says
@@ -1137,7 +1231,7 @@ function strengthPaths0(d, R) {
       str: true,
       held: !!held,
       why: planWhy(add, d),
-      cutWhy: planWhy(cut, d, true),
+      cutWhy: P.worth && P.worth[cut] && P.worth[cut].why.length ? [cutSay(cutFixes(P.worth[cut], find(add), d, A0) ? ['fixes a health problem: ' + P.worth[cut].why.slice(-1)[0]].concat(P.worth[cut].why.slice(0, -1)) : P.worth[cut].why)].concat(planWhy(cut, d, true, true)) : planWhy(cut, d, true),
       gc: !!(find(add) || {}).gc,
       gcOut: !!(find(cut) || {}).gc,
       own: false,

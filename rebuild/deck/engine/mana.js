@@ -166,10 +166,12 @@ function fixSwaps(d, kind, o) {
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c), roles: tags(x.c).roles}));
   // o.plan (the player's fixes, not the generator's): a card that serves the deck's plan is not the one to give up for a fix, unless
   // nothing else helps (keepsPlan, strength.js; owner's rule, 28 Dec: suggestions stay on plan)
-  const cutsFor = keep =>
+  const cutsFor = keep => (o.plan ? worstFirst(cutsFor0(keep), d) : cutsFor0(keep));
+  const cutsFor0 = keep =>
     spells
       .filter(x => ![...x.roles].some(r => ['ramp', 'draw', 'removal', 'wipe'].includes(r) && (r === keep || short(r))))
-      .sort((a, b) => a.v - b.v);
+      .sort((a, b) => a.v - b.v),
+    W = o.plan && UP.worst && strengthOn(d) ? cutWorth(d) : null;
   const evid = c => {
     const e = ctx.edh && edhOf(ctx.edh.map, c);
     return (e && e.inc >= 0.05) || (c.r && c.r < 3000);
@@ -202,7 +204,10 @@ function fixSwaps(d, kind, o) {
       out = [];
     for (const [ai, a] of adds.entries()) {
       let b = null;
-      for (const cu of cuts.filter(x => !used.has(x.n) && (any || !o.plan || tags(x.c || find(x.n)).land || keepsPlan(x.c, a.c, d))).slice(0, 5)) {
+      let may = cuts.filter(x => !used.has(x.n) && (any || !o.plan || tags(x.c || find(x.n)).land || keepsPlan(x.c, a.c, d)));
+      const fx = W ? may.filter(x => cutFixes(W[x.n], a.c, d, A)) : []; // a cut that mends another problem comes before the rest
+      if (fx.length) may = fx;
+      for (const cu of may.slice(0, 5)) {
         const v = o.score(cu.n, a.c.n);
         if (v != null && (!b || v > b.v)) b = {cu, v};
       }
@@ -434,6 +439,7 @@ function manaAdds(d, n, starved) {
 }
 // Which card should go for this one (owner, 29 Dec: "Suggestions for removal should consider a cards role")? The card's job decides
 // before its power does, read with the Health tab's own counts and targets so the two agree:
+//   0.5 its job is one Health says is a problem of too many, and the card coming in adds no problem: the swap mends the deck (owner, 31 Dec)
 //   1 it does the same job as the card coming in (for a card with no counted job: the same protection, tutor or plan job)
 //   2 its job is one Health says the deck has too many of, or it does no job and serves no plan
 //   3 it is spare, but less clearly so: a job a card or two over its target, a finisher, a card of the plan
@@ -456,6 +462,20 @@ function jobTooMany(d, A, r) {
   }
   return jobOver(d, A, r) > jobRoom(A.T[r] || 0).ok;
 }
+// how many cards have to go before Health stops calling it a problem
+function jobExcess(d, A, r) {
+  return Math.max(0, r === 'ramp' ? Math.min(manaCount(A).off - MANA_ROOM.ok, manaCount(A).ramp) : jobOver(d, A, r) - jobRoom(A.T[r] || 0).ok);
+}
+// would one more be too many?
+function jobFull(d, A, r) {
+  return r === 'ramp' ? manaCount(A).off + 1 > MANA_ROOM.ok : (A.roles[r] || 0) + 1 - (A.T[r] || 0) > jobRoom(A.T[r] || 0).ok;
+}
+// is the deck so short of it that Health calls it a problem? One short, or within 15%, is fine (as hpLevel, ui/health.js)
+function jobShort(A, r) {
+  const t = A.T[r] || 0;
+  if (r === 'ramp') return manaCount(A).ramp < 0 && manaRead(A).side === 'under' && ['okay', 'bad'].includes(manaRead(A).lv);
+  return t - (A.roles[r] || 0) > Math.max(1, t * 0.15);
+}
 // does this swap take away a job the deck still needs?
 function cutLosesJob(cut, add, A) {
   return !tags(cut).land && CUT_JOBS.some(r => tags(cut).roles.has(r) && !tags(add).roles.has(r) && jobNeeded(A, r));
@@ -476,8 +496,10 @@ function cutTier(c, add, d, A, ctx, short) {
     if (other.length) w = 'Same job: ' + word(other);
     else if (aims.length) w = 'Same part of your plan: ' + aimLabel(aims[0], ctx.tribe);
   }
-  if (w) return {tier: short ? 3 : 1, why: w};
   const plan = planGuard(d) ? planCard(c, d) : baseScore(c, d, ctx).hit;
+  if (UP.worst && lost.length && lost.length === jobs.length && !plan && lost.every(r => jobTooMany(d, A, r)) && !addJobs.some(r => jobFull(d, A, r)))
+    return {tier: 0.5, why: 'Fixes a health problem: you have more ' + word(lost) + ' than you need'};
+  if (w) return {tier: short ? 3 : 1, why: w};
   if (lost.length)
     return lost.every(r => jobTooMany(d, A, r)) && !plan
       ? {tier: 2, why: 'You have more ' + word(lost) + ' than you need'}
@@ -486,6 +508,14 @@ function cutTier(c, add, d, A, ctx, short) {
   if (isFinisher(c) || ['protect', 'counter', 'tutor'].some(r => has(c, r))) return {tier: 3, why: 'Not a job the deck is short of'};
   return {tier: 2, why: 'Not one of your ramp, draw, removal or plan cards'};
 }
+// The order of measured cuts inside one group: illegal or off-colour cards, then swaps that raise the deck, the worst card first, then
+// the rest, least harmful first
+function cutOrder(a, b) {
+  const f = x => (x.s <= -80 ? 0 : x.dScore == null || x.dScore >= 0.05 ? 1 : 2),
+    v = x => x.dScore ?? -1e9;
+  return f(a) - f(b) || (f(a) === 1 && a.w != null && b.w != null ? a.w - b.w : v(b) - v(a));
+}
+const LAND_W = 0.3; // a spare land beside the spells' cutWorth: after the clearly bad cards, before the middling ones
 function bestCuts(d, addName, k, o) {
   o = o || {};
   const add = find(addName);
@@ -506,7 +536,7 @@ function bestCuts(d, addName, k, o) {
     // doing a job the deck is short of is never cut (counted with the incoming card in).
     addRoles = addLand ? [] : [...tags(add).roles].filter(r => r in A.roles),
     out = [];
-  out.addShort = addRoles.some(r => A.roles[r] < T[r]);
+  out.addShort = addRoles.some(r => (UP.worst && CUT_JOBS.includes(r) ? jobShort(A, r) : A.roles[r] < T[r]));
   for (const e of d.cards) {
     if (e.l || norm(e.n) === add._n) continue;
     const c = find(e.n);
@@ -550,9 +580,21 @@ function bestCuts(d, addName, k, o) {
   }
   if (!addLand)
     [...new Set(spareLands(d))].forEach(n =>
-      out.push({n, s: 50, land: true, tier: manaCount(A).off > MANA_ROOM.ok ? 2 : 3, why: ['Spare land: ' + A.lands + ' lands, about ' + T.lands + ' needed']})
+      out.push({n, s: 50, land: true, tier: manaCount(A).off > MANA_ROOM.ok ? (UP.worst && !addRoles.some(r => CUT_JOBS.includes(r) && jobFull(d, A, r)) ? 0.5 : 2) : 3, why: ['Spare land: ' + A.lands + ' lands, about ' + T.lands + ' needed']})
     );
-  const res = out.sort((a, b) => (a.tier || 0) - (b.tier || 0) || a.s - b.s).slice(0, k || 3);
+  // the worst card first inside each group (owner, 31 Dec): power, plan and health together
+  const W = !addLand && UP.worst && strengthOn(d) ? cutWorth(d) : null;
+  if (W)
+    out.forEach(x => {
+      const k = find(x.n);
+      if (x.land) x.w = LAND_W;
+      if (x.land || x.s <= -80 || !k) return;
+      if (!W[k.n]) return void (x.w = 1);
+      x.w = W[k.n].w;
+      const m = W[k.n].why.filter(y => !/than you need|no job/.test(y));
+      if (m.length) x.why = [x.why[0] + '. ' + cutSay(m)];
+    });
+  const res = out.sort((a, b) => (a.tier || 0) - (b.tier || 0) || (a.w != null && b.w != null ? a.w - b.w : 0) || a.s - b.s).slice(0, k || 3);
   res.addShort = out.addShort;
   return res;
 }
@@ -877,11 +919,11 @@ function pullList(d, k, o) {
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c), roles: tags(x.c).roles}))
     .filter(x => !CUT_JOBS.some(r => x.roles.has(r) && jobNeeded(A, r)))
     .sort((a, b) => a.v - b.v);
-  L.splice(0, L.length, ...offPlanFirst(L, d));
+  L.splice(0, L.length, ...offPlanFirst(worstFirst(L, d), d));
   const why = x => {
     const j = ['ramp', 'draw', 'removal', 'wipe'].filter(r => x.roles.has(r)),
       cm = Math.round(x.c.cmc || 0);
-    return (cm >= 6 ? 'costs ' + cm + ' · ' : '') + (j.length ? 'its ' + j[0] + ' job is already covered' : 'no ramp, draw or removal job') + ' · among the lowest rated in the deck';
+    return (cm >= 6 ? 'costs ' + cm + ' · ' : '') + (j.length ? 'its ' + j[0] + ' job is already covered' : 'no ramp, draw or removal job') + ' · among the ' + (UP.worst ? 'cards the deck can best spare' : 'lowest rated in the deck');
   };
   const all = L.map(x => ({n: x.n, why: why(x)}));
   return {cuts: all.slice(0, k), alt: all.slice(k, k + 3)};

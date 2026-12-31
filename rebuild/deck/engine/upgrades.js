@@ -2352,6 +2352,7 @@ const UP = {
   lvMin: 0.1, // the least power a cheaper level's card (Budget, Mid) adds on a row that has an Apex pick (strengthPaths); 0 = no such cards
   lvK: 10, // cards measured on the bar for each such level
   upMin: 0.5, // the least power a swap adds to be offered on the Upgrades tab (strength.js upMinOf); with nothing above it the deck reads optimized
+  worst: 1, // upgrades replace the worst card by power, plan and health together (strength.js cutWorth; owner, 31 Dec); 0 = the weakest card
   planUp: 1, // an upgrade fits the deck's plan, and a plan card leaves only for a plan card (strength.js planSwapOk); 0 = the strongest card whatever it does
   finRef: 1, // a new Apex deck is finished by the values its power is read with, staples included (strength.js strFinish); 0 = by the upgrade picks' values
   planFit: 0.3, // planUp: fit with the commander's play data from which a card counts as part of the plan

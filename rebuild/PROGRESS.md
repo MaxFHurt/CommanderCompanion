@@ -5,6 +5,25 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Next release — Upgrades replace the worst card, not the weakest (31 Dec, branch claude/project-thread-5solgq, not live)
+
+Owner, 31 Dec: "Upgrades shouldn't replace the lowest powered card. It should replace the worst card with power, gameplan, and health considered."
+Then: "Deck health should change priority based on if it fixes a health issue or just slightly makes it better ... a slight health gain
+shouldn't outweigh a good ramp spell replacing a poor one."
+- engine/strength.js cutWorth: every spell gets 45% power (its place in the deck), 40% game plan, 15% health; a card the practice games never
+  use drops further. The Upgrades builds (strBuild with worth), Money to spend, the card window, the player's Health fixes and "cards to
+  take out" lists take the worst first. Rows say why the card goes.
+- Health leads only when the swap mends a problem: a job Health calls too many (okay or bad) goes first, worst card first, unless the card
+  coming in does that job or overfills its own (cutFixes, cutTier 0.5). Being one short or within 15% no longer counts as short.
+- The upgrade builds could never take out surplus removal, draw or ramp before (the deck's own counts were the floor); now they can,
+  down to where Health stops complaining. An off-plan card for a job the deck is short of may take a surplus card's slot (planSwapOk).
+- Fixed on the way: locked cards could be given up by the upgrade builds.
+- Unchanged: new decks, the power scale's reference builds, and cuts for an incoming land. UP.worst 0 = as before.
+- Measured, four stock decks: similar row counts and gains (Wakanda 14 rows to 13); surplus sample decks trade 7-8 surplus cards first.
+  Against what players of the stock decks really cut (bench.js, top 5 agreement): tune .00 to -.10, test .15 to .11, slightly lower.
+- Quick checks: v4/worstcut.js (new) 7/7 on 4 decks, planup 13/13, improve 23/23, carduse passes, 19 UI tests incl. UI-WORST-01 (new);
+  UI-B94, B97 and CUTROLE now expect the new order. health.js 4/24 as on 1.0.43. No full run.
+
 ## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
 
 Midnight ET batch on 1.0.42: card batches 81-88 (claude/project-thread-049nky 7ac0e671; entries below, incl. attack taxes), pasted decks start on the plans their own cards show (claude/project-thread-e3ce9c c7966777), and the counters strategy reads cards that add to any counter (claude/project-thread-p776rh d67cce6e; entry "Next release — Doubling Season counts as a counters card" below).
