@@ -234,7 +234,7 @@ export function syncEntries(game, fieldMap) {
 
 /** A spell or land that can't be played now, with the reason (casting.js castOptions, `kind` "cast" or "land"). */
 export function cantPlayEntry(game, player, def, kind = 'cast') {
-  { const why = nameBanB190B(game, def); if (why) return why; }   // b190B: Conjurer's Ban
+  { const why = nameBanB190B(game, def, player, kind); if (why) return why; }   // b190B: Conjurer's Ban
   const type = String(def?.typeLine || '');
   for (const { card, player: q } of field(game)) {
     if (!card.entry && !card.chosenCardName) continue;

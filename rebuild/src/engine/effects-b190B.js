@@ -112,9 +112,9 @@ export function preventedB190B(game, shield, sourceId, used) {
 }
 
 /** entry.js cantPlayEntry: Conjurer's Ban, until the caster's next turn. */
-export function nameBanB190B(game, def) {
+export function nameBanB190B(game, def, player = null, kind = 'cast') {
   const names = [String(def?.name || ''), ...String(def?.name || '').split(' // ')].map(n => n.toLowerCase());
-  const live = (game.nameBansB190B || []).find(b => !(game.activePlayerId === b.playerId && turnOf(game) > b.turn) && names.includes(b.name.toLowerCase()));
+  const live = (game.nameBansB190B || []).find(b => !(game.activePlayerId === b.playerId && turnOf(game) > b.turn) && !(b.opponentsOnly && player?.playerId === b.playerId) && !(b.spellsOnly && kind === 'land') /* b209B: Academic Probation */ && names.includes(b.name.toLowerCase()));
   return live ? `${live.source}: ${def.name} can't be cast or played.` : null;
 }
 /** flow.js untap step: the bans that end as this player's turn starts. */
