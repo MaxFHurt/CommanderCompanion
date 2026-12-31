@@ -5,6 +5,20 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 98 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Sixth pass continues (/tmp/p14/b92/rest6.txt lines 1801-2040, agents A and B). src/engine/effects-b208A-B.js, tests
+b397-b398: 37 more cards read automatically, every one's compiled effects read. Now working, for example: Feroz, Cabal
+Therapist, Celestial Judgment, Dual Nature, Total War, Induced Amnesia, Séance, Misinformation, Skilled Animator, Unctus's
+Retrofitter, Quicksmith Spy, Thrull Wizard, Phantasmagorian, Mana Vortex, Porphyry Nodes, Tezzeret Cruel Machinist, Strax.
+Live fixes by the agents: a planeswalker's "0:" ability was not a loyalty ability (usable any time and repeatedly; now
+sorcery timing, once a turn: rules.js); "Return this … to its owner's hand:" activation costs were never paid (ops.js,
+transactions.js); "target creature attacks or blocks this turn if able" forced only the block (effects-b101.js).
+Agent C's scan of cards counted automatic with an unread static line (about 6,600; /tmp/p14/b98/C/unverified.tsv) is held
+on branch b208C (29b0ae3d) for Aaron's answer: it reads about 680 cards' lines and sends 720 by hand.
+Leads: "You may choose not to untap …" is never offered (34 cards); "Copy target triggered ability you control" also
+offers activated abilities; "target Aura card from a graveyard" offers any enchantment. Quick tests: about 250 test files pass.
+
 ## Deck Builder plan facts after the card batches (31 Dec, branch claude/project-thread-049nky, not live)
 
 Release 1.0.45 was held on UI-B142-02 (the Mondrak budget build left 2 upgrades worth +2.6). Cause: deck/tools/plan-facts.mjs
