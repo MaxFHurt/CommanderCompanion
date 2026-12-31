@@ -5,6 +5,7 @@ import { noteCorrection } from './corrections.js';
 import { renewHexproofB197C } from '../engine/effects-b197C.js';   // b197C
 import { cursedRackB188C } from '../engine/effects-b188C.js';   // b188C
 import { cleanupB189C } from '../engine/effects-b189C.js';   // b189C
+import { cleanupB200C } from '../engine/effects-b200C.js';   // b200C
 import { markBlockB191A } from '../engine/effects-b191A.js';   // b191A
 import { turnStartB190B, leashB190B } from '../engine/effects-b190B.js';   // b190B
 import { blockedEventsB190C } from '../engine/effects-b190C.js';   // b190C
@@ -269,6 +270,7 @@ function autoAdvance(game) {
     case 'cleanup': {
       // b189C: "sacrifices it at the beginning of the next cleanup step" (Lightning Reflexes, Parapet)
       if (cleanupB189C(game, e => queueTriggers(game, e), t => log(game, t))) return true;
+      if (cleanupB200C(game, e => queueTriggers(game, e), t => log(game, t))) return true;   // b200C: Waylay
       // b167A: a permanent's "Players have no maximum hand size." (Anvil of Bogardan) / "You have no maximum hand size." (its controller)
       const noMaxStatic = game.players.some(q => (q.deck.battlefield || []).some(c => { const t = String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, ''); return /^Players have no maximum hand size\.?\s*$/mi.test(t) || (q.playerId === p.playerId && /^You have no maximum hand size\.?\s*$/mi.test(t)); }));
       const extra = (p.noMaxHandSize || p.noMaxHandUntilNext || noMaxStatic) ? 0 : p.deck.hand.length - Math.min(cursedRackB188C(game, p), Math.max(0, 7 - Math.max(0, Number(p.maxHandReduceB177A || 0))));   // b188C: Cursed Rack   // b177A: Inspired Idea reduces the maximum for the rest of the game

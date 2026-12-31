@@ -43,6 +43,7 @@ import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirem
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
+import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
 import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
 import { gatherB193A } from '../engine/effects-b193A.js';   // b193A
 import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
@@ -864,6 +865,7 @@ function runPlay(game, op, ask) {
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; } }   // b177C: Agency Coroner
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
   if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
+  if (kickedWith.length) bindings.kickedWithB200C = [...kickedWith];   // b200C: Illuminate reads which kickers were paid as it resolves
   if (!faceDown && revealDragonB198B(game, player, card, def, ask)) { bindings.revealedDragonB198B = true; log(game, `${player.displayName} reveals a Dragon card from their hand.`, { type: 'cast' }); }   // b198B
   if (costChosenPower !== null) bindings.costChosenPower = costChosenPower;   // Monstrous Emergence: the chosen creature's (or revealed card's) power
   const stackId = newId('stack');
@@ -1138,6 +1140,7 @@ function runActivate(game, op, ask) {
   // b180A: "Exile this artifact" and "Tap two untapped creatures you control" are part of the cost and were never paid.
   const costTapIds = [];
   { const no = tapCostB191A(game, card, ability, costTapIds, force); if (no) throw new GameError(no); }   // b191A: Earthlore
+  { const no = tapCostB200C(game, card, ability, costTapIds, ask, force, base); if (no) throw new GameError(no); }   // b200C: Impelled Giant
   { const extra = extraCostsB180A(ability.cost, def.name);
     if (extra.exileSelf && !ability.sacrificesSelf && !costExileIds.includes(card.instanceId)) costExileIds.push(card.instanceId);
     if (extra.tap) {
@@ -1146,6 +1149,7 @@ function runActivate(game, op, ask) {
       if (rows.length < n && !force) throw new GameError(`You need ${n} untapped ${word.toLowerCase()}${n === 1 ? '' : 's'} to tap.`);
       if (rows.length) costTapIds.push(...(rows.length <= n ? rows.map(c => c.instanceId) : [].concat(ask('cost:tap-others', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose ${n} untapped ${word.toLowerCase()}${n === 1 ? '' : 's'} to tap.`, min: n, max: n, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) })))));
     } }
+  tappedB200C(game, costTapIds, bindings);   // b200C: "the power of the creature tapped this way"
   const anyEx = String(ability.cost || '').match(/Exile any number of ([a-z ]*?)cards? from your graveyard/i);
   if (anyEx) {
     const words = anyEx[1].trim().toLowerCase(), rows = (player.deck.graveyard || []).filter(c => !words || cardFitsWords(defOf(game, c), words));
