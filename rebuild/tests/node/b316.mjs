@@ -335,4 +335,10 @@ run('indestructible text', () => {
   applyEffects(t.game, pid(t, 1), compileEffectText('Destroy all creatures.', { sourceName: 'W' }).effects, {});
   check('the Spirit and the Voice die, the printed indestructible one stays', zoneOf(t, a) === 'graveyard' && zoneOf(t, b) === 'graveyard' && zoneOf(t, c) === 'battlefield', JSON.stringify([a, b, c].map(x => zoneOf(t, x))));
 });
+section('batch 89 review: gain control with a longer duration is not read as permanent control');
+run('control durations', () => {
+  check('until the end of your next turn: not read here', !compileEffectText('Gain control of target creature until the end of your next turn.', { sourceName: 'N' }).supported);
+  const r = compileEffectText('Gain control of target creature until end of turn.', { sourceName: 'N' });
+  check('until end of turn still reads', r.supported && r.effects[0]?.untilEndOfTurn === true && r.requirements[0]?.scope === 'target creature', JSON.stringify(r.requirements));
+});
 done();

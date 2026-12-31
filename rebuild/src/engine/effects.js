@@ -3743,7 +3743,9 @@ function compileSingleClauseRaw(clause, { sourceName = 'Effect' } = {}) {
     return { effects, requirements, unsupported };
   }
   // Control.
-  if ((m = c.match(/^Gain control of (target .+?)( until end of turn)?\.?$/i))) {
+  // Batch 89 review: "until the end of your next turn", "until end of combat", "until … leaves the battlefield" were swallowed into the target words and read as
+  // permanent control (Wyll, Stilt-Man, Squidnapper). A duration other than "until end of turn" is not read here (the card goes by hand unless a reader takes it).
+  if ((m = c.match(/^Gain control of (target .+?)( until end of turn)?\.?$/i)) && !/\buntil\b/i.test(m[1])) {
     const bind = targetRequirement(requirements, m[1].toLowerCase(), m[1]);
     effects.push({ kind: 'gain-control', bind, untilEndOfTurn: !!m[2] });
     return { effects, requirements, unsupported };
