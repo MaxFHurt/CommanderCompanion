@@ -8,7 +8,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 ## Version 1.0.46 live (31 Dec, build 1.0.0-rebuild.175, Deck Builder 277)
 
 Batch on 1.0.45: card batches 99-100 and the games server packing (claude/project-thread-049nky 67e08366), upgrades replace the card a deck can best spare (5solgq e5e26d4), multicolor lands first (io0cop 0c84491d), loading messages and no freeze on open (claude/project-thread-cfbc1x 752e60c8, which holds the two before), owned cards in other decks count as buys (claude/project-thread-pamvs6 d6e9753e), every discard card counts for discard plans (claude/project-thread-p776rh d3beb487). Entries below ("In version 1.0.46").
-- Tests: (filled in after the full run).
+- Tests: full run on 8ad69740 passed: every node suite (291 files), soak 40 x3 0 problems, Deck Builder UI 217/221 (UI-VALUE-01, CS-FREE-01, B143-01, V4-CART-01 missed under load and pass alone), accept 39/39, semantics 64/0, genhealth 0 of 8, flows_ui 34/34, game/try/saves/twodev/online/offline pass, devices_ui 1854/1854; quick 13/13; health.js 24/24; gate clash pass, S21-a freeze-check fails on main too.
 
 ## Online games server bundle under Supabase's 5 MB limit (31 Dec, branch claude/project-thread-049nky)
 
