@@ -116,6 +116,10 @@ export function activatedAbilitySupport(definition, ability) {
   // batch 72 review: a delayed "When you next cast …, search …" (Vivien, Monsters' Advocate −2) searched at once with no condition
   if (/^When you next cast\b/i.test(ability.effect || '') && /search your library/i.test(ability.effect || ''))
     return { supported: false, kind: 'effect', reasons: ['A search that waits for your next spell is not automated.'], guidedFallback: true };
+  // batch 92 review: the plain search finds one card (more go to your hand); "any number of <type> cards" put onto the battlefield
+  // found one card of any type (Realmbreaker, Ugin Eye of the Storms, Nissa): by hand until searches for several cards are read.
+  if (/search your library for any number of/i.test(ability.effect || '') && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
+    return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
   if (/search your library/i.test(ability.effect || ''))
     return { supported: true, kind: 'search', compiled: null, reasons: [] };
   const compiled = compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' });
@@ -140,6 +144,8 @@ export function spellSupport(definition) {
     const bad = modal.compiledModes.filter(x => !x.supported);
     return bad.length ? { supported: false, kind: 'modal', compiled: null, modal, reasons: [`One or more modes need guided resolution: ${bad.flatMap(x => x.unsupported).join(' | ')}`], guidedFallback: true } : { supported: true, kind: 'modal', compiled: null, modal, reasons: [] };
   }
+  if (/search your library for any number of/i.test(text) && !compileEffectText(text, { sourceName: definition?.name || 'Spell' }).supported)   // batch 92 review (see activatedAbilitySupport)
+    return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
   if (/search your library/i.test(text))
     return { supported: true, kind: 'search-spell', compiled: null, reasons: [] };
   const compiled = compileEffectText(text, { sourceName: definition?.name || 'Spell' });

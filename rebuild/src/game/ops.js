@@ -148,6 +148,7 @@ export function effectRunsByItself(text, sourceName = 'Card') {
   if (compileFor(t, sourceName).compiled.supported) return true;
   const iff = t.match(/^if (.+?), ((?:you may )?search your library.+)$/i);
   if (iff && parseCondition(iff[1])) return !!librarySearchSpec(iff[2]);
+  if (/search your library for any number of/i.test(t)) return false;   // batch 92 review: the plain search finds one card (abilities.js)
   return /^(?:you may )?search your library/i.test(t) && !!librarySearchSpec(t);
 }
 
@@ -1303,7 +1304,7 @@ function runActivate(game, op, ask) {
   const whole = /search your library/i.test(effectText) && !/^(?:you may )?search your library/i.test(effectText) ? compileFor(effectText, def.name) : null;
   if (whole?.compiled.supported) { compiled = whole.compiled; optional = whole.optional; }
   else if (/search your library/i.test(effectText)) {
-    search = librarySearchSpec(effectText);
+    search = /search your library for any number of/i.test(effectText) ? null : librarySearchSpec(effectText);   // batch 92 review: by hand
     if (!search) guided = guidedSpec(`${def.name} — resolve by hand`, effectText, [effectText]);
   } else {
     const result = compileFor(effectText, def.name);

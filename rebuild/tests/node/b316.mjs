@@ -354,4 +354,11 @@ run('defending player\'s graveyard', () => {
   const ids = candidatesFor(t.game, { kind: 'graveyard-target', scope: "target card from defending player's graveyard" }, t.P(0)).map(x => x.id);
   check('not my own graveyard', ids.includes(theirs.instanceId) && !ids.includes(mine.instanceId), JSON.stringify(ids));
 });
+section('batch 92 review: "search your library for any number of …" stays by hand (the plain search found one card)');
+run('any-number searches', () => {
+  const mk = (name, type, text) => analyzeDefinitionSupport(scryfallToDefinition({ name, type_line: type, oracle_text: text, mana_cost: '{3}', cmc: 3, colors: [], color_identity: [], legalities: { commander: 'legal' } })).fullyAutomated;
+  check('Sarkhan-style loyalty search by hand', !mk('Test Walker', 'Legendary Planeswalker — Test', '+1: Draw a card.\n−8: Search your library for any number of Dragon creature cards, put them onto the battlefield, then shuffle.\nLoyalty: 4'.replace('\nLoyalty: 4', '')));
+  check('Hulk-style trigger by hand', !mk('Test Hulk', 'Creature — Golem', 'When this creature dies, search your library for any number of creature cards with total mana value 6 or less, put them onto the battlefield, then shuffle.'));
+  check('a plain one-card search still reads', mk('Test Tutor', 'Artifact', '{2}, {T}: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'));
+});
 done();
