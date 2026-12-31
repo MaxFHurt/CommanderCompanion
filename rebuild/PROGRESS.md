@@ -21,8 +21,14 @@ shouldn't outweigh a good ramp spell replacing a poor one."
 - Unchanged: new decks, the power scale's reference builds, and cuts for an incoming land. UP.worst 0 = as before.
 - Measured, four stock decks: similar row counts and gains (Wakanda 14 rows to 13); surplus sample decks trade 7-8 surplus cards first.
   Against what players of the stock decks really cut (bench.js, top 5 agreement): tune .00 to -.10, test .15 to .11, slightly lower.
+- The page itself never plays practice games for this (CUT_PLAY; UI-USE-01 caught it with the tests' S.syncRecs mode): picks made on
+  the page go without that reading until the background core's arrive.
 - Quick checks: v4/worstcut.js (new) 7/7 on 4 decks, planup 13/13, improve 23/23, carduse passes, 19 UI tests incl. UI-WORST-01 (new);
   UI-B94, B97 and CUTROLE now expect the new order. health.js 4/24 as on 1.0.43. No full run.
+## Version 1.0.44 live (31 Dec, build 1.0.0-rebuild.173, Deck Builder 275), hotfix
+
+Aaron 31 Dec 04:42Z: regenerating picks on iPhone showed a page cut off at Filters. Cause: in Safari's engine the Build panel kept its old height when a section inside it opened, and .app clipped everything below. Fix (claude/project-thread-1b5lqx 8ab8adc3): 4 CSS lines in deck/index.html phone-only media blocks; check script deck/tools/tests/suite/webkit-panel.py (WebKitGTK: cut-off 853 px on 1.0.43, 0 after). Shipped alone on quick checks.
+- Tests: Deck Builder quick 13/13 on the stamped build; WebKitGTK panel check by the fix thread (phone upright and sideways 0 px cut off, iPad portrait unchanged).
 
 ## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
 
