@@ -830,7 +830,7 @@ export function parseActivatedAbilities(definition) {
     const chooseMatch = effect.match(/Choose\s+(one|two|three|one or more)\s*[—-]/i);
     const loyaltyMatch = cost.match(/^([+−-])\s*(\d+|X)$/);   // batch 70 review: "−X" loyalty costs (Ugin, Chandra) were not loyalty abilities at all
     const loyaltyX = loyaltyMatch?.[2] === 'X' ? (loyaltyMatch[1] === '+' ? 1 : -1) : 0;
-    const loyaltyDelta = loyaltyMatch ? (loyaltyX ? 0 : (loyaltyMatch[1] === '+' ? 1 : -1) * Number(loyaltyMatch[2])) : null;
+    const loyaltyDelta = loyaltyMatch ? (loyaltyX ? 0 : (loyaltyMatch[1] === '+' ? 1 : -1) * Number(loyaltyMatch[2])) : cost === '0' && /\bPlaneswalker\b/.test(definition?.typeLine || '') ? 0 : null;   // b208A: a "0:" ability is a loyalty ability (sorcery timing, once a turn)
     return {
       id: `ability-${index}`,
       text: full,
