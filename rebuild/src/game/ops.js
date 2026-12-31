@@ -97,6 +97,7 @@ import { cardFitsWords } from '../engine/effects-catalog.js';
 import { effectivePower, effectiveToughness } from '../engine/combat.js';   // b139A: effectiveToughness (Profaner of the Dead)
 import { DUNGEONS } from '../data/dungeons.js';
 import { stripAltPay, altPayChoose } from './alt-costs.js';
+import { GIANT_CAST_B207A } from '../engine/effects-b207A.js';   // b207A
 import { oppGraveAtLeastB138A } from '../engine/effects-b138A.js';   // b138A
 import { graveyardColorsB159A } from '../engine/effects-b159A.js';   // b159A
 import { controlsB159B } from '../engine/effects-b159B.js';   // b159B
@@ -315,6 +316,7 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = t.replace(/Metalcraft — (?=This spell costs \{\d+\} less to cast if you control three or more artifacts\.)/g, '');   // b203B: Stoic Rebuttal
   t = t.replace(/Corrupted — (?=This spell costs \{\d+\} less to cast if an opponent has three or more poison counters\.)/g, '');   // b171B: the ability word goes with its cost line (Distorted Curiosity)
   t = t.replace(/(?:^|\n)Corrupted \u2014 As long as an opponent has three or more poison counters and this card is in your graveyard, it has flashback (?:\{[^}]+\})+\.?/gi, '');   // b187A: Viral Spawning (casting.js adds the graveyard cast)
+  t = t.replace(GIANT_CAST_B207A, '');   // b207A: Glimpse the Cosmos (casting.js adds the graveyard cast)
   t = t.replace(/This spell costs \{\d+\} (?:less|more) to cast[^.]*\.\s*/gi, '');
   t = t.replace(/It also costs \{\d+\} less to cast if you control [^.]*\.\s*/gi, '');   // b140B: Geistlight Snare (casting.js costChanges applies it)
   t = t.replace(/(?:Strive — )?This spell costs (?:\{[^}]+\})+ more to cast for each target beyond the first\.\s*/gi, '');
@@ -585,6 +587,11 @@ function runPlay(game, op, ask) {
     if (rows.length) beamB190B = ask('cost:beam', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 ${mode.tappedOnly ? 'web-slinging' : 'beam me up'}`, prompt: mode.tappedOnly ? 'Return a tapped creature you control to its owner\u2019s hand.' : 'Return a creature you control to its owner\u2019s hand.', options: rows }));
   }
   if (mode.altPay) { const r = altPayChoose(game, player, card, mode.altPay, ask, def.name); altPayOps = r.ops; if (r.X != null) altPayX = r.X; }
+  if (mode.sacCreatureB207A) {   // b207A: Cabal Therapy's "Flashback—Sacrifice a creature."
+    const rows = (player.deck.battlefield || []).filter(c => !c.phasedOut && /\bCreature\b/.test(defOf(game, c)?.typeLine || '')).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
+    if (!rows.length && !force) throw new GameError('You need a creature you control to sacrifice.');
+    if (rows.length) altPayOps.push({ op: 'sacrifice', id: ask('cost:flashback-sacrifice', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 flashback`, prompt: 'Sacrifice a creature.', options: rows })) });
+  }
   if (mode.altSacrifice) {
     const words = mode.altSacrifice.split(/\s+/);
     const fits = c => { const d = defOf(game, c), t = String(d?.typeLine || '').toLowerCase(); return words.every(w => w === 'nontoken' ? !c.token : w === 'token' ? !!c.token : /^(white|blue|black|red|green)$/.test(w) ? (d?.colors || []).includes({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }[w]) : w === 'permanent' || t.includes(w)); };

@@ -76,6 +76,7 @@ import { triggerMatchB189B } from './effects-b189B.js';   // b189B
 import { triggerMatchB204B } from './effects-b204B.js';   // b204B
 import { triggerMatchB205A } from './effects-b205A.js';   // b205A
 import { triggerMatchB205B, batchB205B, triggerKnownB205B } from './effects-b205B.js';   // b205B
+import { triggerMatchB207A, triggerKnownB207A } from './effects-b207A.js';   // b207A
 import { triggerMatchB192A, WORDING_B192A } from './effects-b192A.js';   // b192A
 import { triggerMatchB193B } from './effects-b193B.js';   // b193B
 import { triggerMatchB203C, dueB203C } from './effects-b203C.js';   // b203C
@@ -309,6 +310,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB204B(game, row, t, event); if (c !== undefined) return c; }   // b204B: Legolas
   { const c = triggerMatchB205A(game, row, t, event); if (c !== undefined) return c; }   // b205A: The Foretold Soldier
   { const c = triggerMatchB205B(game, row, t, event); if (c !== undefined) return c; }   // b205B: Tamiyo
+  { const c = triggerMatchB207A(game, row, t, event); if (c !== undefined) return c; }   // b207A: Diabolic Servitude
   { const c = triggerMatchB200B(game, t, row, event); if (c !== undefined) return c; }   // b200B: Genju of the Falls / Fens, Krovikan Horror
   { const c = triggerMatchB199B(game, t, row, event); if (c !== undefined) return c; }   // b199B: Genju of the Cedars
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath
@@ -1152,6 +1154,7 @@ export function triggerCanFire(definition, ability) {
   if (/^Whenever you cast a spell that targets a creature you don['’]t control$/i.test(String(ability?.trigger || ''))) return true;   // b204B: matched in effects-b204B.js (played in tests/node/b387.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
+  if (triggerKnownB207A(ability?.trigger)) return true;   // b207A: matched in effects-b207A.js (played in tests/node/b394.mjs)
   if (triggerKnownB205B(ability?.trigger)) return true;   // b205B: matched in effects-b205B.js (played in tests/node/b390.mjs)
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
   if (WORDING_B195C.test(String(ability?.trigger || ''))) return true;   // b195C: matched in effects-b195C.js (played in tests/node/b361.mjs)

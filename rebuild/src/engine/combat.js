@@ -21,6 +21,8 @@ import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { preventedB192A } from './effects-b192A.js';   // b200A
 import { shieldFitsB111 } from './effects-b111.js';
+import { preventedB207A } from './effects-b207A.js';   // b207A
+import { queueTriggers as queueB207A } from './triggers.js';   // b207A
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 import { bladeAnthemB184C, selfPtB184C } from './effects-b184C.js';   // b184C
 import { leadAnthemB177A } from './effects-b177A.js';   // b177A: Obscura Ascendancy
@@ -570,6 +572,7 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
   if (shield.b190B) preventedB190B(game, shield, sourceId, used);   // b190B: Samite Ministration
   if (shield.b192A) preventedB192A(game, shield, sourceId, used);   // b200A: Deflecting Palm / Honorable Passage against combat damage too
   if (shield.b195B) preventedB195B(game, shield, used);   // b195B: Ria Ivor
+  if (shield.b207A) preventedB207A(game, shield, used, queueB207A);   // b207A: Awe Strike
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
   if (shield.countersB190A && card) { card.counters = card.counters || {}; card.counters[shield.countersB190A] = Number(card.counters[shield.countersB190A] || 0) + used; }   // b203A: Test of Faith / Gatta and Luzzu against combat damage too
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }

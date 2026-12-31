@@ -275,6 +275,8 @@ import { wholeB205B, wholeThoseB205B, applyB205B } from './effects-b205B.js';   
 import { wholeB206A, applyB206A } from './effects-b206A.js';   // b206A
 import { wholeB206B, applyB206B } from './effects-b206B.js';   // b206B
 import { wholeB206C, applyB206C } from './effects-b206C.js';   // b206C
+import { wholeB207A, applyB207A, zoneChangeB207A, preventedB207A } from './effects-b207A.js';   // b207A
+import { queueTriggers as queueB207A } from './triggers.js';   // b207A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -515,6 +517,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
     delete card.mutatedWith; delete card.mutateOrder; delete card.mutatedDef;
   }
   clearCastState(card, to);
+  zoneChangeB207A(game, card, to);   // b207A
   card.zone = to;
   if (card.fromBattlefieldTurn !== undefined) delete card.fromBattlefieldTurn;
   if (from === 'battlefield' && to === 'graveyard') game.gravestormB157C = { turn: game.turnNumber, n: (game.gravestormB157C?.turn === game.turnNumber ? game.gravestormB157C.n : 0) + 1 };   // b157C: Gravestorm counts every permanent (tokens too) put into a graveyard this turn
@@ -1058,6 +1061,7 @@ export function preventDamage(game, targetId, amount, sourceId = null) { let lef
   if (shield.b190B) preventedB190B(game, shield, sourceId, used);   // b190B: Samite Ministration
   if (shield.b192A) preventedB192A(game, shield, sourceId, used);   // b192A: Deflecting Palm
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: the damage is dealt to the redirect target instead
+  if (shield.b207A) preventedB207A(game, shield, used, queueB207A);   // b207A: Awe Strike
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 // Last-known information about the card an effect just moved, for follow-up sentences such as
 // "Its controller gains life equal to its power."
@@ -1567,6 +1571,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b204B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB204B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b204B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b206A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB206A(game, controllerId, effect, bindings, notes, e => emit(bindings, e)); continue; }   // b206A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b206C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB206C(game, controllerId, effect, bindings, notes, (fx, extra) => notes.push(...applyEffectsUnsafe(game, controllerId, fx, extra ? { ...bindings, ...extra } : bindings))); continue; }   // b206C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b207A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB207A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b207A
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b200C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB200C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b200C
@@ -4535,6 +4540,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w05A = typeof text === 'string' ? wholeB205A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w05A) return w05A; }   // b205A
   { const w06B = typeof text === 'string' ? wholeB206B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w06B) return w06B; }   // b206B
   { const w06C = typeof text === 'string' ? wholeB206C(text) : null; if (w06C) return w06C; }   // b206C
+  { const w07A = typeof text === 'string' ? wholeB207A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w07A) return w07A; }   // b207A
   { const w05B = typeof text === 'string' ? wholeB205B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) || wholeThoseB205B(text, opts?.sourceName) : null; if (w05B) return w05B; }   // b205B
   { const w04B = typeof text === 'string' ? wholeB204B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w04B) return w04B; }   // b204B
   { const w03B = typeof text === 'string' ? wholeB203B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w03B) return w03B; }   // b203B

@@ -500,7 +500,7 @@ export function evalAmountB101(game, controllerId, expr, bindings, H) {
     case 'b101-player-counter': { const pl = alive.find(p => p.playerId === controllerId); return Number((expr.counter === 'poison' ? pl?.poison : pl?.counters?.[expr.counter]) || 0); }   // batch 56 review: poison lives on player.poison
     case 'b101-colors-spent': {
       const hit = H.locateCardInGame(game, bindings.sourceId), onStack = (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId || x.id === bindings.sourceId);
-      return (onStack?.colorsSpent || hit?.card?.colorsSpent || []).length;
+      return (onStack?.colorsSpent || bindings.colorsSpentB190C /* b207A: a resolving instant or sorcery has left the stack and its card keeps no colours, so this read 0 */ || hit?.card?.colorsSpent || []).length;
     }
     case 'b101-kicked': {
       const hit = H.locateCardInGame(game, bindings.sourceId), onStack = (game.stack || []).find(x => x.card?.instanceId === bindings.sourceId || x.id === bindings.sourceId);

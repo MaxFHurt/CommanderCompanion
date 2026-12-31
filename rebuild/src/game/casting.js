@@ -33,6 +33,7 @@ import { parseManaCost, validatePlay } from '../engine/rules.js';
 import { defOf, definitionsMap, isLand, opponentsOf } from './helpers.js';
 import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
+import { graveyardModeB207A } from '../engine/effects-b207A.js';   // b207A
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB189A } from '../engine/effects-b189A.js';   // b115X: b189A
 import { partyB197B } from '../engine/effects-b197B.js';   // b197B
@@ -395,6 +396,9 @@ export function castModes(game, player, card, def, base = null) {
     const fb = keywordCost(text, 'Flashback');
     if (fb) modes.push({ id: 'flashback', cost: fb, exileAfter: true, altLife: flashbackLifeB191A(text) });   // b191A: "Pay N life" was not paid
     { const cf = !fb && corruptedFlashbackB187A(game, player, def); if (cf) modes.push({ id: 'flashback', cost: cf, exileAfter: true }); }   // b187A: Viral Spawning
+    { const gm = graveyardModeB207A(game, player, card, def); if (gm) modes.push(gm); }   // b207A: Glimpse the Cosmos
+    // b207A: Cabal Therapy's "Flashback—Sacrifice a creature." (ops.js asks which)
+    if (/(?:^|\n)Flashback—Sacrifice a creature\.(?:\s*\(|\s*(?:\n|$))/i.test(text) && (player.deck?.battlefield || []).some(c => !c.phasedOut && /\bCreature\b/.test(defOf(game, c)?.typeLine || ''))) modes.push({ id: 'flashback', cost: '', exileAfter: true, sacCreatureB207A: true });
     const hz = keywordCost(text, 'Harmonize');   // build 112: cast from the graveyard; a tapped creature's power pays part (ops.js)
     if (hz) modes.push({ id: 'harmonize', cost: hz, exileAfter: true });
     else if (card.harmonizeB206A === game.turnNumber && /\b(?:Instant|Sorcery)\b/.test(def?.typeLine || '') && def?.manaCost) modes.push({ id: 'harmonize', cost: def.manaCost, exileAfter: true });   // b206A: Songcrafter Mage
