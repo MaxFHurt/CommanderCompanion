@@ -306,6 +306,8 @@ const STEP_EVENTS = { upkeep: 'upkeep', 'draw step': 'draw-step', 'precombat mai
 function generalMatch(game, row, t, event) {
   let m;
   if (/\benters or transforms into\b/i.test(t) && event.type !== 'enters-battlefield' && event.type !== 'transformed') return false;   // build 110: entering or transforming into that face
+  // b210A: Tourach's Chant / Thelon's Chant: "Whenever a player puts a Forest onto the battlefield": that player is the land's controller.
+  if ((m = t.match(/^whenever a player puts a (forest|swamp) onto the battlefield$/i))) return event.type === 'enters-battlefield' && new RegExp(`\\b${m[1]}\\b`, 'i').test(String(event.typeLine || eventCard(game, event).def?.typeLine || ''));
   { const c = triggerMatchB195C(game, row, t, event); if (c !== undefined) return c; }   // b195C
   { const c = triggerMatchB203C(game, row, t, event); if (c !== undefined) return c; }   // b203C: Cemetery Gatekeeper
   { const c = triggerMatchB204A(game, row, t, event); if (c !== undefined) return c; }   // b204A: Puppet Master

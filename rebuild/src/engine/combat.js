@@ -23,6 +23,7 @@ import { damageAmount, lifeGainAmount, graveyardDestination } from './replacemen
 import { preventedB192A } from './effects-b192A.js';   // b200A
 import { shieldFitsB111 } from './effects-b111.js';
 import { preventedB207A } from './effects-b207A.js';   // b207A
+import { doomedB210A } from './effects-b210A.js';   // b210A
 import { queueTriggers as queueB207A } from './triggers.js';   // b207A
 import { plainColorAnthemB117C } from './effects-b117C.js';   // b117C
 import { bladeAnthemB184C, selfPtB184C } from './effects-b184C.js';   // b184C
@@ -564,7 +565,7 @@ function emit(onEvent, e) { try {
 catch (err) {
   console.error('Combat event bridge failed', err);
 } }
-function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
+function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; if (doomedB210A(game, targetId, left)) return 0; /* b210A */ const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
   card.counters.shield = Math.max(0, Number(card.counters.shield) - 1);
   return 0;
 } for (const shield of game.damagePrevention || []) {

@@ -25,6 +25,7 @@ import { staticFlashB192C } from './effects-b192C.js';   // b192C
 import { selfFlashB177C, landwalkReasonB177C } from './effects-b177C.js';   // b177C
 import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
 import { activationOnlyReasonB64R } from './activation-b64r.js';   // batch 64 review: "Activate only if …" restrictions legal.js does not read
+import { attackBlockB210A } from './effects-b210A.js';   // b210A
 import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptures you control can't attack or block"
 import { noBlockReasonB202A } from './effects-b202A.js';   // b202A
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
@@ -553,6 +554,7 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
     reasons.push('This creature is goaded: it must attack a player who did not goad it.');
   { const why = attackDirectionBlock(game, attackerId, defenderId); if (why) reasons.push(why); }   // Pramikon
   if (instance && defender && !attackablePermanents(game, defender).length) { const why = attackBanB198C(game, instance, defenderId); if (why) reasons.push(why); }   // b198C: Elephant Grass
+  { const why = attackBlockB210A(game, instance, defender); if (why) reasons.push(why); }   // b210A: Veiled Serpent
   { const why = cantAttackBlockB141A(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b141A
   if (otherCantAttackB206B(game, instance)) reasons.push('Other creatures can\u2019t attack this turn.');   // b206B: Intimidation Bolt
   { const why = restrictedUnlessB117C(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b117C: "can't attack (or block) unless there are four or more card types among cards in your graveyard"
@@ -575,7 +577,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (game && attacker && (protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition) || fromChosenPlayerB205B(game, attacker, blocker?.controllerId) /* b205B */)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
-  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '')) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
+  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
     reasons.push('This creature cannot block.');
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"

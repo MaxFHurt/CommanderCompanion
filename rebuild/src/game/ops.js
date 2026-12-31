@@ -49,6 +49,7 @@ import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
 import { gatherB209C } from '../engine/effects-b209C.js';   // b209C
+import { gatherB210A } from '../engine/effects-b210A.js';   // b210A
 import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // b203B
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
@@ -348,6 +349,7 @@ export function castText(text, { kicked = false, overload = false, cleave = fals
   t = t.replace(/\bChoose one\.\s*If (?:this spell|it) was kicked, choose any number instead\./i, kicked ? 'Choose one or more \u2014' : 'Choose one \u2014');
   // b162A: Sheoldred's Restoration: "If this spell was kicked, you gain life equal to that card's mana value. Otherwise, you lose that much life." (kicked or not, exactly one of the two)
   t = t.replace(/\s*If (?:this spell|it) was kicked, you gain life equal to that card'?s mana value\.\s*Otherwise, you lose that much life\./i, kicked ? " You gain life equal to that card's mana value." : " You lose life equal to that card's mana value.");
+  t = t.replace(/\s*Whenever that creature deals combat damage this turn, if this spell was kicked, you gain life equal to that damage\./i, kicked ? ' Whenever that creature deals combat damage this turn, you gain life equal to that damage.' : '');   // b210A: Vigorous Charge (the kick is inside the sentence)
   t = t.replace(/\s*If (?:this spell|it) was kicked, ([^.]+)\./gi, (all, clause) => {
     if (!kicked) return '';
     const dmg = clause.match(/^it deals (\w+) damage instead$/i);
@@ -566,7 +568,7 @@ function runPlay(game, op, ask) {
 
   // "As an additional cost to cast this spell, sacrifice a creature / discard a card / pay X life."
   const addCost = faceDown ? null : additionalCost(def);
-  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null, revealedB191B = null;
+  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null, sacCountB210A = null, revealedB191B = null;
   // Force of Will / Force of Negation: exile a blue card from your hand instead of paying mana.
   if (mode.exileColor) {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && (defOf(game, c)?.colors || []).includes(mode.exileColor))
@@ -627,6 +629,11 @@ function runPlay(game, op, ask) {
     const all = player.deck.battlefield.filter(c => /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]));
     totalPowerB187C = Math.max(0, all.reduce((n, c) => n + effectivePower(c, defOf(game, c), game), 0));
     for (const c of all) altPayOps.push({ op: 'sacrifice', id: c.instanceId });
+  } else if (addCost?.kind === 'sacrifice-any') {   // b210A: Vicious Betrayal (how many, for "for each creature sacrificed this way")
+    const rows = player.deck.battlefield.filter(c => /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0])).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
+    const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: 'Sacrifice any number of creatures to cast it.', options: rows, min: 0, max: rows.length }))).filter(Boolean) : [];
+    sacCountB210A = picked.length;
+    for (const id of picked) altPayOps.push({ op: 'sacrifice', id });
   } else if (addCost?.kind === 'choose-power') {
     // The creature chosen (or the creature card revealed) stays where it is; its power is what the spell uses.
     const rows = choosePowerRows(game, player, card, addCost);
@@ -912,6 +919,7 @@ function runPlay(game, op, ask) {
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; bindings.sacrificedModifiedB207B = !!isModifiedB125B(game, sac); } }   // b177C: Agency Coroner; b207B: Lethal Throwdown
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
+  if (sacCountB210A !== null) bindings.sacCountB210A = sacCountB210A;   // b210A: Vicious Betrayal
   if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
   if (extras.multikicker) bindings.timesPaidB201A = kickCount;   // b201A: Taste of Paradise
   if (kickedWith.length) bindings.kickedWithB200C = [...kickedWith];   // b200C: Illuminate reads which kickers were paid as it resolves
@@ -1099,6 +1107,7 @@ function runActivate(game, op, ask) {
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
   if (/Destroy up to X target lands, where X is the number of verse counters on this enchantment/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.verse || 0));   // b209C: Rumbling Crescendo (sacrificed as a cost)
+  if (/X is the number of pin counters on this artifact/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.pin || 0));   // b210A: Voodoo Doll
   if (/mana value equal to the number of fuse counters on this artifact/i.test(String(effectText || ''))) bindings.kegB189B = Number(card.counters?.fuse || 0);   // b189B: Powder Keg (read before the Keg is sacrificed)
   // b178C: "Remove X <kind> counters from this …" (Skullmane Baku, Talon of Pain, Cruel Sadist …): X can be no more than the counters on it, and exactly X are removed as a cost (they were never removed before).
   const rmXm = String(ability.cost || '').match(/Remove X ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
@@ -1109,7 +1118,7 @@ function runActivate(game, op, ask) {
     const pid = opps.length === 1 ? opps[0].playerId : ask('b199C:x-hand', () => ({ ...base, kind: 'choose-one', title: `${def.name} — choose an opponent`, prompt: 'X is the number of cards in that opponent\u2019s hand.', options: opps.map(p => ({ id: p.playerId, label: p.displayName, sub: `${(p.deck.hand || []).length} card(s): you pay {${(p.deck.hand || []).length}}` })) }));
     bindings.X = (playerById(game, pid)?.deck.hand || []).length;
   }
-  else if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
+  else if (ability.hasX && !xIsSacrificed && !xIsDiscarded && !/X is the number of pin counters on this artifact/i.test(String(effectText || ''))) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
 
   const costMoveIds = [];
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
@@ -1942,6 +1951,7 @@ function runResolve(game, op, ask) {
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   gatherB209C(game, top, player, bindings, ask);   // b209C
+  gatherB210A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: 0 }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b210A
   gatherB208B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }), targets: reqs => { try { gatherRequirements(game, { player, sourceName: name, source: base.source, cancellable: false }, reqs, bindings, ask, 'b208B'); return true; } catch (e) { if (e instanceof NoLegalChoice) return false; throw e; } } });   // b208B
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {
