@@ -5,7 +5,6 @@
 // if the answer is not recorded yet, `ask` throws a Need and the controller shows the decision.
 // When the answer arrives the operation is simply run again from the top.
 
-import { isUnblockedB207C } from '../engine/effects-b207C.js';   // batch 97 review
 import { gatherCatalogRequirement, cardFitsWords } from '../engine/effects-catalog.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
 const GY_SUBTYPES = new Set(CREATURE_TYPES.map(x => x.toLowerCase()));   // batch 44 review
@@ -216,7 +215,7 @@ function matchesPermanentScope(game, card, scope, source = null, player = null) 
   if (!descriptorFits(game, card, def, scope)) return false;
   if (!sourceLimitFits(game, card, def, fullScope, source, player)) return false;
   if (/\bthat attacked (?:or blocked )?this turn\b/.test(scope) && card.attackedTurn !== game.turnNumber && !(/or blocked/.test(scope) && card.blockedTurn === game.turnNumber)) return false;   // Hexhaven Dueling Arena, Divine Verdict-style limits
-  if (/\bunblocked\b/.test(scope) && !isUnblockedB207C(game, card.instanceId)) return false;   // batch 97 review: "target unblocked creature" offered any creature (Mirror Strike)
+  if (/\bunblocked\b/.test(scope) && !(game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId && a.blocked !== true && !Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(x => x.attackerId === card.instanceId)))) return false;   // batch 97 review: "target unblocked creature" offered any creature (Mirror Strike); blocks need not be confirmed (Trap Runner's own timing limit)   // batch 97 review: "target unblocked creature" offered any creature (Mirror Strike)
   if (/(?:^|[^n])\bblocked creature\b/.test(scope) && !(game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId && (a.blocked === true || Object.values(game.combatState?.blocks || {}).some(b => (b?.assignments || []).some(x => x.attackerId === card.instanceId))))) return false;   // batch 97 review: "target blocked creature"
   if (/attacking or blocking/.test(scope) && !isCombatParticipant(game, card.instanceId)) return false;
   else if (/\battacking\b/.test(scope) && !(game.combatState?.attackers || []).some(a => a.instanceId === card.instanceId)) return false;

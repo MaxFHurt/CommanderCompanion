@@ -63,7 +63,7 @@ export function wholeB206A(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'b206A-planet', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control', notSource: true }]);
 
   // ---- Cryptoplasm (the copy keeps this upkeep ability)
-  if ((m = s.match(/^(you may )?have this creature become a copy of another target creature, except it has this ability\.?$/i)) && sourceName)
+  if ((m = s.match(/^(you may )?have this creature become a copy of another target creature, except it has this ability\.?$/i)) && sourceName && !/^Protean Thaumaturge\b/.test(String(sourceName)) /* batch 98 fix: Protean Thaumaturge keeps its own constellation line (b205A) */)
     return may(!!m[1], [{ kind: 'b206A-keep-copy', bind: 'target0', keep: 'At the beginning of your upkeep, you may have this creature become a copy of another target creature, except it has this ability.' }],
       [{ kind: 'target', bind: 'target0', scope: 'another target creature', label: 'another target creature', notSource: true }], 'Become a copy of that creature?');
 

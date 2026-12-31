@@ -5,6 +5,15 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail: three test files fixed for release 1.0.45 (31 Dec, branch claude/project-thread-049nky)
+
+The release run found b129, b344 and b389 failing on this branch (my quick-test check read "54/55 passed" as a pass):
+b207B's Turntimber Basilisk reader also caught "You may have target creature block it this turn if able" and made the
+Basilisk-style source the attacker (Giant Ambush Beetle, Grappling Hook): now only "this creature"; b206A's Cryptoplasm
+reader also caught Protean Thaumaturge and gave it Cryptoplasm's upkeep line: Protean keeps its own reader; batch 97's
+"target unblocked creature" filter required blocks to be confirmed, so Trap Runner had no target: unblocked now means
+attacking with no blocker assigned. b129 24/24, b344 75/75, b389 55/55, b391 63/63, b316 91/91.
+
 ## Card rules long tail, Phase 14 batch 98 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth pass continues (/tmp/p14/b92/rest6.txt lines 1801-2040, agents A and B). src/engine/effects-b208A-B.js, tests
