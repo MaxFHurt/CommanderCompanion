@@ -4,6 +4,7 @@ import { effectivePower as powerNowB204A } from './combat.js';   // b204A
 import { attackablePermanents } from '../game/helpers.js';   // b198C
 import { flashNextB203A } from './effects-b203A.js';   // b203A
 import { goadersB203B } from './effects-b203B.js';   // b203B
+import { otherCantAttackB206B } from './effects-b206B.js';   // b206B
 import { attackBanB198C, freeAttackB198C, freeAnyB198C, blockTaxB198C, hasTax, activationIncreaseB198C } from './effects-b198C.js';   // b198C
 import { activationMoreEntry, attackDirectionBlock, nowDef, protectedFromDef } from './entry.js';
 import { advocateB197C } from './effects-b197C.js';   // b197C
@@ -550,6 +551,7 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
   { const why = attackDirectionBlock(game, attackerId, defenderId); if (why) reasons.push(why); }   // Pramikon
   if (instance && defender && !attackablePermanents(game, defender).length) { const why = attackBanB198C(game, instance, defenderId); if (why) reasons.push(why); }   // b198C: Elephant Grass
   { const why = cantAttackBlockB141A(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b141A
+  if (otherCantAttackB206B(game, instance)) reasons.push('Other creatures can\u2019t attack this turn.');   // b206B: Intimidation Bolt
   { const why = restrictedUnlessB117C(game, instance, definition, 'attack'); if (why) reasons.push(why); }   // b117C: "can't attack (or block) unless there are four or more card types among cards in your graveyard"
   const haste = instanceKeyword(instance, definition, 'Haste') || cardHasKeyword(instance, definition, 'Haste', game);   // b116C: haste from a Max speed line
   if (!haste && Number(instance?.controlSinceTurn ?? instance?.enteredTurn ?? -1) >= Number(game.turnNumber))

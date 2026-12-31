@@ -418,11 +418,11 @@ export function castTextB198B(t, original, paid) {
 const isDragon = d => !!d && (/\bDragon\b/.test(String(d.typeLine || '').split('//')[0].split('\u2014')[1] || '') || /\bChangeling\b/.test(String(d.oracleText || '')));
 /** ops.js: "you may reveal a Dragon card from your hand" (not asked when a Dragon you control already covers it). */
 export function revealDragonB198B(game, player, card, def, ask) {
-  if (!/As an additional cost to cast this spell, you may reveal a Dragon card from your hand\./i.test(String(def.oracleText || ''))) return false;
+  if (!/As an additional cost to cast this spell, you may (?:reveal a Dragon card from your hand|behold a Dragon)\b/i.test(String(def.oracleText || ''))) return false;   // b206B: also behold (Piercing Exhale)
   if ((player.deck.battlefield || []).some(c => isDragon(definitionFor(game, c)))) return false;
   const rows = (player.deck.hand || []).filter(c => c.instanceId !== card.instanceId && isDragon(definitionFor(game, c)));
   if (!rows.length) return false;
-  const pick = ask('cost:reveal-dragon', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 additional cost`, prompt: "You may reveal a Dragon card from your hand; then this spell can't be countered.",
+  const pick = ask('cost:reveal-dragon', () => ({ playerId: player.playerId, cancellable: true, private: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 additional cost`, prompt: DRAGON_LINE.test(String(def.oracleText || '')) ? "You may reveal a Dragon card from your hand; then this spell can't be countered." : 'You may reveal a Dragon card from your hand.' /* b206B */,
     options: [{ id: 'none', label: 'Reveal nothing' }, ...rows.map(c => ({ id: c.instanceId, label: nameOf(game, c), instanceId: c.instanceId, definitionId: c.definitionId }))] }));
   return rows.some(c => c.instanceId === pick);
 }

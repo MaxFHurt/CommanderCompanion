@@ -70,6 +70,7 @@ import { gatherB195B, costB195B } from '../engine/effects-b195B.js';   // b195B
 import { gatherB196B } from '../engine/effects-b196B.js';   // b196B
 import { gatherB197B } from '../engine/effects-b197B.js';   // b197B
 import { gatherB198B, castTextB198B, revealDragonB198B } from '../engine/effects-b198B.js';   // b198B
+import { gatherB206B, castInfoB206B, beheldB206B } from '../engine/effects-b206B.js';   // b206B
 import { gatherB202A, treasuresB202A } from '../engine/effects-b202A.js';   // b202A
 import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effects-b199A.js';   // b199A
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
@@ -1788,11 +1789,12 @@ function runResolve(game, op, ask) {
   const bindings = { ...(top.effectBindings || {}), selfStackId: top.id, selfFromZone: top.fromZone || null };
   if (top.convokedB158C?.length) bindings.convokedB181B = [...top.convokedB158C];   // b181B: Everything Comes to Dust
   castBindingsB188C(top, bindings);   // b188C
+  castInfoB206B(top, bindings);   // b206B
   if (top.kind === 'spell') bindings.colorsSpentB190C = [...(top.colorsSpent || [])];   // b190C: "if {W} was spent to cast this spell" was never true as an instant or sorcery resolved
   bindings.manaSpentB187C = top.kind === 'spell' && !top.isCopy ? Number(top.manaSpentCount || 0) : 0;   // b187C: Ashaya's Enduring Bond
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
-  const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b184BCorrupt && corruptedB184(game, bindings[e.b184BCorrupt])) && /* b184B: Bring the Ending */ !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
+  const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b184BCorrupt && corruptedB184(game, bindings[e.b184BCorrupt])) && !(e.b206BDragon && beheldB206B(bindings)) /* b206B: Silumgar's Scorn */ && /* b184B: Bring the Ending */ !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard
   // b155B: "Counter target spell unless its controller pays {N}" (Mana Leak, Power Sink): a spell has no event player, so the payer is the controller of the targeted spell.
   if (unless && unless.payerBind === 'eventPlayer' && (!bindings.eventPlayer || unless.b172Aspell)) {   // b172A: Hope-Ender Coatl (a cast trigger has an event player: the caster), the payer is still the spell's controller
     const cs = (top.effects || []).find(e => e.kind === 'counter-spell' && e.bind), tgt = cs && (game.stack || []).find(x => x.id === bindings[cs.bind]); if (tgt?.controllerId) bindings.eventPlayer = tgt.controllerId; }
@@ -1928,6 +1930,7 @@ function runResolve(game, op, ask) {
   gatherB197B(game, top, player, bindings, ask);   // b197B
   delete bindings.b197BplanFor; delete bindings.b197Bpay;   // b197B
   gatherB198B(game, top, player, bindings, ask);   // b198B
+  gatherB206B(game, top, player, bindings, ask);   // b206B
   gatherB199A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199A
   gatherB202A(game, top, player, bindings, ask);   // b202A
   gatherB205A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b205A
@@ -2075,6 +2078,7 @@ function runResolve(game, op, ask) {
     kc(/(?:^|\n)\s*Modular (\d+)/i, '+1/+1');
     // "sacrifice it unless {G} was spent to cast it" (Plaxmanta): the colours spent stay with the permanent while it stays.
     if (top.colorsSpent) card.colorsSpent = [...top.colorsSpent];
+    if (top.treasureManaB206B) card.treasureManaB206B = top.treasureManaB206B;   // b206B: Marut
     if (top.b153AcSpent) card.b153AcSpent = true;   // b153A
     if (top.colorCounts) card.colorCounts = { ...top.colorCounts };   // b119B: Adamant
     // Sunburst: a +1/+1 counter (a creature) or a charge counter for each colour of mana spent to cast it.

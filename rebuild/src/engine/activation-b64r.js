@@ -108,6 +108,8 @@ function partCheck(p, name) {
     const gy = pl.deck?.graveyard || [], i = gy.findIndex(x => x.instanceId === c?.instanceId);
     return i >= 0 && gy.slice(i + 1).filter(x => /\bCreature\b/.test(String(defOf(g, x)?.typeLine || '').split('—')[0])).length >= 3 ? null : 'Only with three or more creature cards above it in your graveyard.';
   };
+  // b206B: Detective's Satchel (triggers.js keeps the types of permanents each player sacrificed this turn)
+  if (/^if you've sacrificed an artifact this turn$/i.test(s.replace(/\u2019/g, "'"))) return (g, pl) => (g.turnTally?.sacTypesB141A?.[pl.playerId] || []).includes('Artifact') && g.turnTally.turn === Number(g.turnNumber || 0) ? null : 'Only if you\u2019ve sacrificed an artifact this turn.';
   { const c198 = activationPartB198A(s); if (c198) return c198; }   // b198A
   { const c190 = activationPartB190B(s); if (c190) return c190; }   // b190B
   { const c191 = activationPartB191A(s); if (c191) return c191; }   // b191A: Earthlore

@@ -272,6 +272,7 @@ import { wholeB204A, applyB204A } from './effects-b204A.js';   // b204A
 import { wholeB204B, applyB204B, uncounterableB204B } from './effects-b204B.js';   // b204B
 import { wholeB205A, applyB205A } from './effects-b205A.js';   // b205A
 import { wholeB205B, wholeThoseB205B, applyB205B } from './effects-b205B.js';   // b205B
+import { wholeB206B, applyB206B } from './effects-b206B.js';   // b206B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -417,7 +418,8 @@ export function clearCastState(card, to) {
     delete card.realDefinitionId;
     delete card.faceDownKind;
   }
-  for (const key of ['castMode', 'kicked', 'kickCount', 'kickedWith' /* b191B */, 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'extraEtbB205B' /* b205B */, 'enteredFrom', 'castFromZone', 'summonedB195B' /* b195B */, 'gateB203C' /* b203C */])
+  if (card.treasureManaB206B) (game.treasureGoneB206B = game.treasureGoneB206B || {})[card.instanceId] = { turn: game.turnNumber, n: card.treasureManaB206B };   // b206B: Marut left before its trigger resolved
+  for (const key of ['castMode', 'kicked', 'kickCount', 'kickedWith' /* b191B */, 'castFlags', 'wasCast', 'offspring', 'squadCount', 'bargained', 'disturbed', 'prototype', 'bestowed', 'colorsSpent', 'colorCounts', 'extraEtbB205B' /* b205B */, 'enteredFrom', 'castFromZone', 'summonedB195B' /* b195B */, 'gateB203C' /* b203C */, 'treasureManaB206B' /* b206B */])
     delete card[key];
   delete card.playPermission;
   if (to !== 'exile') {
@@ -1557,6 +1559,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b203C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else { const run = (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)); run.emit = e => emit(bindings, e); run.power = c => effectivePower(c, definitionFor(game, c), game); applyB203C(game, controllerId, effect, bindings, notes, run); } continue; }   // b203C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b205A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB205A(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b205A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b204A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB204A(game, controllerId, effect, bindings, notes, (fx, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b204A
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b206B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB206B(game, controllerId, effect, bindings, notes, fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings)), e => emit(bindings, e)); continue; }   // b206B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b205B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB205B(game, controllerId, effect, bindings, notes, (fx, extra) => notes.push(...applyEffectsUnsafe(game, controllerId, fx, extra ? Object.assign({ ...bindings }, extra) : bindings)), ev => emit(bindings, ev)); continue; }   // b205B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b204B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB204B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b204B
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
@@ -4524,6 +4527,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const r54 = typeof text === 'string' ? rewriteB154A(text) : text; if (r54 !== text) return compileEffectText(r54, opts); }   // b154A: "{E}{E} ." left by a reminder
   { const r55 = typeof text === 'string' ? rewriteB155A(text) : text; if (r55 !== text) return compileEffectText(r55, opts); }   // b155A: "up to one target A, up to one target B, and …" is one sentence per target
   { const w05A = typeof text === 'string' ? wholeB205A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w05A) return w05A; }   // b205A
+  { const w06B = typeof text === 'string' ? wholeB206B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w06B) return w06B; }   // b206B
   { const w05B = typeof text === 'string' ? wholeB205B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) || wholeThoseB205B(text, opts?.sourceName) : null; if (w05B) return w05B; }   // b205B
   { const w04B = typeof text === 'string' ? wholeB204B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w04B) return w04B; }   // b204B
   { const w03B = typeof text === 'string' ? wholeB203B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w03B) return w03B; }   // b203B
