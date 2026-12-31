@@ -1,4 +1,5 @@
 import { noteEmergeB198A, goblinsB198A } from './effects-b198A.js';   // b198A
+import { entersB205B } from './effects-b205B.js';   // b205B
 import { spellCastB195B } from './effects-b195B.js';   // b195B
 import { fitsMvB198B } from './effects-b198B.js';   // b198B
 import { keepFireManaB192C } from './effects-b192C.js';   // b192C
@@ -650,6 +651,7 @@ export function applyEntersChoices(game, card, choices) {
   if (choices?.protectorId)
     card.protectorId = choices.protectorId;
   if (choices && 'tributePaid' in choices) card.tributePaid = !!choices.tributePaid;
+  entersB205B(card);   // b205B: Wildgrowth Archaic
   if (choices?.extraCounters) {   // batch 25 review: "enters with your choice of a flying counter or …"
     card.counters = card.counters || {};
     for (const [k, n] of Object.entries(choices.extraCounters)) card.counters[k] = Number(card.counters[k] || 0) + Number(n || 0);

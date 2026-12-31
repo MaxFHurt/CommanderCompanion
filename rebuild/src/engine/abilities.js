@@ -19,6 +19,7 @@ import { STATIC_B191B } from './effects-b191B.js';   // b191B
 import { STATIC_B191C } from './effects-b191C.js';   // b191C
 import { selfFlashKnownB177C } from './effects-b177C.js';   // batch 67 review
 import { flashKnownB204B } from './effects-b204B.js';   // b204B
+import { staticB205B } from './effects-b205B.js';   // b205B
 import { compileEffectText } from './effects.js';
 import { auditTriggers, parseTriggeredAbilities } from './triggers.js';
 const COLOR = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -199,6 +200,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });
       continue;
     }
+    if (staticB205B(line)) { rows.push({ text: line, supported: true, family: 'b205B-static' }); continue; }   // b205B
     if (staticB198C(line)) { rows.push({ text: line, supported: true, family: 'attack-tax' }); continue; }   // b198C: effects-b198C.js
     if (kickerPairB203C(line)) { rows.push({ text: line, supported: true, family: 'keyword/kicker' }); continue; }   // b203C: casting.js extraCosts
     // Rules text that changes permissions/restrictions may still require rule-specific support.
@@ -272,7 +274,7 @@ export function analyzeDefinitionSupport(definition) {
   // batch 55 review: a static line about "the chosen player" is not applied (only "At the beginning of the chosen player's …" triggers
   // read card.chosenPlayerId): True-Name Nemesis (protection), Sawhorn Nemesis / Bitter Feud (double damage), Nyxathid, Entropic Specter,
   // Lost Order of Jarkeld, Skyshroud War Beast, Pallimud, Haunting Apparition (P/T), Cursed Rack (hand size). By hand.
-  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
+  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^This creature has protection from the chosen player\.$/i.test(l) /* b205B: True-Name Nemesis */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)
   { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot) && !flashKnownB204B(ot) /* b204B */) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)

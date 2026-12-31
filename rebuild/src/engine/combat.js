@@ -31,6 +31,7 @@ import { cdaCountB125C } from './effects-b125C.js';   // b125C
 import { combatPreventsB121A } from './effects-b121A.js';   // b121A
 import { redirectIdB177C } from './effects-b177C.js';   // b177C
 import { queueRedirectB179B, flushRedirectB179B } from './effects-b179B.js';   // b179B
+import { faceDownBonusB205B } from './effects-b205B.js';   // b205B
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -373,12 +374,12 @@ function rawPower(card, def, game) {
   pruneWhileTapped(game);
   const hone = honeBonus(game, card);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return hone + (baseB196C(game, card, 'power') ?? numStat(def?.power)) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power + attackBonusB199A(game, card) /* b199A */;
+  return hone + (baseB196C(game, card, 'power') ?? numStat(def?.power)) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 0) + temporaryPt(card, 'power') + anthem.power + self.power + conditionalSelf(game, card, def).power + attackBonusB199A(game, card) /* b199A */ + faceDownBonusB205B(game, card) /* b205B */;
 }
 function rawToughness(card, def, game) {
   pruneWhileTapped(game);
   const anthem = continuousPtBonus(game, card), self = selfScalingPt(game, card, def);
-  return (baseB196C(game, card, 'toughness') ?? numStat(def?.toughness)) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 1) + temporaryPt(card, 'toughness') + anthem.toughness + self.toughness + conditionalSelf(game, card, def).toughness;
+  return (baseB196C(game, card, 'toughness') ?? numStat(def?.toughness)) + Number(card?.counters?.['+1/+1'] || 0) - Number(card?.counters?.['-1/-1'] || 0) + otherPtCounters(card, 1) + temporaryPt(card, 'toughness') + anthem.toughness + self.toughness + conditionalSelf(game, card, def).toughness + faceDownBonusB205B(game, card) /* b205B */;
 }
 // "Switch target creature's power and toughness until end of turn": applied after every other change (an odd number of switches swaps).
 const switched = card => (card?.temporaryEffects || []).filter(e => e?.kind === 'switch-pt').length % 2 === 1;

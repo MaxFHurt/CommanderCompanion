@@ -1,6 +1,7 @@
 // Card rules batch 82 (agent A): the most popular cards still by hand, fifth pass. All code here; other files have only hook lines.
 // Every reader matches one card's whole wording (keyed on the card's name), so none can take over another card's line.
 // Choices made as the spell or ability resolves are asked by gatherB192A (hooked in ops.js).
+import { drawnB205B } from './effects-b205B.js';   // b205B
 import { definitionFor, locateCardInGame, moveCard, copyableDef, preventDamage } from './effects.js';
 import { effectivePower, effectiveToughness, cardHasKeyword, lifeFixed } from './combat.js';
 import { goadersOf } from './rules.js';
@@ -142,6 +143,7 @@ export function preventedB192A(game, shield, sourceId, used) {
   const hit = sourceId ? locateCardInGame(game, sourceId) : null;
   const spell = (game.stack || []).find(s => s.card?.instanceId === sourceId);
   if (x.redOnly) { const card = spell?.card || hit?.card; if (!card || !(definitionFor(game, card)?.colors || []).includes('R')) return; }   // b200A
+  if (x.drawB205B) drawnB205B(game, x.drawB205B, used);   // b205B: New Way Forward
   const who = playerOf(game, spell ? spell.controllerId : hit ? (hit.card.controllerId || hit.player.playerId) : null);
   if (!who || who.eliminated) return;
   const dealt = preventDamage(game, who.playerId, used, x.sourceId);
@@ -704,7 +706,7 @@ export function applyB192A(game, controllerId, effect, bindings, notes, run, emi
       game.damagePrevention = game.damagePrevention || [];
       const to = effect.targetBind ? bindings[effect.targetBind] : controllerId;   // b200A: Honorable Passage protects any target
       if (!to) return;
-      game.damagePrevention.push({ targetId: to, sourceId: id, amount: 99999, oneShot: true, expires: 'cleanup', b192A: { sourceId: bindings.sourceId, redOnly: !!effect.redOnly, name: effect.name || null } });
+      game.damagePrevention.push({ targetId: to, sourceId: id, amount: 99999, oneShot: true, expires: 'cleanup', b192A: { sourceId: bindings.sourceId, redOnly: !!effect.redOnly, name: effect.name || null, ...(effect.drawB205B ? { drawB205B: controllerId } : {}) } });
       notes.push(effect.targetBind ? 'The next damage that source would deal to the target this turn is prevented.' : 'The next damage that source would deal to you this turn is prevented.');
       return;
     }
