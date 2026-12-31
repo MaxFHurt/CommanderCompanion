@@ -4,7 +4,7 @@
 import { firebendingB192C } from './effects-b192C.js';   // b192C
 import { grantedAnnihilatorB194A } from './effects-b194A.js';   // b194A
 import { grantedKeywordTextB190A } from './effects-b190A.js';   // b190A
-import { effectivePower, effectiveToughness } from './combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from './combat.js';
 import { compileEffectText } from './effects.js';
 import { cuWrapB127C } from './effects-b127C.js';   // b127C
 import { grantedTrainingB185C } from './effects-b185C.js';   // b185C
@@ -55,7 +55,7 @@ const compiled = effects => ({ compiled: { supported: true, requirements: [], un
 
 export function keywordTriggersB49(game, row, event, add, { defOf }) {
   const d = row.definition, card = row.card, me = row.player.playerId;
-  const text = String(d?.oracleText || '') + (row.zone === 'battlefield' ? grantedKeywordTextB190A(card) + grantedAnnihilatorB194A(card) /* b194A: Azlask */ : '');   // b190A: granted rampage / cumulative upkeep
+  const text = String(d?.oracleText || '') + (row.zone === 'battlefield' ? grantedKeywordTextB190A(card) + grantedAnnihilatorB194A(card) /* b194A: Azlask */ + (cardHasKeyword(card, d, 'melee', game) && !count(d?.oracleText, 'Melee') ? '\nMelee' : '') /* b202C: Depthshaker Titan */ : '');   // b190A: granted rampage / cumulative upkeep
   const onField = row.zone === 'battlefield' && !row.lastKnown;
   const self = event.sourceId === card.instanceId;
   const pw = c => effectivePower(c, defOf(game, c), game), th = c => effectiveToughness(c, defOf(game, c), game);
