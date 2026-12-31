@@ -5,6 +5,26 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 95 (31 Dec, branch claude/project-thread-049nky, not live)
+
+Whole-catalog recount of 1.0.44 (5337c415): 29,756 of 32,309 automatic, 2,553 by hand. Sixth pass continues
+(/tmp/p14/b92/rest6.txt lines 961-1200, two card agents). src/engine/effects-b205A-B.js, tests b389-b390: about 34 more
+cards read automatically, every one's compiled effects read. Now working, for example: Spell Queller, Hoarder's Greed,
+Isildur's Fateful Strike, Indomitable Creativity, Return to the Ranks, Oskar, Herald of Amity, Dack Fayden Helping Hand,
+Ultimecia, True-Name Nemesis (protection from the chosen player: targeting, damage, blocking), Polukranos World Eater,
+Stunning Reversal, Zareth San, Tamiyo Upriser Crowned, Kitt Kanto, Wildgrowth Archaic, Gate to the Aether.
+Live fixes by the agents: "This creature can't be blocked by more than one creature" was read as unblockable; printed
+"must be blocked if able" never applied; "Sacrifice another creature or an artifact" took only a creature; persist and
+undying granted by another effect never returned the creature; Oskar's discount; Spell Queller never found a spell.
+Review: "can't be blocked by more than one creature" given by another permanent (Familiar Ground, Yuan Shao, Challenger
+Troll, Rocksteady, Rope, Wolfrider's Saddle, Alpha Authority, Akawalli's descend) was read as unblockable before this
+batch and as nothing after A's fix: rules.js oneBlockerB95r applies it (b316). The Companion line now counts as read
+(b205B); companions whose other lines aren't read stay by hand (Lurrus, Zirda, Jegantha, Obosh, Kaheera); Glorfindel's
+scry modes compiled to nothing: by hand. b118's True-Name Nemesis expectation updated.
+Leads: nothing passes the monarch on combat damage; other "Whenever this creature deals damage" (no "to …") triggers may
+never fire; other "exile target spell" wordings may offer no target; restricted mana (Jegantha, Thran Turbine) unenforced.
+Quick tests: about 250 test files pass.
+
 ## Card rules long tail, Phase 14 batch 94 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth pass continues (/tmp/p14/b92/rest6.txt lines 721-960, two card agents) plus CASE SOLVING. src/engine/effects-b204A-B.js,
