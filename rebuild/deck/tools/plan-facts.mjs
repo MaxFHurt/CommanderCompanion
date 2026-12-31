@@ -39,7 +39,15 @@ const fp = (() => {
 if (!flags.has('--force') && fs.existsSync(OUT) && fs.readFileSync(OUT, 'utf8').slice(0, 200).includes('facts ' + fp)) { console.log('plan-facts.js: up to date (' + fp + ')'); process.exit(0); }
 
 const { parseTriggeredAbilities, collectTriggers } = await import(path.join(SRC, 'engine/triggers.js'));
-const { compileEffectText } = await import(path.join(SRC, 'engine/effects.js'));
+const { compileEffectText: compileRaw } = await import(path.join(SRC, 'engine/effects.js'));
+// 31 Dec: the game now leaves land searches it can't follow word for word by hand (card batch 92: Myriad Landscape), but for
+// the plan they still put lands onto the battlefield: read them as the plain search they were read as before.
+const LAND_SEARCH = /\bsearch your library for [^.]*\bland cards?\b[^.]*\bonto the battlefield\b/i;
+function compileEffectText(t, o) {
+  const r = compileRaw(t, o);
+  if (r && !r.supported && LAND_SEARCH.test(String(t || ''))) return { ...r, supported: true, effects: [...(r.effects || []).filter(e => e?.kind !== 'shuffle'), { kind: 'library-search', text: String(t) }] };
+  return r;
+}
 const { scryfallToDefinition } = await import(path.join(SRC, 'data/card-api.js'));
 // the Deck Builder's reader (fallback), loaded from its readable files as the tests do
 const DB = vm.createContext({ console, Math, JSON, Set, Map, Date, RegExp, Object, Array, String, Number, Infinity, isNaN, parseFloat, parseInt, Error });
@@ -103,9 +111,11 @@ function givesOf(res, rep, out) {
   if (!res || !res.supported) return false;
   const req = new Map((res.requirements || []).map(q => [q.bind, q]));
   let ownExile = '';   // an exile of your own permanent, then "return those cards" (Brago): a blink
+  let custom = false;   // 31 Dec: a card's own reader kind (b204A-…) says nothing here, so the Deck Builder's reader fills in (Nettling Nuisance, Mind Warp lost their facts)
   const walk = effs => { for (const e of effs || []) {
     if (!e || typeof e !== 'object') continue;
     const q = req.get(e.bind) || {}, scope = q.scope || q.label || '';
+    { const m = /^b(\d+)[A-Z]?-/.exec(String(e.kind || '')); if (m && Number(m[1]) >= 202) custom = true; }   // kinds from card batch 92 on (b202A…), whose cards had reader facts before
     switch (e.kind) {
       case 'bounce': if (e.bind === 'sourceId' || YOURS.test(scope)) { const w = e.bind === 'sourceId' ? 's' : 'm', what = e.bind === 'sourceId' ? 'p' : whatOf(scope); out.add('gth' + w + what + rep); if (what === 'l') out.add('glfm-' + rep); } break;
       case 'exile': case 'exile-many': if (YOURS.test(scope) && !/graveyard|library|hand/i.test(scope)) ownExile = whatOf(scope) === '-' ? 'p' : whatOf(scope); break;
@@ -132,7 +142,7 @@ function givesOf(res, rep, out) {
     for (const k of ['effects', 'then', 'else', 'modes', 'options']) if (Array.isArray(e[k])) walk(e[k].flat ? e[k].flat() : e[k]);
   } };
   walk(res.effects);
-  return true;
+  return !custom;
 }
 // costs of an activated ability ("Sacrifice a creature:", "Discard a card:")
 function costGives(cost, out) {

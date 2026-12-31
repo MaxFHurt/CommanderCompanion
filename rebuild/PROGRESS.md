@@ -5,6 +5,19 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Deck Builder plan facts after the card batches (31 Dec, branch claude/project-thread-049nky, not live)
+
+Release 1.0.45 was held on UI-B142-02 (the Mondrak budget build left 2 upgrades worth +2.6). Cause: deck/tools/plan-facts.mjs
+rebuilds the plan facts table from the game rules at every build, and card batches 92-97 changed what it reads: (1) land
+searches the game now leaves by hand (batch 92's exact library search: Myriad Landscape, Hexhaven Invigorator, Slimefoot's
+Survey, Hiveheart Shaman) lost their "a land enters" fact; (2) cards the batches read with their own effect kinds
+(b202A-… and later) counted as fully read, so the Deck Builder's own reader no longer filled in their facts (Waylay,
+Nettling Nuisance …). Fix in plan-facts.mjs: land searches to the battlefield are read as the plain search they were read as
+before, and effect kinds from batch 92 on (b202+) let the Deck Builder's reader fill in. UI-B142-02 passes again. About
+35 cards still differ from 1.0.44's table, mostly where the game now reads the card properly (Mind Warp, Tourach's Canticle:
+the opponent discards, not you). Possible later improvement (changes results, ask first): let the reader fill in for every
+batch's own effect kinds (about 600 cards would gain facts).
+
 ## Card rules long tail, Phase 14 batch 97 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth pass continues (/tmp/p14/b92/rest6.txt lines 1441-1800, three agents). src/engine/effects-b207A-C.js, tests
