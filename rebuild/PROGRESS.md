@@ -14,6 +14,21 @@ DecompressionStream and starts it on the first request (about 0.3 s once per war
 is 5 MB or more. Checked in Node with a Deno stub: GET …/games/ZZZZ/summary answers 404 "That game code does not exist".
 Not yet tried on Supabase's runtime (it needs eval allowed there): check that same address right after deploying.
 Also removed a duplicated block of case clauses in effects-b194A.js (dead code esbuild warned about).
+## Card rules long tail, Phase 14 batch 100, last of the sixth pass (31 Dec, branch claude/project-thread-049nky)
+
+The last 175 names of /tmp/p14/b92/rest6.txt (lines 2401-2575), two agents. src/engine/effects-b210A-B.js, tests
+b403-b404: 50 of the 175 now read automatically, every one's compiled effects read, no misreads. Among them: Barrin's
+Spite, Retribution, Song of Blood, Ydwen Efreet, Voodoo Doll, Purgatory, Psychic Theft, Vicious Betrayal, Farrel's
+Mantle, Delif's Cube, Clockwork Beast / Avian / Swarm, Veiled Sentry / Serpent, Sworn Defender, Kill-Suit Cultist,
+Flaming Gambit, Tidal Flats, Splintering Wind, Thelon's and Tourach's Chant, Vigorous Charge (kicked life gain),
+Giant Albatross, Shadowbane, Bone Mask, Rysorian Badger, Suffocation, Reverberation, Reverse Polarity, Quenchable
+Fire, Search the City, Aven Soulgazer, Smoke Teller, Break Open, Kruge, Stormscape and Thornscape Battlemage.
+New: damage dealt by each source is recorded for the turn (b210B wraps preventDamage and combatDamageAfterPrevention);
+"the next time damage would be dealt to target creature, destroy it instead" (b210A, both damage paths).
+Leads: validateBlock treats any "can't block" text as can't block; "exile that card" after a death looks only at the
+battlefield; "up to two target creature cards from defending player's graveyard" offered battlefield permanents in
+the plain reader.
+
 ## Card rules long tail, Phase 14 batch 99 (31 Dec, branch claude/project-thread-049nky, not live)
 
 Sixth pass continues (/tmp/p14/b92/rest6.txt lines 2041-2400, three agents). src/engine/effects-b209A-C.js, tests
