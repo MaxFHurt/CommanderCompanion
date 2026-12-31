@@ -20,6 +20,9 @@ export const ROLES_B116B = {
   monster: { name: 'Monster', text: 'Enchanted creature gets +1/+1 and has trample.', colors: ['R'] },
   royal: { name: 'Royal', text: 'Enchanted creature gets +1/+1 and has ward {1}.', colors: ['W'] },
   sorcerer: { name: 'Sorcerer', text: 'Enchanted creature gets +1/+1 and has "Whenever this creature attacks, scry 1."', colors: ['U'] },
+  // b199B: Spiteful Hexmage, Eriette's Whisper (their readers are in effects-b199B.js)
+  cursed: { name: 'Cursed', text: 'Enchanted creature has base power and toughness 1/1.', colors: ['B'] },
+  wicked: { name: 'Wicked', text: 'Enchanted creature gets +1/+1.\nWhen this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.', colors: ['B'] },
   'young hero': { name: 'Young Hero', text: 'Enchanted creature has "Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it."', colors: ['R'] },
 };
 

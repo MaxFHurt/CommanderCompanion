@@ -1,6 +1,6 @@
 // Card rules batch 89 (agent B). All code here; other files have only hook lines.
 // Every reader matches one card's whole wording (keyed on the card's name), so none can take over another card's line.
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { definitionFor, locateCardInGame, moveCard, exiledWith } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -71,6 +71,39 @@ const WHOLE = [
     if (!ok(r) || r.requirements[0]?.kind !== 'hand-card') return null;
     return done([{ kind: 'b199B-scott', bind: r.requirements[0].bind }], r.requirements);
   }],
+  ['Own the Day', /^(?:battlefront — )?(?:this spell costs \{1\} less to cast for each opponent you attacked this turn\. )?untap all creatures that attacked this turn\. after this main phase, there is an additional combat phase followed by an additional main phase$/i, () => done([{ kind: 'untap-each', scope: 'you', filter: 'creature|attacked' }, { kind: 'extra-combat' }])],
+  ['Storm the Citadel', /^until end of turn, creatures you control get \+2\/\+2 and gain "whenever this creature deals combat damage to a player or planeswalker, destroy target artifact or enchantment defending player controls\."?$/i, (c, name) => {
+    const a = c('Creatures you control get +2/+2 until end of turn.', { sourceName: name });
+    const b = c('Creatures you control gain "Whenever this creature deals combat damage to a player or planeswalker, destroy target artifact or enchantment defending player controls" until end of turn.', { sourceName: name });
+    return ok(a) && ok(b) ? done([...a.effects, ...b.effects]) : null;
+  }],
+  // Shriveling Rot: each mode is read on its own.
+  ['Shriveling Rot', /^until end of turn, whenever a creature is dealt damage, destroy it$/i, () =>
+    done([{ kind: 'b128C-watch', ev: 'b199B-dealt', repeat: true, effects: [{ kind: 'destroy', bind: 'damagedB188C' }] }])],
+  ['Shriveling Rot', /^until end of turn, whenever a creature dies, that creature's controller loses life equal to its toughness$/i, () =>
+    done([{ kind: 'b128C-watch', ev: 'dies', repeat: true, effects: [{ kind: 'b199B-rot-life' }] }])],
+  ['Brilliance Unleashed', /^choose target artifact card in your graveyard\. return it to the battlefield if it's an artifact creature card\. otherwise, return it to the battlefield and it's a 3\/3 robot artifact creature with flying$/i, (c, name) => {
+    const r = c('Return target artifact card from your graveyard to the battlefield.', { sourceName: name });
+    if (!ok(r) || r.requirements[0]?.bind !== 'grave0') return null;
+    return done([{ kind: 'b199B-brilliance', bind: 'grave0', back: r.effects }], r.requirements);
+  }],
+  ['Balefang the Unslayable', /^target opponent creates a tapped baneslayer angel token\. the token is goaded for the rest of the game$/i, () =>
+    done([{ kind: 'b199B-balefang', playerBind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }])],
+  ['Spiteful Hexmage', /^create a cursed role token attached to target creature you control$/i, () =>
+    done([{ kind: 'b116B-role', role: 'cursed', hostBind: 'target0' }], [target('target creature you control')])],
+  ["Eriette's Whisper", /^target opponent discards two cards\. create a wicked role token attached to up to one target creature you control$/i, (c, name) => {
+    const r = c('Target opponent discards two cards.', { sourceName: name });
+    if (!ok(r)) return null;
+    return done([...r.effects, { kind: 'b116B-role', role: 'wicked', hostBind: 'target0' }], [...r.requirements, target('target creature you control', 'target0', { optional: true })]);
+  }],
+  ['Abandon Hope', /^look at target opponent's hand and choose X cards from it\. that player discards those cards$/i, () =>
+    done([{ kind: 'b199B-hope', playerBind: 'player0', bind: 'hope199B' }], [{ kind: 'player', bind: 'player0', scope: 'opponent', label: 'target opponent' }])],
+  ['Negative Zone Portal', /^if there are four or more creature cards exiled with this artifact, flip a coin\. if you lose the flip, sacrifice this artifact and return a card exiled with it at random to its owner's hand$/i, () =>
+    done([{ kind: 'b199B-portal' }])],
+  ['Vile Requiem', /^destroy up to X target nonblack creatures, where X is the number of verse counters on this enchantment\. they can't be regenerated$/i, () =>
+    done([{ kind: 'destroy-many', bind: 'multi0', noRegen: true }], [{ ...many('multi0', 'target nonblack creatures', 0, 'X', 'Choose nonblack creatures to destroy'), xExpr: { kind: 'binding', bind: 'verseB199B' } }])],
+  ['Genju of the Cedars', /^enchanted forest becomes a 4\/4 green spirit creature until end of turn\. it's still a land$/i, () => done([{ kind: 'b199B-genju' }])],
+  ['Genju of the Cedars', /^you may return this card from your graveyard to your hand$/i, () => done([{ kind: 'return-self-hand', fromGraveyard: true }])],
 ];
 
 function shields(total) {
@@ -165,6 +198,107 @@ export function applyB199B(game, controllerId, effect, bindings, notes, apply, e
       bindings.lastMoved = [id];
       return;
     }
+    case 'b199B-rot-life': {
+      // the dies event: its controller, and its toughness as it last was
+      const n = Number(bindings.eventLast?.toughness || 0), who = bindings.eventController;
+      if (who && n > 0) apply([{ kind: 'life', scope: 'you', amount: n, deltaSign: -1 }], null, who);
+      return;
+    }
+    case 'b199B-brilliance': {
+      const h = locateCardInGame(game, bindings[effect.bind]);
+      if (!h || h.zone !== 'graveyard') return;
+      const creature = isType(definitionFor(game, h.card), 'Creature');
+      apply(effect.back);
+      const now = locateCardInGame(game, bindings[effect.bind]);
+      if (!creature && now?.zone === 'battlefield') apply([{ kind: 'animate', bind: effect.bind, power: 3, toughness: 3, addTypes: ['Creature', 'Artifact'], subtypes: ['Robot'], keywords: ['Flying'], colors: null, expires: null }]);
+      return;
+    }
+    case 'b199B-balefang': {
+      const them = playerOf(game, bindings[effect.playerBind]);
+      if (!them) return;
+      apply([{ kind: 'create-token', amount: 1, tapped: true, power: 5, toughness: 5, name: 'Baneslayer Angel', typeLine: 'Token Creature — Angel', colors: ['W'],
+        keywords: ['Flying', 'First strike', 'Lifelink'], oracleText: 'Flying, first strike, lifelink, protection from Demons and from Dragons' }], null, them.playerId);
+      const h = locateCardInGame(game, [].concat(bindings.lastCreated || []).at(-1));
+      if (h?.zone !== 'battlefield') return;
+      h.card.temporaryEffects = [...(h.card.temporaryEffects || []), { kind: 'goad', by: controllerId, expires: 'game' }];   // 'game': never pruned
+      notes.push('The Angel is goaded for the rest of the game.');
+      return;
+    }
+    case 'b199B-hope': {
+      const them = playerOf(game, bindings[effect.playerBind]);
+      if (!them) return;
+      let n = 0;
+      for (const id of [].concat(bindings[effect.bind] || [])) {
+        const h = locateCardInGame(game, id);
+        if (!h || h.zone !== 'hand' || h.player.playerId !== them.playerId) continue;
+        notes.push(`${them.displayName} discards ${nameOf(h.card)}.`);
+        const owner = h.card.ownerId, typeLine = definitionFor(game, h.card)?.typeLine || '';
+        move(id, 'graveyard', { moveReason: 'discard' });
+        emit({ type: 'discard', playerId: them.playerId, sourceId: id, definitionId: h.card.definitionId, ownerId: owner, typeLine, byController: controllerId });
+        n++;
+      }
+      if (!n) notes.push('No card is discarded.');
+      return;
+    }
+    case 'b199B-genju': {
+      const aura = locateCardInGame(game, bindings.sourceId), host = aura?.card?.attachedTo && locateCardInGame(game, aura.card.attachedTo);
+      if (aura?.zone !== 'battlefield' || host?.zone !== 'battlefield') return;
+      apply([{ kind: 'animate', bind: 'host199B', power: 4, toughness: 4, addTypes: ['Creature'], subtypes: ['Spirit'], keywords: [], colors: ['G'], expires: 'cleanup' }], { host199B: host.card.instanceId });
+      return;
+    }
+    case 'b199B-portal': {
+      const cards = exiledWith(game, bindings.sourceId);
+      if (cards.filter(c => isType(definitionFor(game, c), 'Creature')).length < 4) return;
+      apply([{ kind: 'flip-coin' }]);
+      if (bindings.coinWon) return;
+      const pick = cards[Math.floor(Math.random() * cards.length)];   // picked before the Portal leaves (it forgets what it exiled)
+      const src = locateCardInGame(game, bindings.sourceId);
+      if (src?.zone === 'battlefield' && (src.card.controllerId || src.player.playerId) === controllerId) { notes.push(`${nameOf(src.card)} is sacrificed.`); move(bindings.sourceId, 'graveyard', { moveReason: 'sacrifice' }); }
+      if (locateCardInGame(game, pick.instanceId)?.zone === 'exile') { move(pick.instanceId, 'hand'); notes.push(`${nameOf(pick)} returns to its owner’s hand.`); }
+      return;
+    }
     default:
   }
+}
+
+// --- Choices made as it resolves (ops.js) ------------------------------------------------------------------------------------
+export function gatherB199B(game, top, you, bindings, ask) {
+  for (const e of (top.effects || []).filter(x => x?.kind === 'b199B-hope')) {
+    const them = playerOf(game, bindings[e.playerBind]);
+    const rows = (them?.deck.hand || []).map(c => { const d = definitionFor(game, c); return { id: c.instanceId, label: d?.name || 'Card', sub: d?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }; });
+    const n = Math.min(Math.max(0, Number(bindings.X) || 0), rows.length);
+    bindings[e.bind] = !n ? [] : n === rows.length ? rows.map(r => r.id)
+      : ask('b199B:hope', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-many', private: true, source: 'Abandon Hope', title: 'Abandon Hope', prompt: `${them.displayName}'s hand: choose ${n} card${n === 1 ? '' : 's'} to discard.`, options: rows, min: n, max: n }));
+  }
+}
+
+// --- Other hooks -------------------------------------------------------------------------------------------------------------
+/** effects-b128C.js fits: Shriveling Rot's "whenever a creature is dealt damage" (any creature; the damaged one is targetId). */
+export function fitsB199B(w, ev, game) {
+  if (w.ev !== 'b199B-dealt') return undefined;
+  if (!['damage-permanent', 'combat-damage-creature'].includes(ev?.type) || !(Number(ev.amount || 0) > 0) || !ev.targetId) return false;
+  const hit = locateCardInGame(game, ev.targetId);
+  return !!hit && hit.zone === 'battlefield' && isType(definitionFor(game, hit.card), 'Creature');
+}
+
+/** triggers.js: Genju of the Cedars "When enchanted Forest is put into a graveyard" (the Aura is still attached as the land moves). */
+export function triggerMatchB199B(game, trigger, row, event) {
+  if (!/^When enchanted Forest is put into a graveyard$/i.test(String(trigger || ''))) return undefined;
+  return event.type === 'leaves-battlefield' && event.destination === 'graveyard' && !!row.card?.attachedTo && event.sourceId === row.card.attachedTo;
+}
+
+/** triggers.js attackers-declared: which opponents each player attacked this turn (a planeswalker or battle is not its player). */
+export function noteAttackB199B(game, event) {
+  const who = event.controllerId;
+  const was = game.attackedOppB199B?.[who];
+  const ids = new Set(was?.turn === game.turnNumber ? was.ids : []);
+  for (const a of event.attackers || []) if (a.defenderId && !a.targetId && a.defenderId !== who) ids.add(a.defenderId);
+  game.attackedOppB199B = { ...(game.attackedOppB199B || {}), [who]: { turn: game.turnNumber, ids: [...ids] } };
+}
+
+/** casting.js: "This spell costs {1} less to cast for each opponent you attacked this turn" (Own the Day). */
+export function costLessB199B(game, player, def) {
+  if (!/This spell costs \{1\} less to cast for each opponent you attacked this turn\./i.test(String(def?.oracleText || ''))) return 0;
+  const a = game.attackedOppB199B?.[player.playerId];
+  return a && a.turn === game.turnNumber ? a.ids.length : 0;
 }

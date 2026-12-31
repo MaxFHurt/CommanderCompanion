@@ -8,6 +8,11 @@ import { gatherRequirements } from '../../src/game/requirements.js';
 import { triggerBindings, castText } from '../../src/game/ops.js';
 import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 import { definitionFor } from '../../src/engine/effects.js';
+import { costLessB199B, gatherB199B } from '../../src/engine/effects-b199B.js';
+import { goadersOf } from '../../src/engine/rules.js';
+import { withOverlay } from '../../src/engine/overlay.js';
+import { syncAttachments } from '../../src/game/attachments.js';
+import { protectedFrom } from '../../src/game/requirements.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `z${++uid}`, name, mana_cost: '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv || 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -172,6 +177,134 @@ for (const [type, counter] of [['Creature — Bear', '+1/+1'], ['Artifact — Sp
   const c = mk(t, 0, 'hand', SC('Thing', type, '', { p: 2, t: 2 }));
   run(t, "You may put a creature or Spacecraft card from your hand onto the battlefield. It enters with X additional +1/+1 counters on it if it's a creature and X additional charge counters on it if it's a Spacecraft, where X is the number of differently named lands you control.", 'Chief Montgomery Scott', () => c.instanceId);
   check(`Scott puts a ${type} with 2 ${counter} counters (two names among three lands)`, where(t, c) === 'battlefield' && c.counters?.[counter] === 2, JSON.stringify(c.counters));
+}
+
+
+section('Own the Day');
+{
+  const t = base(3); const def = { oracleText: 'Battlefront — This spell costs {1} less to cast for each opponent you attacked this turn.\nUntap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase.' };
+  check('no attack: full price', costLessB199B(t.game, t.P(0), def) === 0);
+  queueTriggers(t.game, { type: 'attackers-declared', controllerId: t.P(0).playerId, attackers: [{ instanceId: 'x', defenderId: t.P(1).playerId }, { instanceId: 'y', defenderId: t.P(1).playerId }, { instanceId: 'z', defenderId: t.P(2).playerId, targetId: 'walker' }] });
+  check('one player attacked twice and a planeswalker: {1} less', costLessB199B(t.game, t.P(0), def) === 1);
+  queueTriggers(t.game, { type: 'attackers-declared', controllerId: t.P(0).playerId, attackers: [{ instanceId: 'w', defenderId: t.P(2).playerId }] });
+  check('then the other opponent in a second combat: {2} less', costLessB199B(t.game, t.P(0), def) === 2);
+  const r = compileEffectText(def.oracleText.split('\n')[1], { sourceName: 'Own the Day' });
+  check('the spell: untap attackers and an extra combat', r.supported && r.effects.some(e => e.kind === 'extra-combat') && compileEffectText(castText(def.oracleText), { sourceName: 'Own the Day' }).supported, castText(def.oracleText));
+}
+
+section('Storm the Citadel');
+{
+  const t = base(); const a = bear(t, 0, 'Raider'); const rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), mine = mk(t, 0, 'battlefield', SC('MyRock', 'Artifact'));
+  run(t, 'Until end of turn, creatures you control get +2/+2 and gain "Whenever this creature deals combat damage to a player or planeswalker, destroy target artifact or enchantment defending player controls."', 'Storm the Citadel');
+  check('+2/+2', effectivePower(a, definitionFor(t.game, a), t.game) === 4);
+  t.game.combatState = { attackers: [{ instanceId: a.instanceId, defenderId: t.P(1).playerId }], blocks: {} };
+  queueTriggers(t.game, { type: 'combat-damage-player', sourceId: a.instanceId, controllerId: t.P(0).playerId, playerId: t.P(1).playerId, amount: 4 });
+  const row = (t.game.pendingTriggers || [])[0];
+  check('the granted ability triggers', !!row && row.compiled?.supported, JSON.stringify(row?.effectText));
+  if (row) {
+    const b = triggerBindings(t.game, row); const offered = [];
+    gatherRequirements(t.game, { player: t.P(0), source: { ...a, typeLine: 'Creature', colors: [] }, sourceName: 'Raider' }, row.compiled.requirements, b, (k, build) => { const d = build(); offered.push(d); return d.options[0].id; });
+    check("offers only the defending player's artifact", ids(offered[0]).join() === rock.instanceId, JSON.stringify(ids(offered[0])));
+    applyEffects(t.game, t.P(0).playerId, row.compiled.effects, { ...b, onEvent: onEvent(t) });
+    check('destroyed', where(t, rock) === 'graveyard' && where(t, mine) === 'battlefield');
+  }
+}
+
+section('Shriveling Rot');
+{
+  const t = base(); const mineC = bear(t, 0, 'Mine', { p: 2, t: 5 }), theirs = bear(t, 1, 'Theirs', { p: 2, t: 7 });
+  run(t, 'Until end of turn, whenever a creature is dealt damage, destroy it.', 'Shriveling Rot');
+  run(t, "Until end of turn, whenever a creature dies, that creature's controller loses life equal to its toughness.", 'Shriveling Rot');
+  const l = [t.P(0).life, t.P(1).life];
+  applyEffects(t.game, t.P(0).playerId, compileEffectText('Bolt deals 1 damage to target creature.', { sourceName: 'Bolt' }).effects, { sourceId: null, target0: theirs.instanceId, onEvent: onEvent(t) });
+  resolvePending(t);
+  check('a damaged creature is destroyed', where(t, theirs) === 'graveyard' && where(t, mineC) === 'battlefield', where(t, theirs));
+  resolvePending(t);
+  check('its controller loses 7', t.P(1).life === l[1] - 7 && t.P(0).life === l[0], `${l[0] - t.P(0).life} ${l[1] - t.P(1).life}`);
+  moveCard(t.game, mineC.instanceId, 'graveyard', { onEvent: onEvent(t) }); resolvePending(t);
+  check('and again for yours (5)', t.P(0).life === l[0] - 5, `${l[0] - t.P(0).life}`);
+}
+
+section('Brilliance Unleashed');
+for (const [type, p, tgh] of [['Artifact — Equipment', 3, 3], ['Artifact Creature — Golem', 1, 1]]) {
+  const t = base(); const c = mk(t, 0, 'graveyard', SC('Relic', type, '', { p: /Creature/.test(type) ? 1 : null, t: /Creature/.test(type) ? 1 : null }));
+  run(t, "Choose target artifact card in your graveyard. Return it to the battlefield if it's an artifact creature card. Otherwise, return it to the battlefield and it's a 3/3 Robot artifact creature with flying.", 'Brilliance Unleashed');
+  const d = definitionFor(t.game, c);
+  check(`${type}: on the battlefield as ${p}/${tgh}`, where(t, c) === 'battlefield' && effectivePower(c, d, t.game) === p && effectiveToughness(c, d, t.game) === tgh && cardHasKeyword(c, d, 'flying', t.game) === !/Creature/.test(type), `${where(t, c)} ${effectivePower(c, d, t.game)}`);
+}
+
+section('Balefang');
+{
+  const t = base(3); const me = mk(t, 0, 'battlefield', SC('Balefang the Unslayable', 'Legendary Creature — Demon Dragon', 'Flying, trample, protection from Angels and from Archons', { p: 5, t: 5, keywords: ['Flying', 'Trample', 'Protection'] }));
+  run(t, 'target opponent creates a tapped Baneslayer Angel token. The token is goaded for the rest of the game.', 'Balefang the Unslayable', () => t.P(2).playerId, { sourceId: me.instanceId });
+  const tok = t.P(2).deck.battlefield.find(c => c.token); const d = tok && definitionFor(t.game, tok);
+  check('the chosen opponent gets a tapped 5/5 goaded Angel', !!tok && tok.tapped && d.name === 'Baneslayer Angel' && effectivePower(tok, d, t.game) === 5 && goadersOf(t.game, tok, t.P(2).playerId).has(t.P(0).playerId), JSON.stringify(tok?.temporaryEffects));
+  check('Balefang is protected from the Angel', !!tok && protectedFrom(t.game, me, d));
+}
+
+section('Roles: Spiteful Hexmage, Eriette\u2019s Whisper');
+{
+  const t = base(); const v = bear(t, 0, 'Big', { p: 4, t: 4 });
+  run(t, 'create a Cursed Role token attached to target creature you control.', 'Spiteful Hexmage');
+  const d = definitionFor(t.game, v);
+  check('Cursed: 1/1', effectivePower(v, d, t.game) === 1 && effectiveToughness(v, d, t.game) === 1, `${effectivePower(v, d, t.game)}`);
+  const h1 = mk(t, 1, 'hand', SC('A', 'Instant')), h2 = mk(t, 1, 'hand', SC('B', 'Instant'));
+  const life = t.P(1).life;
+  run(t, 'Target opponent discards two cards. Create a Wicked Role token attached to up to one target creature you control.', "Eriette's Whisper", d0 => (d0.options.some(o => o.id === v.instanceId) ? v.instanceId : undefined));
+  resolvePending(t);
+  syncAttachments(t.game);
+  check('discarded two; the Wicked Role replaces the Cursed one: 5/5', where(t, h1) === 'graveyard' && where(t, h2) === 'graveyard' && effectivePower(v, d, t.game) === 5, `${effectivePower(v, d, t.game)} ${where(t, h1)}`);
+  moveCard(t.game, v.instanceId, 'graveyard', { onEvent: onEvent(t) });
+  const role = t.P(0).deck.battlefield.find(c => definitionFor(t.game, c)?.name === 'Wicked Role');
+  if (role) moveCard(t.game, role.instanceId, 'graveyard', { onEvent: onEvent(t) });
+  resolvePending(t);
+  check('Wicked Role to the graveyard: each opponent loses 1', t.P(1).life === life - 1, `${life - t.P(1).life}`);
+}
+
+section('Abandon Hope');
+{
+  const t = base(); const a = mk(t, 1, 'hand', SC('A', 'Instant')), b = mk(t, 1, 'hand', SC('B', 'Instant')), c = mk(t, 1, 'hand', SC('C', 'Instant'));
+  const r = compileEffectText("Look at target opponent's hand and choose X cards from it. That player discards those cards.", { sourceName: 'Abandon Hope' });
+  const bindings = { sourceId: null, X: 2, player0: t.P(1).playerId };
+  gatherB199B(t.game, { effects: r.effects }, t.P(0), bindings, (k, build) => { const d = build(); check('you choose exactly two of their three', d.playerId === t.P(0).playerId && d.min === 2 && d.max === 2 && d.options.length === 3); return [a.instanceId, c.instanceId]; });
+  applyEffects(t.game, t.P(0).playerId, r.effects, bindings);
+  check('those two are discarded', where(t, a) === 'graveyard' && where(t, c) === 'graveyard' && where(t, b) === 'hand');
+}
+
+section('Negative Zone Portal');
+for (const [n, gone] of [[3, false], [4, true]]) {
+  const t = base(); const portal = mk(t, 0, 'battlefield', SC('Negative Zone Portal', 'Artifact'));
+  const cards = [];
+  for (let i = 0; i < n; i++) { const c = mk(t, 1, 'graveyard', SC(`Dead${i}`, 'Creature — Bear', '', { p: 1, t: 1 })); cards.push(c); applyEffects(t.game, t.P(0).playerId, compileEffectText('Exile target card from an opponent\u2019s graveyard.').effects, { sourceId: portal.instanceId, grave0: c.instanceId }); }
+  const txt = "if there are four or more creature cards exiled with this artifact, flip a coin. If you lose the flip, sacrifice this artifact and return a card exiled with it at random to its owner's hand.";
+  let lost = false;
+  for (let k = 0; k < 30 && !lost && where(t, portal) === 'battlefield'; k++) { run(t, txt, 'Negative Zone Portal', undefined, { sourceId: portal.instanceId }); lost = where(t, portal) !== 'battlefield'; }
+  const back = cards.filter(c => where(t, c) === 'hand').length;
+  check(`${n} creature cards: ${gone ? 'a lost flip sacrifices it and returns one card' : 'nothing happens'}`, lost === gone && back === (gone ? 1 : 0), `${lost} ${back}`);
+}
+
+section('Vile Requiem');
+{
+  const t = base(); const req = mk(t, 0, 'battlefield', SC('Vile Requiem', 'Enchantment')); const a = bear(t, 1, 'A'), b = bear(t, 1, 'B'), k = bear(t, 1, 'C'), black = mk(t, 1, 'battlefield', SC('Blk', 'Creature', '', { p: 1, t: 1, colors: ['B'] }));
+  const o = run(t, "Destroy up to X target nonblack creatures, where X is the number of verse counters on this enchantment. They can't be regenerated.", 'Vile Requiem', d => d.options.slice(0, 2).map(x => x.id), { sourceId: req.instanceId, verseB199B: 2 });
+  check('two counters: at most two, black not offered', o.offered[0].max === 2 && !ids(o.offered[0]).includes(black.instanceId) && [a, b, k].filter(c => where(t, c) === 'graveyard').length === 2);
+}
+
+section('Genju of the Cedars');
+{
+  const t = base(); const land = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest')), other = mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest'));
+  const g = mk(t, 0, 'battlefield', SC('Genju of the Cedars', 'Enchantment — Aura', 'Enchant Forest\n{2}: Enchanted Forest becomes a 4/4 green Spirit creature until end of turn. It\u2019s still a land.\nWhen enchanted Forest is put into a graveyard, you may return this card from your graveyard to your hand.'));
+  g.attachedTo = land.instanceId; land.attachments = [g.instanceId];
+  run(t, 'Enchanted Forest becomes a 4/4 green Spirit creature until end of turn. It\u2019s still a land.', 'Genju of the Cedars', undefined, { sourceId: g.instanceId });
+  const ld = definitionFor(t.game, land);
+  check('the enchanted Forest is a 4/4 creature, the other is not', effectivePower(land, ld, t.game) === 4 && !/Creature/.test(definitionFor(t.game, other).typeLine) && /Creature/.test(withOverlay(land, ld).typeLine) && /Land/.test(withOverlay(land, ld).typeLine), withOverlay(land, ld).typeLine);
+  moveCard(t.game, other.instanceId, 'graveyard', { onEvent: onEvent(t) });
+  check('another Forest dying does nothing', !(t.game.pendingTriggers || []).length, String((t.game.pendingTriggers || []).length));
+  moveCard(t.game, land.instanceId, 'graveyard', { onEvent: onEvent(t) });
+  check('the enchanted one triggers', (t.game.pendingTriggers || []).length === 1);
+  if (where(t, g) === 'battlefield') moveCard(t.game, g.instanceId, 'graveyard', { onEvent: onEvent(t) });
+  resolvePending(t);
+  check('the Genju comes back to hand', where(t, g) === 'hand', where(t, g));
 }
 
 done();
