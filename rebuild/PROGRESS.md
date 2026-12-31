@@ -5,6 +5,25 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 88 (30-31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-87)
+
+Fifth pass continues (/tmp/p14/rest5.txt lines 2161-2400, ranks 17,847 to 20,492) plus ATTACK TAXES. src/engine/effects-b198A-C.js,
+tests b368-b370: about 80 more cards read automatically, every one's compiled effects read.
+ATTACK TAXES (new, live bug): "Creatures can't attack you unless their controller pays …" was never charged although the audit
+counted 17 such cards automatic. Declaring attackers (or blockers) against a tax now asks "Pay {N}?" in the usual choice window;
+Don't pay keeps only untaxed creatures; Norn's Annex takes mana or life; the bot pays or holds back. Now working: Ghostly Prison,
+Propaganda, Windborn Muse, Baird, Archon of Absolution, Sphere of Safety, Collective Restraint, Norn's Annex, Koskun Falls, Elephant
+Grass, Dáin, Onakke Oathkeeper, Archangel of Tithes, Brainwash, Cowed by Wisdom, Oppressive Rays, Whipgrass Entangler, Sivitri,
+Forbidding Spirit, War Tax, Summon: Yojimbo. Brainwash-style Auras had banned the attack outright; Archangel of Tithes could never block.
+Other cards: Vraska the Cutting Glare, Combine Guildmage, Seven of Nine, Saproling Burst, Psychic Rebuttal, Unleash the Inferno,
+Boonweaver Giant, U.S.S. Farragut, Leshrac's Sigil, Brain in a Jar, and 20 madness creatures whose "Madness {cost}" line now counts.
+Other LIVE FIXES (agents): "Return target spell to its owner's hand" offered no target; playing a land from exile threw an error;
+"Attacking creatures you control have X" was never applied (Windbrisk Raptor, Blade Historian, Bow of Nylea, Berserkers' Onslaught);
+any permanent entering with Combine Guildmage out threw "Invalid regular expression".
+Leads: "Whenever one or more creatures die" never fires; "if X, A. B." holds back only A; Isu the Abominable counted automatic but
+its top-of-library permission is unapplied; Oppressive Rays doesn't tax mana abilities; a goaded creature is still preselected when
+taxed; the audit overcounts unread "can't …" statics.
+
 ## Card rules long tail, Phase 14 batch 87 (30 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-86)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 1801-2160, ranks 14,421 to 17,846). src/engine/effects-b197A-C.js, tests b365-b367:
