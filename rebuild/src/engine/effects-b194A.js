@@ -416,50 +416,6 @@ export function applyB194A(game, controllerId, effect, bindings, notes, run, emi
       for (const id of bindings.lastCreated || []) run([{ kind: 'counter', bind: 'jelly194A', counter: '+1/+1', amount: effect.counters }], { jelly194A: id });
       return;
     }
-    case 'b194A-levy': {
-      if (!onField(game, bindings.sourceId)) return;
-      run(effect.counter);
-      const src = onField(game, bindings.sourceId);
-      if (!src || Number(src.card.counters?.collection || 0) < 3) return;
-      moveCard(game, src.card.instanceId, 'graveyard', { moveReason: 'sacrifice', ...events });
-      notes.push(`${nameOf(game, src.card)} is sacrificed.`);
-      run(effect.draw);
-      const pick = bindings[effect.pickBind]; if (!pick) return;   // chose not to search
-      if (me.deck.remainingLibrary.some(c => c.instanceId === pick.id)) run([{ kind: 'library-search', bind: 'levyFound194A', text: 'search your library for a Plains card, put it onto the battlefield tapped' }], { levyFound194A: pick.id });
-      run([{ kind: 'shuffle' }]);
-      return;
-    }
-    case 'b194A-grandeur': {
-      const who = (bindings[effect.pickBind] || []).map(id => playerOf(game, id)).filter(Boolean);
-      const n = new Map(who.map(p => [p.playerId, commanderMv(game, p)]));
-      for (const p of who) { const ids = p.deck.hand.map(c => c.instanceId); if (ids.length) run([{ kind: 'discard', scope: 'you', amount: ids.length, cardsBind: 'hand194A' }], { hand194A: ids }, p.playerId); }
-      for (const p of who) if (n.get(p.playerId)) run([{ kind: 'draw', scope: 'you', amount: n.get(p.playerId) }], null, p.playerId);
-      return;
-    }
-    case 'b194A-gix': {
-      const id = [].concat(bindings[effect.pickBind] || [])[0];
-      if (!onField(game, id)) return;
-      run([{ kind: 'counter', bind: 'gixT194A', counter: '+1/+1', amount: 2 }], { gixT194A: id });
-      keyword([id], 'lifelink');
-      return;
-    }
-    case 'b194A-elrond': {
-      for (const id of [].concat(bindings[effect.bind] || [])) if (onField(game, id)) run([{ kind: 'counter', bind: 'elrond194A', counter: '+1/+1', amount: 1 }], { elrond194A: id });
-      return;
-    }
-    case 'b194A-jelly': {
-      const n = Number(bindings.eventCounters?.['+1/+1'] || 0);
-      if (n < 2) return;
-      // game.delayedTriggers is where "at the beginning of the next end step" waits; the count is fixed now.
-      run([{ kind: 'delay', when: { event: 'end-step', whose: 'any', sameTurn: true }, effects: [{ kind: 'b194A-jelly-token', of: bindings.eventCard || bindings.sourceId, counters: Math.floor(n / 2) }], requirements: [] }]);
-      return;
-    }
-    case 'b194A-jelly-token': {
-      if (!locateCardInGame(game, effect.of)) return;
-      run([{ kind: 'copy-token', targetId: effect.of, anyZone: true }]);
-      for (const id of bindings.lastCreated || []) run([{ kind: 'counter', bind: 'jelly194A', counter: '+1/+1', amount: effect.counters }], { jelly194A: id });
-      return;
-    }
     case 'b194A-nissa': {
       const c = me.deck.remainingLibrary[0];
       if (!c || c.instanceId !== bindings[effect.pickBind]) return;
