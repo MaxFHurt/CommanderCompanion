@@ -57,7 +57,7 @@ function archLib() {
   const o = {};
   try {
     const L = lib();
-    for (const n in L) o[n] = L[n];
+    for (const n in L) if (colAvail(n, null) > 0) o[n] = L[n]; // a new deck can't use the copies in your other decks
   } catch (e) {}
   return o;
 }
@@ -281,7 +281,7 @@ function archHtml(c, st) {
         '<div class="row">' + archTog('arch-strict', b.adherence === 'strict', 'Never go over') + archTog('gen-cmdown', !!g.cmdOwned, 'I already own ' + c.n.split(',')[0]) + '</div>';
     // collection: owned cards always come first; Only cards I own is the one choice
     h += '<span class="lab">Cards you own</span><div class="row">' + archTog('arch-own4', k.collection.level === 4, 'Only cards I own') + '</div>';
-    h += '<p class="note" style="margin:0">' + (n ? 'Your ' + n.toLocaleString() + ' cards come first' + archOwnFitText(k) + '.' : 'Your collection is empty.') + '</p>';
+    h += '<p class="note" style="margin:0">' + (n ? 'Your ' + ownSet(null).size.toLocaleString() + ' free cards (not in a deck) come first' + archOwnFitText(k) + '.' : 'Your collection is empty.') + '</p>';
     // more settings: sets, must include, leave out, your presets
     h += '<details class="grp" id="arch-adv"' + (S.archAdv ? ' open' : '') + '><summary class="lab" data-act="arch-adv">More settings' + (archChanged(k) ? ' · ' + archChanged(k) + ' in use' : '') + '</summary>' + archAdvHtml(c, k) + '</details>';
   }
@@ -384,7 +384,7 @@ function archOverAct(act) {
 function archAgain(id) {
   const d = (S.profile.decks || []).find(x => x.id === id);
   if (!d) return;
-  const r = archRecipe(d, {own: ownSet()});
+  const r = archRecipe(d, {own: ownSet(d)});
   if (!r) return;
   const k = r.k,
     fs = (k.sources || []).find(x => x.fromSets); // the whole-deck sets and universes row goes back into the chips

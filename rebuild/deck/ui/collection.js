@@ -84,6 +84,47 @@ function libFree(decks, drafts, owned, o) {
   free.forEach((q, k) => q <= 0 && free.delete(k));
   return free;
 }
+// Which deck has each copy (owner, 31 Dec: "Owned cards in a deck need to not be advertised to a player like they are available for
+// use"). Copies already counted for a deck go to it; the rest go to the saved decks that play the card, those that had it last time
+// first (prev), then the oldest deck. {key: {left: copies no deck uses, held: Map deck root -> copies, who: Map deck root -> deck}}
+function libHold(decks, drafts, owned, o, prev) {
+  const out = new Map(),
+    names = new Map(),
+    claims = new Map(),
+    needs = new Map(),
+    top = (M, r, k, q) => {
+      const g = M.get(r) || new Map();
+      g.set(k, Math.max(g.get(k) || 0, q));
+      M.set(r, g);
+    },
+    give = (r, k, q) => {
+      const h = out.get(k),
+        n = h ? Math.min(h.left, q - (h.held.get(r) || 0)) : 0;
+      if (n > 0) h.held.set(r, (h.held.get(r) || 0) + n), (h.left -= n);
+    };
+  Object.keys(owned || {}).forEach(n => {
+    const k = o.key(n),
+      h = out.get(k) || {left: 0, held: new Map()};
+    h.left += +owned[n] || 0;
+    out.set(k, h);
+  });
+  // new decks are put first in the list, so the oldest comes last
+  const old = (decks || []).slice().reverse();
+  old.concat(drafts || []).forEach(x => {
+    if (!names.has(libRoot(x)) || x.id === libRoot(x)) names.set(libRoot(x), x);
+    Object.entries(libClaims(x, o)).forEach(([k, q]) => top(claims, libRoot(x), k, q));
+  });
+  old.forEach(x => {
+    if (x.example) return;
+    const w = wantQ(x, o);
+    copyNeeds([x], {}, o).forEach((m, k) => out.has(k) && top(needs, libRoot(x), k, m.need - (w.get(k) || 0)));
+  });
+  claims.forEach((g, r) => g.forEach((q, k) => give(r, k, q)));
+  if (prev) needs.forEach((g, r) => g.forEach((q, k) => prev.has(k) && prev.get(k).held.has(r) && give(r, k, q)));
+  needs.forEach((g, r) => g.forEach((q, k) => give(r, k, q)));
+  out.forEach(h => (h.who = names));
+  return out;
+}
 function libOffer(d, decks, owned, o) {
   const free = new Map(),
     want = o.all ? new Map() : wantQ(d, o),
@@ -120,7 +161,7 @@ function libTwin(d, decks, o) {
     s = sig(d);
   return (decks || []).find(x => x !== d && x.id !== d.id && !x.example && libRoot(x) !== d.id && sig(x) === s) || null;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared, libOffer, libFree, libTwin};
+if (typeof module !== 'undefined' && module.exports) module.exports = {copyNeeds, copyShared, libOffer, libFree, libHold, libTwin};
 
 // ---------- app side ----------
 const COLX = {v: -1, M: null, sig: ''};
@@ -150,6 +191,64 @@ function colFree() {
   }
   return colFree.f;
 }
+// The copies as they are placed now. Looked at once per piece of work: a card check asks for it thousands of times.
+const HOLD = {fresh: false, sig: '', H: null, lv: -1, v: 0, sets: new Map()};
+function colHold() {
+  if (HOLD.fresh && HOLD.lv === S.libV) return HOLD;
+  HOLD.fresh = true;
+  HOLD.lv = S.libV;
+  Promise.resolve().then(() => (HOLD.fresh = false));
+  const D = S.profile.decks,
+    X = libDecks().filter(d => !D.includes(d)),
+    sig = (S.libV || 0) + '#' + DBINFO.count + '#' + D.map(d => d.id + ':' + (d.updatedAt || 0) + ':' + (d.libOf || '')).join() + '#' + X.map(d => d.id).join() + '#' + Object.keys(lib()).length + '#' + (HOLD.claim || 0);
+  if (HOLD.sig !== sig || !HOLD.H) {
+    HOLD.prev = HOLD.n === DBINFO.count ? HOLD.H : null; // card keys change when the full data arrives
+    HOLD.n = DBINFO.count;
+    HOLD.sig = sig;
+    HOLD.H = libHold(D, X, lib(), libOpt(), HOLD.prev);
+    HOLD.v++;
+  }
+  return HOLD;
+}
+// Copies of a card this deck can use: its own and the ones no deck uses. No deck (null): only the ones no deck uses.
+function colAvail(n, d) {
+  const h = colHold().H.get(keyOf(n));
+  return h ? h.left + ((d && h.held.get(libRoot(d))) || 0) : 0;
+}
+// {s: the owned cards (names as ownSet has them) with a copy this deck can use, busy: the others, as one text}. The same object as
+// long as it holds the same cards, so nothing that was worked out from it is thrown away for nothing.
+function colOwnSet(d) {
+  const H = colHold(),
+    r = (d && libRoot(d)) || '',
+    was = H.sets.get(r);
+  if (was && was.v === H.v) return was;
+  const s = new Set(),
+    busy = [];
+  Object.keys(lib()).forEach(n => {
+    const h = H.H.get(keyOf(n));
+    if (h && h.left + (h.held.get(r) || 0) > 0) s.add(norm(n));
+    else busy.push(norm(n));
+  });
+  const b = busy.sort().join('|'),
+    same = was && was.busy === b && was.s.size === s.size && [...s].every(n => was.s.has(n)),
+    x = same ? was : {s, busy: b};
+  x.v = H.v;
+  H.sets.set(r, x);
+  return x;
+}
+// "Yours is in Kozilek": an owned card whose copies are all in other decks. '' when there is a copy to use, or none owned.
+function colBusyText(n, d) {
+  if (isBasic(n) || !colOwn(n) || colAvail(n, d) > 0) return '';
+  const h = colHold().H.get(keyOf(n)),
+    L = h ? [...h.held.keys()].map(r => (h.who.get(r) || {}).name || 'another deck') : [];
+  return L.length ? (colOwn(n) > 1 ? 'Yours are in ' : 'Yours is in ') + L.slice(0, 2).join(', ') + (L.length > 2 ? ' +' + (L.length - 2) + ' more' : '') : '';
+}
+function colBusyChip(n, d) {
+  const t = colBusyText(n, d);
+  return t ? '<span class="chip colbusy" title="Every copy you own is in another deck, so this deck needs one more">' + esc(t) + '</span>' : '';
+}
+// The owned mark on a suggested card: yours to use, or where your copy is.
+const ownChip = (n, d) => (colAvail(n, d) > 0 && !isBasic(n) ? '<span class="chip good">You own this</span>' : colBusyChip(n, d));
 const colFreeSum = () => [...colFree().values()].reduce((a, q) => a + q, 0);
 // How many copies come free when this deck is deleted.
 function colFreedBy(id) {
@@ -167,11 +266,12 @@ function colDecksOf(n, notId) {
 function colFindLine(n, notId) {
   if (isBasic(n)) return '';
   const own = colOwn(n),
+    fr = own ? colAvail(n, null) : 0,
     L = colDecksOf(n, notId);
   if (!own && !L.length) return '';
   return (
     '<span class="indk"' + (L.length ? ' title="' + esc(colDeckNames({decks: L})) + '"' : '') + '>' +
-    (own ? '<b>Own ' + own + '</b>' : '') +
+    (own ? '<b>Own ' + own + (L.length ? (fr ? ', ' + fr + ' free' : ', none free') : '') + '</b>' : '') +
     (L.length
       ? (own ? ' · ' : '') + (notId ? 'Also in ' : 'In ') + L.slice(0, 2).map(x => esc(x.name)).join(', ') + (L.length > 2 ? ' +' + (L.length - 2) + ' more' : '')
       : notId ? '' : ' · In no deck') +
@@ -206,6 +306,8 @@ function libCheck(d, all) {
   const O = libOffer(d, libDecks(), lib(), libOpt(all));
   if (JSON.stringify(d.libIn || {}) !== JSON.stringify(O.has)) {
     d.libIn = O.has;
+    HOLD.claim = (HOLD.claim || 0) + 1;
+    HOLD.fresh = false;
     PROF.dirty = true;
   }
   return O;
@@ -343,8 +445,11 @@ function colBuyChips(x, listId) {
     m = colNeeds().get(keyOf(x.n)),
     need = Math.max(m ? m.need : 0, x.q || 1),
     out = [];
-  if (own > 0) {
-    const enough = own >= need;
+  const at = S.profile.decks.find(d => d.id === listId) || null,
+    busy = colBusyChip(x.n, at);
+  if (busy) out.push(busy);
+  else if (own > 0) {
+    const enough = colAvail(x.n, at) >= (x.q || 1);
     out.push(
       '<span class="chip ' + (enough ? 'warn' : '') + ' colown" title="Copies in your Collection' + (m ? '; your decks use ' + m.need + ' together' : '') + '">' +
         (enough ? 'You own ' + own + ': enough' : 'You own ' + own + ' of ' + need) +

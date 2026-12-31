@@ -75,7 +75,7 @@ function reviewPanel(d, A) {
       (st === 'new' ? '<span class="chip gold">New suggestion</span>' : '') +
       (st === 'ok' ? '<span class="chip good">Accepted</span>' : '') +
       (st === 'locked' ? '<span class="chip gold">Locked</span>' : '') +
-      (basic ? '' : owned ? '<span class="chip good">Owned</span>' : '<span class="chip">' + money(c) + '</span>') +
+      (basic ? '' : owned ? '<span class="chip good">Owned</span>' : '<span class="chip">' + money(c) + '</span>' + colBusyChip(e.n, d)) +
       (lacks(d, e.n) ? '<span class="chip warn">Buy List</span>' : '') +
       (typeof printChipsHtml === 'function' ? printChipsHtml(d, e) : '') + // Phase 08 printing chips (engine/universes.js, ui/printing.js)
       (why ? '<span class="why">' + esc(why) + '</span>' : '') +

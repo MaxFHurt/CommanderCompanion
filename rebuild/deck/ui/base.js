@@ -586,7 +586,7 @@ async function buildUpgradeIndex() {
           ? E
           : {key: '', map: null, decks: 0, state: 'fail', pre: null, tags: [], tmap: {}};
       try {
-        upgradePaths.own = ownSet();
+        upgradePaths.own = ownSet(d);
         const R = upgradePaths(d);
         try {
           const ar = APX.get(apexKey(d)) || null;

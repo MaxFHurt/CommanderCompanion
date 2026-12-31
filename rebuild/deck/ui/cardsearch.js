@@ -79,7 +79,7 @@ function csMatch(f, d) {
     mv0 = f.mv0 === '' || f.mv0 == null ? null : +f.mv0,
     mv1 = f.mv1 === '' || f.mv1 == null ? null : +f.mv1,
     what = f.what && WHAT_BY[f.what] ? WHAT_BY[f.what].f : null,
-    own = f.own ? ownSet() : null,
+    own = f.own ? (d ? ownSet(d) : new Set(Object.keys(lib()).map(norm))) : null, // in a deck: only copies it can use
     since = f.isnew ? csNewSince() : '',
     // Set filter (ideas/cssetfilter, owner approved 13 Dec): every card printed in any chosen set, reprints included, from each
     // set's card list (Scryfall, cached; library.js loadSetCards). A list still loading lets nothing through until it arrives.
@@ -220,7 +220,7 @@ function csFiltersHtml(f, p, d) {
     'More',
     (d ? '' : '<select id="' + p + 'fmt" aria-label="Format">' + opt('', 'Any format', f.fmt) + opt('commander', 'Commander', f.fmt) + opt('standard', 'Standard', f.fmt) + '</select>') +
       '<select id="' + p + 'gc" aria-label="Game Changers">' + opt('', 'Game Changers: any', f.gc) + opt('only', 'Game Changers only', f.gc) + opt('hide', 'No Game Changers', f.gc) + '</select>' +
-      chip('own', '1', 'In my Collection', f.own) +
+      chip('own', '1', d ? 'I own, free to use' : 'In my Collection', f.own) +
       chip('isnew', '1', 'New cards', f.isnew, 'First printed in the last 12 months')
   );
   return h + '</div>';

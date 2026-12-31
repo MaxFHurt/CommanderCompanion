@@ -4,12 +4,11 @@ function lib() {
   if (!P.library || typeof P.library !== 'object') P.library = {};
   return P.library;
 }
-function ownSet() {
-  if (ownSet.v !== S.libV || !ownSet.s) {
-    ownSet.v = S.libV;
-    ownSet.s = new Set(Object.keys(lib()).map(norm));
-  }
-  return ownSet.s;
+// The owned cards a deck can use: at least one copy is its own or in no deck (owner, 31 Dec; ui/collection.js colHold). A card whose
+// copies are all in other decks is not in it, so it is priced and shown as a card to buy. d: the deck (left out: the open one; null
+// or a new deck: only copies no deck uses).
+function ownSet(d) {
+  return colOwnSet(d === undefined ? cur() : d).s;
 }
 function libAdd(name, q) {
   const c = find(name),
@@ -681,13 +680,14 @@ function capFor(d, t) {
       EDH.key,
       EDH.state,
       Object.keys(EDH.tmap || {}).length,
+      colOwnSet(d).busy,
       S.libV || 0,
       libCount(),
       BTAGS.v
     ]);
   capFor.c = capFor.c || {};
   if (!capFor.c[t] || capFor.c[t].k !== key) {
-    upgradePaths.own = ownSet();
+    upgradePaths.own = ownSet(d);
     capFor.c[t] = {k: key, v: upgradePaths(d, {cap})};
     try {
       const b = d.format === 'commander' && DBINFO.complete && analyze(d).size >= 90 ? evalFor(d) : null;
@@ -743,6 +743,7 @@ function recsKey(d) {
     EDH.state,
     Object.keys(EDH.tmap || {}).length,
     S.libV || 0,
+    colOwnSet(d).busy, // owned cards that are in other decks
     libCount(),
     typeof STRENGTH !== 'undefined' ? [STRENGTH.date, STRENGTH.cmd.size] : 0,
     BTAGS.v
@@ -941,7 +942,7 @@ function recRestore(d, key) {
   if (S.recFresh || !d || !d.id || d.format !== 'commander' || !DBINFO.complete) return null;
   const s = lsGet('dc.rec.' + d.id);
   if (!s || !s.v || s.sig !== recSig(d, key)) return null;
-  upgradePaths.own = ownSet();
+  upgradePaths.own = ownSet(d);
   const R = upgradePaths(d); // the quick first step, for the helpers the screens use (card values, trims)
   REC_FIELDS.forEach(k => {
     if (s.v[k] !== undefined) R[k] = s.v[k];
@@ -1074,7 +1075,7 @@ function recsFor(d) {
   }
   if (recsFor.k !== key) {
     recsFor.k = key;
-    upgradePaths.own = ownSet();
+    upgradePaths.own = ownSet(d);
     recsFor.v = upgradePaths(d);
     // Every swap is checked against the deck score before it is shown. The check runs just after the screen is drawn, so the
     // app stays responsive; until it finishes the list says so and nothing is held or offered.

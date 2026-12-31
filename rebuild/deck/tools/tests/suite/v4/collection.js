@@ -56,5 +56,11 @@ T('COL-14', 'bad rows are ignored (no printing, zero or negative copies)', JSON.
     const c2 = JSON.parse(JSON.stringify(B2)); c2.id = 'c2'; c2.libOf = 'B2'; T('COL-28', 'deleting one of two copies of a deck frees nothing', fr([c2], {'Sol Ring': 1, 'Cmdr B2': 1}) === '' && fr([B2, c2], {'Sol Ring': 1, 'Cmdr B2': 1}) === '');
     c2.cards = []; T('COL-29', 'a card an unfinished deck no longer plays is free for the next deck', C.libOffer(mk('Z', [['Sol Ring', 1]]), [c2], {'Sol Ring': 1}, o).has['sol ring'] === 1);
     T('COL-30', 'a card still on a deck’s Buy List does not use up the free copy', fr([Object.assign(mk('W', [['Sol Ring', 1]]), {want: [{n: 'Sol Ring', q: 1}]})], {'Sol Ring': 1}) === 'sol ring:1'); }
+{ const S1 = {'Sol Ring': 1}, x = mk('x', [['Sol Ring', 1]]), y = mk('y', [['Sol Ring', 1]]), H = (D, dr, l, prev) => C.libHold(D, dr, l, o, prev), who = h => [...h.get('sol ring').held].map(a => a.join(':')).join() + '/' + h.get('sol ring').left;
+    T('COL-31', 'one copy, two decks: the older deck has it and none is left', who(H([y, x], [], S1)) === 'x:1/0', who(H([y, x], [], S1)));
+    T('COL-32', 'the deck the copy was counted for has it, whatever the order', who(H([Object.assign({libIn: {'sol ring': 1}}, y), x], [], S1)) === 'y:1/0');
+    const h1 = H([y], [], S1); T('COL-33', 'a deck that had the copy keeps it when an older deck adds the card', who(H([y, x], [], S1, h1)) === 'y:1/0');
+    T('COL-34', 'two copies for two decks, a third is left over', who(H([y, x], [], {'Sol Ring': 3})) === 'x:1,y:1/1');
+    T('COL-35', 'a duplicate of a deck shares its copy; an unsaved deck and a Buy List card hold none', who(H([Object.assign(mk('x2', [['Sol Ring', 1]]), {libOf: 'x'}), x], [mk('dr', [['Sol Ring', 1]])], {'Sol Ring': 2})) === 'x:1/1' && who(H([Object.assign({want: [{n: 'Sol Ring', q: 1}]}, x)], [], S1)) === '/1'); }
   T('COL-23', 'the same list saved again is found as the same deck; another list is not', C.libTwin(Object.assign(mk('d2', [['New', 1]]), {commander: 'Cmdr g'}), all, o) === g && !C.libTwin(mk('h', [['New', 1]]), all, o)); }
 const n = res.filter(Boolean).length; console.log(n + ' passed, ' + (res.length - n) + ' failed'); process.exit(res.length - n ? 1 : 0);

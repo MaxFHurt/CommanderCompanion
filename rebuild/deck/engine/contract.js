@@ -337,7 +337,7 @@ function contractCheck(k, opts) {
   if (k.collection && k.collection.level === 4 && cmd) {
     const have = archOwnedFit(k, o.owned);
     if (have < ARCH_MIN.owned)
-      add('owned', 'You own ' + have + ' cards that fit this commander; an owned-only deck needs about ' + ARCH_MIN.owned + ' plus basic lands.', [['basics', 'Fill the gap with basic lands'], ['allow', 'Allow the unowned cards it suggests'], ['short', 'Keep the deck short as a draft']]);
+      add('owned', 'You have ' + have + ' free cards that fit this commander (cards in your other decks don’t count); an owned-only deck needs about ' + ARCH_MIN.owned + ' plus basic lands.', [['basics', 'Fill the gap with basic lands'], ['allow', 'Allow the unowned cards it suggests'], ['short', 'Keep the deck short as a draft']]);
   }
   if (k.combos && k.combos.mode === 'wanted' && k.bracket && k.bracket <= 2)
     add('combo-bracket', 'Bracket ' + k.bracket + ' decks don’t play infinite combos, but combos are set to Wanted.', [['bracket-up', 'Raise the bracket to 3'], ['combos-allowed', 'Set combos to Allowed']]);

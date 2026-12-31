@@ -1307,8 +1307,9 @@ function libBox(c) {
   return (
     '<div class="grp" id="libbox"><span class="lab">Your collection</span><div class="row">' +
     (q
-      ? '<span class="chip good">In your collection · ' +
+      ? '<span class="chip' + (colAvail(c.n, cur()) > 0 ? ' good' : '') + '">In your collection · ' +
         q +
+        (colDecksOf(c.n).length ? ' · ' + (colAvail(c.n, null) || 'none') + ' free' : '') +
         '</span><button class="btn sm" data-act="lib-add-card" data-n="' +
         esc(c.n) +
         '">Add another</button>'
@@ -1831,7 +1832,18 @@ function priceChip(A) {
 // Export Confirmed Purchases (owner, 6 Dec): the cart for TCGplayer Mass Entry, from cartOf (engine/contract.js). `decks` are the
 // decks kept built at the same time; owned copies are subtracted once across them. Cards whose printing it cannot pin are listed.
 function cartFor(decks, other) {
-  return cartOf(decks, lib(), {other: other || []});
+  // copies that sit in decks not being bought for are in use: only the free ones and these decks' own are taken off the list
+  const own = {},
+    roots = new Set(decks.map(libRoot));
+  colHold().H.forEach((h, k) => h.held.forEach((q, r) => roots.has(r) || (own[k] = (own[k] || 0) + q)));
+  const mine = {};
+  Object.entries(lib()).forEach(([n, q]) => {
+    const k = keyOf(n),
+      away = Math.min(q, own[k] || 0);
+    own[k] = (own[k] || 0) - away;
+    if (q > away) mine[n] = q - away;
+  });
+  return cartOf(decks, mine, {other: other || []});
 }
 function cartRow(decks, where, other) {
   const C = cartFor(decks, other),

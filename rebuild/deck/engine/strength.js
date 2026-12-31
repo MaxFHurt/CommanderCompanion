@@ -353,7 +353,7 @@ function strW(d) {
 // a new card's price within the deck's upgrade settings (cards the player owns cost nothing)
 function upMaxOk(d, c) {
   const u = upSetOf(d);
-  return !u || u.max == null || !c || (c.p != null && c.p <= u.max) || (typeof ownSet === 'function' && ownSet().has(c._n));
+  return !u || u.max == null || !c || (c.p != null && c.p <= u.max) || (typeof ownSet === 'function' && ownSet(d).has(c._n));
 }
 function strValue(c, d, casual, raw, sc) {
   if (!c || isBasic(c.n)) return 0;

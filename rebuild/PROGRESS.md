@@ -297,6 +297,14 @@ shouldn't outweigh a good ramp spell replacing a poor one."
   the page go without that reading until the background core's arrive.
 - Quick checks: v4/worstcut.js (new) 7/7 on 4 decks, planup 13/13, improve 23/23, carduse passes, 19 UI tests incl. UI-WORST-01 (new);
   UI-B94, B97 and CUTROLE now expect the new order. health.js 4/24 as on 1.0.43. No full run.
+## Next batch: owned cards that are in another deck (31 Dec, not released)
+- Owner: "Owned cards in a deck need to not be advertised to a player like they are available for use". Any owned card counted as free
+  to use in every deck. Now each copy belongs to one deck; a card counts as owned for a deck only when a copy is its own or in no
+  deck. Otherwise it has its price, counts in budgets and the Buy List export, and says "Yours is in <deck>". Covers Upgrades,
+  Health fixes, money to spend, the card window, Card search, the Buy List, Versions, builds from your cards and Decks you can build.
+- Tests: UI-INUSE-01 new, COL-31 to 35 new, UI-CS-OWN-01 and UI-B112-01 updated; 18 related screen tests pass. Full run not done.
+  v4/architect.js ARH-01 fails the same way without this change.
+
 ## Version 1.0.44 live (31 Dec, build 1.0.0-rebuild.173, Deck Builder 275), hotfix
 
 Aaron 31 Dec 04:42Z: regenerating picks on iPhone showed a page cut off at Filters. Cause: in Safari's engine the Build panel kept its old height when a section inside it opened, and .app clipped everything below. Fix (claude/project-thread-1b5lqx 8ab8adc3): 4 CSS lines in deck/index.html phone-only media blocks; check script deck/tools/tests/suite/webkit-panel.py (WebKitGTK: cut-off 853 px on 1.0.43, 0 after). Shipped alone on quick checks.
