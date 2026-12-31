@@ -3,7 +3,7 @@
 //  - Depthshaker Titan: noncreature artifacts become 3/3 creatures and are sacrificed at the next end step.
 //  - Fractured Identity, Witch's Mark, Flood of Tears, Polymorphist's Jest, Unctus, Grand Metatect.
 //  - Tevesh Szat (+1 and −10), Aminatou, the Fateshifter (−6), Realmbreaker (mill and take a land), Calix (copy an enchantment).
-//  - Norn's Decree.
+//  - Norn's Decree, Nelly Borca, Avatar Roku, Portent, Bandit's Talent.
 import { definitionFor, locateCardInGame, moveCard, changeControl } from './effects.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -83,6 +83,25 @@ export function wholeB202C(text, compileFn, sourceName = 'This card') {
     if (l === 'that opponent gets a poison counter') return done([{ kind: 'b202C-decree-poison' }]);
     if (/^(if one or more players being attacked are poisoned, )?the attacking player draws a card$/.test(l)) return done([{ kind: 'b202C-decree-draw', ifPoisoned: l.startsWith('if ') }]);
   }
+  if (is('Nelly Borca, Impulsive Accuser')) {
+    if (l === 'suspect target creature. then goad all suspected creatures') {
+      const r = c('Suspect target creature.');
+      if (!ok(r) || r.effects.length !== 1 || r.effects[0].kind !== 'suspect') return null;
+      return done([r.effects[0], { kind: 'b202C-goad-suspected' }], r.requirements);
+    }
+    if (l === 'you and the controller of those creatures each draw a card') return done([{ kind: 'b202C-nelly-draw' }]);
+  }
+  if (is('Avatar Roku, Firebender') && l === "add six {r}. until end of combat, you don't lose this mana as steps end")
+    return done([{ kind: 'b192C-firebend', amount: 6 }]);
+
+  if (is('Portent') && /^look at the top three cards of target player's library, then put them back in any order\. you may have that player shuffle\. draw a card at the beginning of the next turn's upkeep$/.test(l)) {
+    const a = c("Look at the top three cards of target player's library, then put them back in any order."), d = c("Draw a card at the beginning of the next turn's upkeep.");
+    if (!ok(a) || !ok(d) || a.effects.length !== 1 || a.effects[0].kind !== 'dig' || d.effects[0].kind !== 'delay') return null;
+    return done([a.effects[0], { kind: 'b202C-may-shuffle', bind: a.effects[0].playerBind }, ...d.effects], a.requirements);
+  }
+
+  if (is("Bandit's Talent") && l === 'each opponent discards two cards unless they discard a nonland card')
+    return done([{ kind: 'b202C-bandit' }]);
   return null;
 }
 
@@ -127,6 +146,23 @@ export function gatherB202C(game, top, you, bindings, ask) {
       // the three cards it is about to mill count too
       const rows = [...(them.deck.graveyard || []), ...(them.deck.remainingLibrary || []).slice(0, 3)].filter(x => isType(game, x, 'Land')).map(x => row(game, x));
       bindings[e.pick] = rows.length ? one('realm', source, `Put a land card from ${them.displayName}'s graveyard (after the mill) onto the battlefield tapped under your control.`, rows) : null;
+    } else if (e.kind === 'b202C-may-shuffle') {
+      const them = playerOf(game, bindings[e.bind]);
+      if (them) bindings.shuffleB202C = one('shuffle', source, `Have ${them.playerId === you.playerId ? 'your' : `${them.displayName}\u2019s`} library shuffled?`, [{ id: 'no', label: 'Don\u2019t shuffle' }, { id: 'yes', label: 'Shuffle' }]) === 'yes';
+    } else if (e.kind === 'b202C-bandit') {
+      // each opponent chooses: one nonland card, or two cards
+      for (const p of alive(game).filter(x => x.playerId !== you.playerId)) {
+        const hand = p.deck.hand || [];
+        if (!hand.length) continue;
+        const theirs = (key, spec) => ask(`b202C:bandit:${key}:${p.playerId}`, () => ({ playerId: p.playerId, cancellable: false, private: true, source, title: source, ...spec }));
+        const nonland = hand.filter(x => !isType(game, x, 'Land'));
+        const n = Math.min(2, hand.length);
+        const how = nonland.length ? theirs('how', { kind: 'choose-one', prompt: `${p.displayName}: discard a nonland card, or ${n === 1 ? 'a card' : 'two cards'}?`, options: [{ id: 'one', label: 'One nonland card' }, { id: 'two', label: n === 1 ? 'Your card' : 'Two cards' }] }) : 'two';
+        const ids = how === 'one'
+          ? [theirs('one', { kind: 'choose-one', prompt: `${p.displayName}: choose a nonland card to discard.`, options: nonland.map(x => row(game, x)) })]
+          : [].concat(theirs('two', { kind: 'choose-many', prompt: `${p.displayName}: choose ${n} card${n === 1 ? '' : 's'} to discard.`, options: hand.map(x => row(game, x)), min: n, max: n }) || []);
+        bindings[`banditB202C:${p.playerId}`] = ids.filter(Boolean);
+      }
     } else if (e.kind === 'b202C-calix') {
       const rows = mine(game, you.playerId).filter(x => isType(game, x, 'Enchantment') && !/\bLegendary\b/.test(types(game, x))).map(x => row(game, x));
       bindings[e.pick] = rows.length ? one('calix', source, 'You may create a token that\u2019s a copy of a nonlegendary enchantment you control.', rows, none) : null;
@@ -223,6 +259,20 @@ export function applyB202C(game, controllerId, effect, bindings, notes, run, emi
     const id = bindings[effect.pick];
     if (!onField(game, id)) return;
     run([{ kind: 'copy-token', bind: effect.pick }]);
+  } else if (k === 'b202C-goad-suspected') {
+    for (const x of fieldOf(game).filter(x => x.c.suspected && isType(game, x.c, 'Creature'))) { bindings.goadB202C = x.c.instanceId; run([{ kind: 'goad', bind: 'goadB202C' }]); }
+  } else if (k === 'b202C-nelly-draw') {
+    draw(controllerId, 1);
+    if (playerOf(game, bindings.eventController) && bindings.eventController !== controllerId) draw(bindings.eventController, 1);
+  } else if (k === 'b202C-may-shuffle') {
+    if (bindings.shuffleB202C && playerOf(game, bindings[effect.bind])) run([{ kind: 'shuffle' }], bindings[effect.bind]);
+  } else if (k === 'b202C-bandit') {
+    for (const p of alive(game).filter(x => x.playerId !== controllerId)) {
+      const ids = (bindings[`banditB202C:${p.playerId}`] || []).filter(id => (p.deck.hand || []).some(x => x.instanceId === id));
+      if (!ids.length) continue;
+      bindings.discardB202C = ids;
+      run([{ kind: 'discard', scope: 'you', amount: ids.length, cardsBind: 'discardB202C' }], p.playerId);
+    }
   } else if (k === 'b202C-decree-poison') {
     const id = bindings.eventController;
     if (playerOf(game, id)) run([{ kind: 'player-counter', counter: 'poison', amount: 1, scope: 'you' }], id);

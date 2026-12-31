@@ -218,4 +218,46 @@ section("Norn's Decree");
   play(t, "Norn's Decree", 'the attacking player draws a card.');
   check('the attacking player draws', nHand(t, 1) === h + 1);
 }
+section('Nelly Borca');
+{
+  const t = base(); const nelly = mk(t, 0, 'battlefield', SC('Nelly Borca, Impulsive Accuser', 'Legendary Creature — Human Detective', 'Vigilance\nWhenever Nelly Borca attacks, suspect target creature. Then goad all suspected creatures.\nWhenever one or more creatures an opponent controls deal combat damage to one or more of your opponents, you and the controller of those creatures each draw a card.', { p: '2', t: '4' }));
+  const a = mk(t, 1, 'battlefield', cr('One', 'Bear')), b = mk(t, 1, 'battlefield', cr('Two', 'Bear'));
+  b.suspected = true;
+  play(t, 'Nelly Borca, Impulsive Accuser', 'suspect target creature. Then goad all suspected creatures.', { bindings: { target0: a.instanceId } });
+  check('target suspected; both suspected creatures goaded', a.suspected && JSON.stringify(a).includes('goad') && JSON.stringify(b).includes('goad'), JSON.stringify(b));
+  const hit = (id, who) => ({ type: 'combat-damage-player', sourceId: id, controllerId: t.P(who === 0 ? 1 : 0).playerId, playerId: t.P(who).playerId, targetPlayerId: t.P(who).playerId, amount: 2 });
+  const rows = ev => collectTriggers(t.game, ev).filter(x => x.sourceId === nelly.instanceId);
+  check('damage to me does not trigger it', rows(hit(a.instanceId, 0)).length === 0);
+  queueTriggers(t.game, { ...hit(a.instanceId, 0), playerId: 'third', targetPlayerId: 'third' }); queueTriggers(t.game, { ...hit(b.instanceId, 0), playerId: 'third', targetPlayerId: 'third' });
+  const q = [...(t.game.pendingTriggers || []), ...(t.game.stack || [])].filter(x => x.sourceId === nelly.instanceId && x.event?.type === 'combat-damage-player');
+  check('one trigger for two creatures', q.length === 1, `${q.length}`);
+  if (q[0]) {
+    const h0 = nHand(t, 0), h1 = nHand(t, 1);
+    applyEffects(t.game, t.P(0).playerId, compileEffectText('you and the controller of those creatures each draw a card.', { sourceName: 'Nelly Borca, Impulsive Accuser' }).effects, triggerBindings(t.game, q[0]));
+    check('both draw one', nHand(t, 0) === h0 + 1 && nHand(t, 1) === h1 + 1, `${nHand(t, 0) - h0} ${nHand(t, 1) - h1}`);
+  }
+}
+
+section('Avatar Roku, Portent, Bandit\'s Talent');
+{
+  const t = base();
+  play(t, 'Avatar Roku, Firebender', "add six {R}. Until end of combat, you don't lose this mana as steps end.");
+  check('six red mana', Number(t.P(0).mana?.floating?.R || 0) === 6 && t.P(0).fireManaB192C?.n === 6, JSON.stringify(t.P(0).mana?.floating));
+  const txt = "Look at the top three cards of target player's library, then put them back in any order. You may have that player shuffle.\nDraw a card at the beginning of the next turn's upkeep.";
+  const r = compileEffectText(txt, { sourceName: 'Portent' });
+  check('Portent compiles: look, choose to shuffle, later draw', r.supported && r.effects.map(e => e.kind).join() === 'dig,b202C-may-shuffle,delay', JSON.stringify(r));
+  let events = 0;
+  applyEffects(t.game, t.P(0).playerId, [r.effects[1]], { [r.effects[1].bind]: t.P(1).playerId, shuffleB202C: true, onEvent: e => { if (e.type === 'library-shuffled' && e.playerId === t.P(1).playerId) events++; } });
+  check('that player shuffles', events === 1);
+  { const cl = mk(t, 0, 'battlefield', SC("Bandit's Talent", 'Enchantment — Class', "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, each opponent discards two cards unless they discard a nonland card.\n{B}: Level 2\nAt the beginning of each opponent's upkeep, if that player has one or fewer cards in hand, they lose 2 life.\n{3}{B}: Level 3\nAt the beginning of your draw step, draw an additional card for each opponent who has one or fewer cards in hand."));
+    const n = () => collectTriggers(t.game, { type: 'upkeep', playerId: t.P(1).playerId, controllerId: t.P(1).playerId }).filter(x => x.sourceId === cl.instanceId).length;
+    const at1 = n();
+    cl.classLevel = 1; cl.level = 1; check('the level 2 trigger waits for level 2', at1 === 0 && n() === 0); cl.classLevel = 2; cl.level = 2; check('and fires at level 2', n() === 1); }
+  const l = mk(t, 1, 'hand', land()), l2 = mk(t, 1, 'hand', land()), s = mk(t, 1, 'hand', cr('Card', 'Bear'));
+  const bandit = 'each opponent discards two cards unless they discard a nonland card.';
+  const x = play(t, "Bandit's Talent", bandit, { answers: [() => 'one', () => s.instanceId] });
+  check('the opponent chooses; one nonland card', x.asked[0].playerId === t.P(1).playerId && zone(t, s.instanceId) === 'graveyard' && nHand(t, 1) === 2);
+  play(t, "Bandit's Talent", bandit, { answers: [() => [l.instanceId, l2.instanceId]] });
+  check('only lands: two of them', nHand(t, 1) === 0);
+}
 done();

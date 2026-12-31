@@ -207,6 +207,15 @@ export function b115cTriggerMatch(game, row, t, event, H) {
     const monarch = p => (p.statuses || []).some(x => /monarch/i.test(x));
     const combat = event.type === 'combat-damage-player' || event.combat === true;
     const stampOnce = key => { const stamp = `${game.turnNumber}:${event.playerId}:${game.combatState?.damageSteps || 0}`; if (row.card[key] === stamp) return false; row.card[key] = stamp; return true; };
+    // b202C: "Whenever one or more creatures an opponent controls deal combat damage to one or more of your opponents" (Nelly Borca): once per damage step
+    if (/^Whenever one or more creatures an opponent controls deal combat damage to one or more of your opponents$/i.test(t)) {
+      if (event.type !== 'combat-damage-player' || event.playerId === me) return false;
+      const { def, controllerId } = H.eventCard(game, event);
+      if ((!isCreature(def) && !/Creature/i.test(event.typeLine || '')) || controllerId === me) return false;
+      const stamp = `${game.turnNumber}:${controllerId}:${game.combatState?.damageSteps || 0}`;
+      if (row.card.b202CStamp === stamp) return false;
+      row.card.b202CStamp = stamp; return true;
+    }
     if ((m = t.match(/^(?:When|Whenever) one or more creatures( an opponent controls)? deal combat damage to you( while you're the monarch)?$/i))) {
       if (event.type !== 'combat-damage-player' || event.playerId !== me) return false;
       if (m[2] && !monarch(row.player)) return false;
