@@ -103,7 +103,6 @@ const WHOLE = [
   ['Vile Requiem', /^destroy up to X target nonblack creatures, where X is the number of verse counters on this enchantment\. they can't be regenerated$/i, () =>
     done([{ kind: 'destroy-many', bind: 'multi0', noRegen: true }], [{ ...many('multi0', 'target nonblack creatures', 0, 'X', 'Choose nonblack creatures to destroy'), xExpr: { kind: 'binding', bind: 'verseB199B' } }])],
   ['Genju of the Cedars', /^enchanted forest becomes a 4\/4 green spirit creature until end of turn\. it's still a land$/i, () => done([{ kind: 'b199B-genju' }])],
-  ['Genju of the Cedars', /^you may return this card from your graveyard to your hand$/i, () => done([{ kind: 'return-self-hand', fromGraveyard: true }])],
 ];
 
 function shields(total) {

@@ -303,7 +303,9 @@ section('Genju of the Cedars');
   moveCard(t.game, land.instanceId, 'graveyard', { onEvent: onEvent(t) });
   check('the enchanted one triggers', (t.game.pendingTriggers || []).length === 1);
   if (where(t, g) === 'battlefield') moveCard(t.game, g.instanceId, 'graveyard', { onEvent: onEvent(t) });
-  resolvePending(t);
+  const row = (t.game.pendingTriggers || [])[0];
+  check('"you may" is still asked', !!row?.compiled?.requirements?.some(q => q.kind === 'yes-no'));
+  for (const rw of (t.game.pendingTriggers || []).splice(0)) applyEffects(t.game, rw.controllerId, rw.compiled.effects, { ...triggerBindings(t.game, rw), [rw.compiled.requirements[0].bind]: true, onEvent: onEvent(t) });
   check('the Genju comes back to hand', where(t, g) === 'hand', where(t, g));
 }
 
