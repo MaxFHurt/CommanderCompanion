@@ -74,6 +74,7 @@ import { parseSubject, subjectMatches, refersToSelf, findAnyCard } from './trigg
 import { sameNameEntersB188A } from './effects-b188A.js';   // b188A
 import { triggerMatchB189B } from './effects-b189B.js';   // b189B
 import { triggerMatchB204B } from './effects-b204B.js';   // b204B
+import { triggerMatchB205A } from './effects-b205A.js';   // b205A
 import { triggerMatchB192A, WORDING_B192A } from './effects-b192A.js';   // b192A
 import { triggerMatchB193B } from './effects-b193B.js';   // b193B
 import { triggerMatchB203C, dueB203C } from './effects-b203C.js';   // b203C
@@ -304,6 +305,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB203C(game, row, t, event); if (c !== undefined) return c; }   // b203C: Cemetery Gatekeeper
   { const c = triggerMatchB204A(game, row, t, event); if (c !== undefined) return c; }   // b204A: Puppet Master
   { const c = triggerMatchB204B(game, row, t, event); if (c !== undefined) return c; }   // b204B: Legolas
+  { const c = triggerMatchB205A(game, row, t, event); if (c !== undefined) return c; }   // b205A: The Foretold Soldier
   { const c = triggerMatchB200B(game, t, row, event); if (c !== undefined) return c; }   // b200B: Genju of the Falls / Fens, Krovikan Horror
   { const c = triggerMatchB199B(game, t, row, event); if (c !== undefined) return c; }   // b199B: Genju of the Cedars
   { const c = triggerMatchB189B(game, t, event); if (c !== undefined) return c; }   // b189B: Nature's Wrath

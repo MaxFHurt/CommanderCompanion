@@ -171,7 +171,7 @@ section('Portent of Calamity');
   const cards = top(t, 0, [BEAR('C1'), SC('I1', 'Instant', 'Draw a card.'), SC('S1', 'Sorcery', 'You gain 5 life.'), SC('L1', 'Land', ''), BEAR('C2')]);
   const l0 = t.P(0).life;
   const c = spell(t, 'Portent of Calamity', text, { cost: '{X}' });
-  for (let i = 0; i < 5; i++) mk(t, 0, 'battlefield', SC('Island' + i, 'Basic Land — Island', ''));
+  Object.assign(t.P(0).mana.available, { U: 6 });
   t.do(0, { type: 'play', instanceId: c.instanceId, force: true });
   settle(t, d => (d.kind === 'number' ? 5 : d.options?.some(o => o.id === cards[2].instanceId) && /without paying/.test(d.prompt) ? cards[2].instanceId : undefined) ?? (d.options?.length > 1 && d.options[0].id === 'no' ? d.options[1].id : undefined));
   check('creature, instant, land to hand; the sorcery cast free; the second creature to the graveyard', zone(t, cards[0].instanceId) === 'hand' && zone(t, cards[1].instanceId) === 'hand' && zone(t, cards[3].instanceId) === 'hand' && t.P(0).life === l0 + 5 && zone(t, cards[4].instanceId) === 'graveyard', `${[0, 1, 2, 3, 4].map(i => zone(t, cards[i].instanceId))} ${l0}->${t.P(0).life}`);
@@ -195,7 +195,7 @@ section('Oskar, Rubbish Reclaimer');
   for (const say of ['yes', 'no']) {
     const t = base(); main(t); creature(t, 0, 'Oskar, Rubbish Reclaimer', 3, 3, 'Legendary Creature — Human Wizard', { text });
     const z = mk(t, 0, 'hand', SC('Gain', 'Sorcery', 'You gain 5 life.', { cost: '{0}' })), l0 = t.P(0).life;
-    moveCard(t.game, z.instanceId, 'graveyard', { moveReason: 'discard', onEvent: e => queueTriggers(t.game, e) });
+    moveCard(t.game, z.instanceId, 'graveyard', { moveReason: 'discard' });
     queueTriggers(t.game, { type: 'discard', sourceId: z.instanceId, playerId: me(t), controllerId: me(t), typeLine: 'Sorcery' });
     settle(t, d => (d.options?.some(o => o.id === 'yes') ? say : undefined));
     check(say === 'yes' ? 'cast from the graveyard' : 'declined', t.P(0).life === l0 + (say === 'yes' ? 5 : 0), `${l0}->${t.P(0).life}`);
@@ -241,6 +241,152 @@ section('Spell Queller');
   let asker = null;
   die(t, q, d => { if (/without paying/.test(d.prompt)) { asker = d.playerId; return 'yes'; } });
   check('its owner is asked and casts it', asker === t.P(1).playerId && t.P(1).life === l1 + 5, `${asker === t.P(1).playerId} ${l1}->${t.P(1).life} ${zone(t, gain.instanceId)}`);
+}
+
+section('Ultimecia: pay, exile eight, transform, and the back face takes an extra turn');
+{
+  const front = 'At the beginning of your end step, you may pay {4}{U}{U}{B}{B} and exile eight cards from your graveyard. If you do, transform Ultimecia.';
+  const back = 'Menace\nTime Compression \u2014 When this creature transforms into Ultimecia, Omnipotent, take an extra turn after this one.';
+  const card = DFC('Ultimecia, Time Sorceress', 'Legendary Creature \u2014 Human Warlock', front, 'Ultimecia, Omnipotent', 'Legendary Creature \u2014 Nightmare Warlock', back, { p: '4', t: '4', bp: '7', bt: '7' });
+  for (const n of [8, 7]) {
+    const t = base(); main(t); t.game.phase = 'end'; t.game.rulesConfig.colorIdentity = false;
+    const u = mk(t, 0, 'battlefield', card);
+    Object.assign(t.P(0).mana.available, { U: 4, B: 4 });
+    for (let i = 0; i < n; i++) mk(t, 0, 'graveyard', BEAR('G' + i));
+    fire(t, { type: 'end-step', playerId: me(t), controllerId: me(t) }, yes);
+    if (n === 8) {
+      check('transformed, eight exiled, mana paid', u.activeFaceIndex === 1 && gy(t).length === 0 && t.P(0).mana.available.U + t.P(0).mana.available.B === 0, `${u.activeFaceIndex} ${gy(t).length} ${JSON.stringify(t.P(0).mana.available)}`);
+      check('an extra turn is queued', (t.game.extraTurnQueue || []).includes(me(t)), JSON.stringify([t.game.extraTurnQueue, t.game.log.slice(0, 5).map(e => e.text)]));
+    } else check('seven cards: cannot pay, nothing happens', !u.activeFaceIndex && gy(t).length === 7 && t.P(0).mana.available.U === 4);
+  }
+}
+
+section('Wheel of Potential');
+{
+  const text = 'You get {E}{E}{E} (three energy counters), then you may pay any amount of {E}.\nEach player may exile their hand and draw a number of cards equal to the amount of {E} paid this way. If seven or more {E} was paid this way, you may play cards you own exiled this way until the end of your next turn.';
+  for (const [start, pay] of [[4, 7], [0, 2]]) {
+    const t = base(); t.P(0).counters.energy = start;
+    const mine = mk(t, 0, 'hand', BEAR('Mine')), theirs = mk(t, 1, 'hand', BEAR('Theirs'));
+    const c = spell(t, 'Wheel of Potential', text);
+    cast(t, c, d => (d.kind === 'number' ? pay : d.options?.some(o => o.id === 'yes') ? (d.playerId === me(t) ? 'yes' : 'no') : undefined));
+    const h = locateCardInGame(t.game, mine.instanceId);
+    check(`pay ${pay}: ${pay} drawn, energy left ${start + 3 - pay}, they keep theirs`, t.P(0).deck.hand.length === pay && t.P(0).counters.energy === start + 3 - pay && h.zone === 'exile' && zone(t, theirs.instanceId) === 'hand', `${t.P(0).deck.hand.length} ${t.P(0).counters.energy} ${h.zone} ${zone(t, theirs.instanceId)}`);
+    check(pay >= 7 ? 'seven or more: the exiled card is playable' : 'fewer than seven: not playable', !!h.card.playPermission === (pay >= 7));
+  }
+}
+
+section('Spinning Wheel Kick');
+{
+  const text = 'Target creature you control deals damage equal to its power to each of X target creatures and/or planeswalkers.';
+  const t = base(); main(t);
+  const hero = creature(t, 0, 'Hero', 3, 3), a = creature(t, 1, 'A', 1, 3), b = creature(t, 1, 'B', 1, 3), other = creature(t, 1, 'C', 1, 3);
+  Object.assign(t.P(0).mana.available, { G: 6 });
+  const c = spell(t, 'Spinning Wheel Kick', text, { cost: '{X}{X}{G}{G}' });
+  t.do(0, { type: 'play', instanceId: c.instanceId, force: true });
+  settle(t, d => (d.kind === 'number' ? 2 : d.kind === 'choose-many' ? [a.instanceId, b.instanceId] : pickId(hero.instanceId)(d)));
+  check('the two chosen take 3 and die, the third lives', zone(t, a.instanceId) === 'graveyard' && zone(t, b.instanceId) === 'graveyard' && zone(t, other.instanceId) === 'battlefield' && zone(t, hero.instanceId) === 'battlefield', [a, b, other].map(x => zone(t, x.instanceId)).join());
+}
+
+section('Indomitable Creativity');
+{
+  const text = 'Destroy X target artifacts and/or creatures. For each permanent destroyed this way, its controller reveals cards from the top of their library until an artifact or creature card is revealed and exiles that card. Those players put the exiled cards onto the battlefield, then shuffle.';
+  const t = base(); main(t); t.game.rulesConfig.colorIdentity = false;
+  const theirs = creature(t, 1, 'Ox'), rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact', '')), hard = creature(t, 1, 'Hard', 2, 2, 'Creature \u2014 Bear', { text: 'Indestructible', keywords: ['Indestructible'] });
+  const lib2 = top(t, 1, [SC('Spell', 'Instant', 'Draw a card.'), BEAR('New1'), SC('New2', 'Artifact', '')]);
+  Object.assign(t.P(0).mana.available, { U: 6 });
+  const c = spell(t, 'Indomitable Creativity', text, { cost: '{X}{U}{U}{U}' });
+  t.do(0, { type: 'play', instanceId: c.instanceId, force: true });
+  settle(t, d => (d.kind === 'number' ? 3 : d.kind === 'choose-many' ? [theirs.instanceId, rock.instanceId, hard.instanceId] : undefined));
+  check('two destroyed, the indestructible one stays', zone(t, theirs.instanceId) === 'graveyard' && zone(t, rock.instanceId) === 'graveyard' && zone(t, hard.instanceId) === 'battlefield', `${zone(t, theirs.instanceId)} ${zone(t, rock.instanceId)}`);
+  check('two new permanents, one for each, under their controller; the instant was not taken', zone(t, lib2[1].instanceId) === 'battlefield' && zone(t, lib2[2].instanceId) === 'battlefield' && zone(t, lib2[0].instanceId) === 'remainingLibrary', lib2.map(x => zone(t, x.instanceId)).join());
+}
+
+section('Return to the Ranks');
+{
+  const t = base(); main(t);
+  const a = mk(t, 0, 'graveyard', BEAR('A', { cmc: 2 })), b = mk(t, 0, 'graveyard', BEAR('B', { cmc: 1 })), big = mk(t, 0, 'graveyard', BEAR('Big', { cmc: 5 }));
+  Object.assign(t.P(0).mana.available, { W: 4, C: 2 });
+  const c = spell(t, 'Return to the Ranks', 'Return X target creature cards with mana value 2 or less from your graveyard to the battlefield.', { cost: '{X}{W}{W}' });
+  let offered = null;
+  t.do(0, { type: 'play', instanceId: c.instanceId, force: true });
+  settle(t, d => { if (d.kind === 'number') return 2; if (d.kind === 'choose-many' && d.options.some(o => o.id === a.instanceId)) { offered = d.options.map(o => o.id); return [a.instanceId, b.instanceId]; } });
+  check('only the small creature cards are offered; both return', offered && !offered.includes(big.instanceId) && zone(t, a.instanceId) === 'battlefield' && zone(t, b.instanceId) === 'battlefield' && zone(t, big.instanceId) === 'graveyard', `${JSON.stringify(offered)} ${zone(t, a.instanceId)}`);
+}
+
+section('Protean Thaumaturge');
+{
+  const text = 'Constellation \u2014 Whenever an enchantment you control enters, you may have this creature become a copy of another target creature, except it has this ability.';
+  for (const say of ['yes', 'no']) {
+    const t = base(); main(t);
+    const p = creature(t, 0, 'Protean Thaumaturge', 1, 1, 'Creature \u2014 Human Wizard', { text }), ox = creature(t, 1, 'Big Ox', 5, 5, 'Creature \u2014 Ox', { text: 'Trample', keywords: ['Trample'] });
+    const e = mk(t, 0, 'battlefield', SC('Aura of Calm', 'Enchantment', ''));
+    fire(t, { type: 'enters-battlefield', sourceId: e.instanceId, controllerId: me(t), ownerId: me(t), typeLine: 'Enchantment' }, d => (d.options?.some(o => o.id === 'yes') ? say : pickId(ox.instanceId)(d)));
+    const d = definitionFor(t.game, p);
+    if (say === 'yes') check('it is a 5/5 trampling Ox that keeps the ability', d.name === 'Big Ox' && effectivePower(p, d, t.game) === 5 && cardHasKeyword(p, d, 'trample', t.game) && /become a copy of another target creature/.test(d.oracleText), `${d.name} ${d.oracleText}`);
+    else check('declined: unchanged', d.name === 'Protean Thaumaturge');
+  }
+}
+
+section("The Grim Captain's Locker");
+{
+  const t = base(); main(t);
+  const src = mk(t, 0, 'battlefield', SC("The Grim Captain's Locker", 'Legendary Artifact', '{0}: Until end of turn, each creature card in your graveyard gains "Escape\u2014{3}{B}, Exile four other cards from your graveyard."'));
+  const g = mk(t, 0, 'graveyard', BEAR('Dead', { cost: '{1}{G}' })); const fodder = [1, 2, 3, 4].map(i => mk(t, 0, 'graveyard', SC('J' + i, 'Sorcery', '')));
+  const modes = () => castModes(t.game, t.P(0), g, definitionFor(t.game, g)).map(m => m.id);
+  check('no escape before', !modes().includes('escape'));
+  const r = activate(t, src, /gains/);
+  check('escape after, for {3}{B} and four cards', r.ok && castModes(t.game, t.P(0), g, definitionFor(t.game, g)).some(m => m.id === 'escape' && m.cost === '{3}{B}' && m.escapeExile === 4), `${r.error} ${modes()}`);
+  const late = mk(t, 0, 'graveyard', BEAR('Late'));
+  check('a card that arrives later has none', !castModes(t.game, t.P(0), late, definitionFor(t.game, late)).some(m => m.id === 'escape'));
+  t.game.turnNumber += 1;
+  check('gone next turn', !modes().includes('escape'));
+}
+
+section('Dack Fayden, Helping Hand');
+{
+  const text = "When Dack Fayden enters, reveal cards from the top of your library until you reveal X creature cards, where X is the number of opponents you have. Put those creature cards onto the battlefield, then shuffle. They're goaded for the rest of the game. For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen.";
+  const t = base(); main(t);
+  const d = creature(t, 0, 'Dack Fayden, Helping Hand', 3, 3, 'Legendary Creature \u2014 Human Advisor', { text });
+  const cards = top(t, 0, [SC('Inst', 'Instant', ''), BEAR('Gift')]);
+  fire(t, { type: 'enters-battlefield', sourceId: d.instanceId, controllerId: me(t), ownerId: me(t), typeLine: 'Legendary Creature' });
+  const c = locateCardInGame(t.game, cards[1].instanceId);
+  check('the first creature card enters under the opponent, goaded', c.zone === 'battlefield' && c.card.controllerId === t.P(1).playerId && (c.card.temporaryEffects || []).some(e => e.kind === 'goad' && e.by === me(t)), `${c.zone} ${c.card.controllerId}`);
+  check('the instant stays in the library', zone(t, cards[0].instanceId) === 'remainingLibrary');
+}
+
+section('Heroic Feast');
+{
+  const text = 'Whenever you gain life, choose up to that many target creatures you control. Put a +1/+1 counter on each of them.';
+  const t = base(); main(t);
+  mk(t, 0, 'battlefield', SC('Heroic Feast', 'Enchantment', text));
+  const cs = [creature(t, 0, 'A'), creature(t, 0, 'B'), creature(t, 0, 'C')];
+  let max = null;
+  fire(t, { type: 'life-gained', playerId: me(t), controllerId: me(t), amount: 2 }, d => { if (d.kind === 'choose-many') { max = d.max; return [cs[0].instanceId, cs[1].instanceId]; } });
+  check('gained 2: at most two creatures, each gets a counter', max === 2 && cs[0].counters['+1/+1'] === 1 && cs[1].counters['+1/+1'] === 1 && !cs[2].counters['+1/+1'], `${max} ${cs.map(x => x.counters['+1/+1'] || 0)}`);
+}
+
+section('Desperate Plea and The Foretold Soldier through the real game');
+{
+  const card = 'As an additional cost to cast this spell, sacrifice a creature.\nChoose one or both \u2014\n\u2022 Return target creature card from your graveyard to the battlefield if its power is less than or equal to the sacrificed creature\'s power.\n\u2022 Destroy target creature.';
+  const t = base(); main(t);
+  const fodder = creature(t, 0, 'Fodder', 3, 3), dead = mk(t, 0, 'graveyard', BEAR('Dead', { p: '2' }));
+  const c = spell(t, 'Desperate Plea', card);
+  t.do(0, { type: 'play', instanceId: c.instanceId });
+  settle(t, d => { const ids = (d.options || []).map(o => o.id); if (ids.includes(fodder.instanceId) && /sacrifice/i.test(d.prompt + d.title)) return fodder.instanceId; if (ids.includes('0') || /mode/i.test(d.prompt)) return d.kind === 'choose-many' ? [d.options[0].id] : d.options[0].id; return pickId(dead.instanceId)(d); });
+  check('sacrificed a 3-power creature: the 2-power card returns', zone(t, fodder.instanceId) === 'graveyard' && zone(t, dead.instanceId) === 'battlefield', `${zone(t, fodder.instanceId)} ${zone(t, dead.instanceId)} ${asked.map(d => d.prompt).join(' | ')}`);
+  const t2 = base(); const s = creature(t2, 0, 'The Foretold Soldier', 5, 4, 'Creature \u2014 Alien Zombie Soldier', { text: 'Whenever this creature deals damage, exile it face down. It becomes foretold.\nForetell {1}{G}' });
+  fire(t2, { type: 'combat-damage-dealt', sourceId: s.instanceId, controllerId: me(t2), amount: 5, to: ['creature'] });
+  check('dealing damage exiles it, foretold', zone(t2, s.instanceId) === 'exile' && locateCardInGame(t2.game, s.instanceId).card.foretold === true, zone(t2, s.instanceId));
+}
+
+section('Sivriss: the sacrifice cost is really paid');
+{
+  const t = base(); main(t);
+  const s = creature(t, 0, 'Sivriss, Nightmare Speaker', 2, 4, 'Legendary Creature \u2014 Snake Cleric Warlock', { text: '{T}, Sacrifice another creature or an artifact: For each opponent, you mill a card, then return that card from your graveyard to your hand unless that player pays 3 life.' });
+  check('nothing to sacrifice: no activation', !activate(t, s, /mill a card/).ok && !s.tapped);
+  const rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact', '')); top(t, 0, [BEAR('Milled')]);
+  const r = activate(t, s, /mill a card/, d => ((d.options || []).some(o => o.id === rock.instanceId) ? rock.instanceId : d.options?.some(o => o.id === 'no') ? 'no' : undefined));
+  check('tapped and the artifact sacrificed', r.ok && locateCardInGame(t.game, s.instanceId).card.tapped && zone(t, rock.instanceId) === 'graveyard', `${r.ok} ${r.error} ${s.tapped} ${zone(t, rock.instanceId)}`);
 }
 
 done();

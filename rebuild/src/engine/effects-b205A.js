@@ -1,8 +1,9 @@
 // Phase 14 batch 95, agent A (card rules long tail). Whole-text readers for single popular cards, hooked from effects.js, with
 // the choices made as each resolves asked by gatherB205A (hooked in ops.js, before the effects run). Every reader is gated on
 // the card's name and matches the whole wording; a wording not read exactly returns null and stays by hand.
-import { definitionFor, locateCardInGame, moveCard, exiledWith } from './effects.js';
-import { effectivePower, effectiveToughness } from './combat.js';
+import { definitionFor, locateCardInGame, moveCard, exiledWith, copyableDef, changeControl } from './effects.js';
+import { effectivePower } from './combat.js';
+import { shuffleLibrary } from './deck.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').replace(/\s*\([^()]*\)/g, '').replace(/[ \t]+/g, ' ').replace(/\u2019/g, "'").trim().replace(/\.$/, '');
@@ -78,11 +79,56 @@ export function wholeB205A(text, compileFn, sourceName = 'This card') {
   if (is('Spell Queller') && l === 'exile target spell with mana value 4 or less')
     return done([{ kind: 'b205A-exile-spell', bind: 'stack0' }], [{ kind: 'stack-target', bind: 'stack0', scope: 'spell', label: 'target spell with mana value 4 or less', spellFilter: 'mv<=4' }]);
   if (is('Spell Queller') && l === "the exiled card's owner may cast that card without paying its mana cost") return done([{ kind: 'b205A-queller' }]);
+  if (is('Ultimecia, Time Sorceress // Ultimecia, Omnipotent') || is('Ultimecia, Time Sorceress')) {
+    if (may === 'pay {4}{u}{u}{b}{b} and exile eight cards from your graveyard. if you do, transform ultimecia') return done([{ kind: 'b205A-ultimecia' }]);
+  }
+  if (is('Wheel of Potential') && /^you get (?:\{e\}){3}(?: \([^)]*\))?, then you may pay any amount of \{e\}\. each player may exile their hand and draw a number of cards equal to the amount of \{e\} paid this way\. if seven or more \{e\} was paid this way, you may play cards you own exiled this way until the end of your next turn$/.test(l.replace(/\{e\} ?\{e\} ?\{e\} ?/, '{e}{e}{e}')))
+    return done([{ kind: 'b205A-wheel' }]);
+  if (is('Spinning Wheel Kick') && l === 'target creature you control deals damage equal to its power to each of x target creatures and/or planeswalkers')
+    return done([{ kind: 'b205A-kick', bind: 'target0', many: 'multi0' }], [{ kind: 'target', bind: 'target0', scope: 'target creature you control', label: 'target creature you control' }, { kind: 'multi-target', bind: 'multi0', scope: 'target creature or planeswalker', min: 'X', max: 'X', label: 'Choose X creatures and/or planeswalkers' }]);
+  if (is('Indomitable Creativity') && l === 'destroy x target artifacts and/or creatures. for each permanent destroyed this way, its controller reveals cards from the top of their library until an artifact or creature card is revealed and exiles that card. those players put the exiled cards onto the battlefield, then shuffle') {
+    r = c('Destroy X target artifacts and/or creatures.');
+    const req = r.requirements?.find(q => q.kind === 'multi-target');
+    return ok(r) && r.effects.length === 1 && r.effects[0].kind === 'destroy-many' && req ? done([{ kind: 'b205A-creativity', bind: req.bind, destroy: r.effects[0] }], r.requirements) : null;
+  }
+  if (is('Return to the Ranks') && /^return x target creature cards with mana value 2 or less from your graveyard to the battlefield$/.test(l)) {
+    r = c('Return up to two target creature cards with mana value 2 or less from your graveyard to the battlefield.');
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'graveyard-multi' || r.effects[0]?.kind !== 'graveyard-to-battlefield-many') return null;
+    return done(r.effects, [{ ...r.requirements[0], max: 'X', min: 99, label: 'X creature cards with mana value 2 or less in your graveyard' }]);
+  }
+  if (is('Protean Thaumaturge') && may === 'have this creature become a copy of another target creature, except it has this ability')
+    return done([{ kind: 'b205A-protean', bind: 'target0' }], [{ kind: 'target', bind: 'target0', scope: 'another target creature', label: 'another target creature', notSource: true }]);
+  if (is("The Grim Captain's Locker") && /^until end of turn, each creature card in your graveyard gains "escape\u2014\{3\}\{b\}, exile four other cards from your graveyard\."?$/.test(l))
+    return done([{ kind: 'b205A-locker' }]);
+  if (is('Dack Fayden, Helping Hand') && l === "reveal cards from the top of your library until you reveal x creature cards, where x is the number of opponents you have. put those creature cards onto the battlefield, then shuffle. they're goaded for the rest of the game. for each of those permanents, choose a different opponent. each opponent gains control of the permanent for which they were chosen")
+    return done([{ kind: 'b205A-dack' }]);
+  if (is('Heroic Feast') && l === 'choose up to that many target creatures you control. put a +1/+1 counter on each of them') {
+    r = c('Put a +1/+1 counter on each of up to two target creatures you control.');
+    if (!ok(r) || r.requirements.length !== 1 || r.requirements[0].kind !== 'multi-target') return null;
+    return done(r.effects, [{ ...r.requirements[0], max: 'X', label: 'Choose up to that many creatures you control' }]);
+  }
   return null;
 }
 
+/** triggers.js: The Foretold Soldier, "Whenever this creature deals damage" (any damage, to anything) never fired. */
+export function triggerMatchB205A(game, row, t, event) {
+  if (row.definition?.name !== 'The Foretold Soldier' || !/^Whenever this creature deals damage$/i.test(String(t))) return undefined;
+  return ['combat-damage-dealt', 'damage-player', 'damage-permanent'].includes(event.type) && event.sourceId === row.card.instanceId;
+}
+
+/** ops.js triggerBindings: "up to that many target creatures" (Heroic Feast) counts the life just gained. */
+export function bindingsB205A(ev, text, bindings) {
+  if (ev?.type === 'life-gained' && /choose up to that many target creatures you control/i.test(String(text || ''))) bindings.X = Math.max(0, Number(ev.amount || 0));
+}
+
+/** casting.js castModes: The Grim Captain's Locker gave these graveyard creature cards escape until end of turn. */
+export function escapeB205A(game, player, card) {
+  const g = player.escapeB205A;
+  return g && g.turn === game.turnNumber && card.zone === 'graveyard' && card.ownerId === player.playerId && g.ids.includes(card.instanceId) ? { cost: '{3}{B}', exile: 4 } : null;
+}
+
 /** ops.js, before the effects run: the choices made as the spell or ability resolves. */
-export function gatherB205A(game, top, you, bindings, ask) {
+export function gatherB205A(game, top, you, bindings, ask, util = {}) {
   for (const e of (top.effects || []).filter(x => typeof x?.kind === 'string' && x.kind.startsWith('b205A-'))) {
     const source = top.name || top.sourceName || 'Card';
     const base = who => ({ playerId: who.playerId, cancellable: false, source, title: `${source} \u2014 ${who.displayName}` });
@@ -200,6 +246,40 @@ export function gatherB205A(game, top, you, bindings, ask) {
         bindings.b205Apays = pays;
         break;
       }
+      case 'b205A-ultimecia': {
+        const grave = you.deck.graveyard || [], src = onField(game, bindings.sourceId), cost = '{4}{U}{U}{B}{B}';
+        const plan = src && grave.length >= 8 && util.planMana ? util.planMana(you, cost) : null;
+        if (!plan?.ok) break;
+        if (one('ulti', you, `Pay ${cost} and exile eight cards from your graveyard to transform ${nameOf(game, src.card)}?`, [{ id: 'no', label: 'No' }, { id: 'yes', label: 'Yes' }]) !== 'yes') break;
+        const got = many('ulti-cards', you, 'Choose eight cards from your graveyard to exile.', grave.map(x => opt(game, x)), 8, 8);
+        for (const x of grave) if (got.length < 8 && !got.includes(x.instanceId)) got.push(x.instanceId);
+        bindings.b205Aulti = got;
+        util.pay(you, plan, `${you.displayName} pays ${cost}.`);
+        break;
+      }
+      case 'b205A-wheel': {
+        const have = Number(you.counters?.energy || 0) + 3;
+        const n = Math.max(0, Math.min(have, Math.floor(Number(ask('b205A:wheel-n', () => ({ ...base(you), kind: 'number', prompt: `Pay how much energy? (you will have ${have})`, min: 0, max: have }))) || 0)));
+        const who = inOrder(game, you.playerId).filter(q => one(`wheel:${q.playerId}`, q, `${q.displayName}: exile your hand (${(q.deck.hand || []).length} cards) and draw ${n}?`, [{ id: 'no', label: 'Keep your hand' }, { id: 'yes', label: `Exile it and draw ${n}` }]) === 'yes').map(q => q.playerId);
+        bindings.b205Awheel = { n, who };
+        break;
+      }
+      case 'b205A-protean': {
+        if (one('protean', you, 'Have Protean Thaumaturge become a copy of the target creature?', [{ id: 'no', label: 'No' }, { id: 'yes', label: 'Yes' }]) === 'yes') bindings.b205Aprotean = true;
+        break;
+      }
+      case 'b205A-dack': {
+        const opps = inOrder(game, you.playerId).filter(q => q.playerId !== you.playerId);
+        const found = lib(you).filter(x => isType(definitionFor(game, x), 'Creature')).slice(0, opps.length);
+        const left = opps.slice(), give = [];
+        found.forEach((card, i) => {
+          const pick = left.length === 1 ? left[0].playerId : one(`dack:${i}`, you, `Which opponent gets ${nameOf(game, card)}?`, left.map(p => ({ id: p.playerId, label: p.displayName })));
+          left.splice(left.findIndex(p => p.playerId === pick), 1);
+          give.push({ id: card.instanceId, playerId: pick });
+        });
+        bindings.b205Adack = give;
+        break;
+      }
       case 'b205A-queller': {
         const cards = [].concat(bindings.eventLinked || []).map(id => locateCardInGame(game, id)).filter(h => h?.zone === 'exile' && !isType(definitionFor(game, h.card), 'Land'));
         for (const h of cards) {
@@ -305,6 +385,88 @@ export function applyB205A(game, controllerId, effect, bindings, notes, run, emi
     move(id, 'exile');
     const x = locateCardInGame(game, id);
     if (x?.zone === 'exile' && !x.card.token) { x.card.foretold = true; x.card.foretoldTurn = game.turnNumber; x.card.faceDownExile = true; notes.push('It is exiled face down and becomes foretold.'); }
+  } else if (k === 'b205A-ultimecia') {
+    const ids = bindings.b205Aulti;
+    if (!ids) return true;
+    for (const id of ids) if ((me.deck.graveyard || []).some(x => x.instanceId === id)) move(id, 'exile');
+    run([{ kind: 'transform', bind: 'sourceId' }]);
+  } else if (k === 'b205A-wheel') {
+    const w = bindings.b205Awheel;
+    if (!w) return true;
+    me.counters.energy = Number(me.counters.energy || 0) + 3;
+    emit({ type: 'energy-gained', playerId: controllerId, controllerId, amount: 3 });
+    me.counters.energy -= w.n;
+    notes.push(`${me.displayName} gets 3 energy and pays ${w.n}.`);
+    for (const pid of w.who) {
+      const q = playerOf(game, pid);
+      for (const card of (q.deck.hand || []).slice()) {
+        const id = card.instanceId;
+        move(id, 'exile');
+        const h = locateCardInGame(game, id);
+        if (w.n >= 7 && pid === controllerId && h?.zone === 'exile') h.card.playPermission = { playerId: controllerId, until: 'next-turn', grantedTurn: game.turnNumber };
+      }
+      if (w.n > 0) run([{ kind: 'draw', scope: 'player', playerId: pid, amount: w.n }]);
+    }
+  } else if (k === 'b205A-kick') {
+    const src = onField(game, bindings[effect.bind]);
+    if (!src) return true;
+    const power = Math.max(0, effectivePower(src.card, definitionFor(game, src.card), game));
+    const hits = [].concat(bindings[effect.many] || []).filter(id => onField(game, id));
+    hits.forEach((id, i) => { bindings[`b205Ak${i}`] = id; });
+    run(hits.map((id, i) => ({ kind: 'damage-from-selected-creature', sourceBind: effect.bind, targetBind: `b205Ak${i}`, amount: power })));
+  } else if (k === 'b205A-creativity') {
+    const before = [].concat(bindings[effect.bind] || []).map(id => onField(game, id)).filter(Boolean).map(h => ({ id: h.card.instanceId, pid: h.card.controllerId || h.player.playerId }));
+    run([effect.destroy]);
+    const gone = before.filter(x => !onField(game, x.id));
+    const found = [], seen = new Set();
+    for (const x of gone) {
+      const p = playerOf(game, x.pid);
+      const at = lib(p).findIndex(card => !seen.has(card.instanceId) && /\b(?:Artifact|Creature)\b/.test(head(definitionFor(game, card))));
+      if (at < 0) { notes.push(`${p.displayName} reveals no artifact or creature card.`); continue; }
+      const card = lib(p)[at];
+      seen.add(card.instanceId);
+      notes.push(`${p.displayName} reveals ${at + 1} card${at ? 's' : ''}: ${nameOf(game, card)} is exiled.`);
+      move(card.instanceId, 'exile');
+      found.push({ id: card.instanceId, pid: x.pid });
+    }
+    for (const x of found) {
+      move(x.id, 'battlefield', { controllerId: x.pid });
+      const h = onField(game, x.id);
+      if (h) emit({ type: 'enters-battlefield', sourceId: x.id, definitionId: h.card.definitionId, controllerId: x.pid, ownerId: h.card.ownerId, typeLine: definitionFor(game, h.card)?.typeLine || '' });
+    }
+    for (const pid of new Set(gone.map(x => x.pid))) { shuffleLibrary(playerOf(game, pid).deck); emit({ type: 'library-shuffled', playerId: pid, controllerId: pid }); }
+  } else if (k === 'b205A-protean') {
+    const me_ = onField(game, bindings.sourceId), other = onField(game, bindings[effect.bind]);
+    if (!bindings.b205Aprotean || !me_ || !other) { notes.push('Nothing is copied.'); return true; }
+    const own = game.cardDefinitions?.[me_.card.definitionId] || {}, base = copyableDef(game, other.card);
+    const line = String(own.oracleText || '').split('\n').find(x => /become a copy of another target creature/i.test(x)) || '';
+    const text = String(base.oracleText || '');
+    delete me_.card.copyUntilTurn;
+    me_.card.copyDef = { ...base, definitionId: me_.card.definitionId, oracleText: text.split('\n').includes(line) ? text : [text, line].filter(Boolean).join('\n') };
+    notes.push(`${own.name} becomes a copy of ${nameOf(game, other.card)}.`);
+  } else if (k === 'b205A-locker') {
+    const ids = (me.deck.graveyard || []).filter(x => isType(definitionFor(game, x), 'Creature')).map(x => x.instanceId);
+    me.escapeB205A = { turn: game.turnNumber, ids: [...new Set([...(me.escapeB205A?.turn === game.turnNumber ? me.escapeB205A.ids : []), ...ids])] };
+    notes.push(`Creature cards in ${me.displayName}'s graveyard have escape until end of turn.`);
+  } else if (k === 'b205A-dack') {
+    const give = bindings.b205Adack || [];
+    const entered = [];
+    for (const g of give) {
+      if (!lib(me).some(x => x.instanceId === g.id)) continue;
+      move(g.id, 'battlefield', { controllerId });
+      const h = onField(game, g.id);
+      if (!h) continue;
+      emit({ type: 'enters-battlefield', sourceId: g.id, definitionId: h.card.definitionId, controllerId, ownerId: h.card.ownerId, typeLine: definitionFor(game, h.card)?.typeLine || '' });
+      entered.push(g);
+    }
+    shuffleLibrary(me.deck); emit({ type: 'library-shuffled', playerId: controllerId, controllerId });
+    for (const g of entered) {
+      const h = onField(game, g.id);
+      if (!h) continue;
+      h.card.temporaryEffects = [...(h.card.temporaryEffects || []), { kind: 'goad', by: controllerId, expires: 'never' }];
+      changeControl(game, g.id, g.playerId, { bindings });
+      notes.push(`${playerOf(game, g.playerId).displayName} gains control of ${nameOf(game, h.card)}; it is goaded.`);
+    }
   } else if (k === 'b205A-exile-spell') {
     const i = (game.stack || []).findIndex(x => x.id === bindings[effect.bind] && x.kind === 'spell');
     if (i < 0) return true;

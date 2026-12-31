@@ -5,6 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
+import { escapeB205A } from '../engine/effects-b205A.js';   // b205A
 import { emblemRetraceB203B, costLessB203B, costMoreB203B } from '../engine/effects-b203B.js';   // b203B
 import { anyTimesCostB201A } from '../engine/effects-b201A.js';   // b201A
 import { costLessB199B } from '../engine/effects-b199B.js';   // b199B
@@ -405,7 +406,7 @@ export function castModes(game, player, card, def, base = null) {
     // b117B: Mayhem {cost}: cast from the graveyard for the mayhem cost if you discarded it this turn (it goes to the graveyard again as usual).
     const mayhem = keywordCost(text, 'Mayhem');
     if (mayhem && game.turnTally?.turn === game.turnNumber && (game.turnTally.discardedIds || []).includes(card.instanceId) && card.ownerId === player.playerId) modes.push({ id: 'mayhem', cost: mayhem });
-    const esc = escapeCost(text);
+    const esc = escapeCost(text) || escapeB205A(game, player, card);   // b205A: The Grim Captain's Locker
     if (esc && delveCards(player, card).length >= esc.exile) modes.push({ id: 'escape', cost: esc.cost, escapeExile: esc.exile, exileAfter: /Instant|Sorcery/i.test(def?.typeLine || '') });
   }
   // Impulse draw: "You may play that card this turn." (and "… without paying its mana cost").
