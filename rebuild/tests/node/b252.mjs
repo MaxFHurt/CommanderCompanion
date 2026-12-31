@@ -203,7 +203,7 @@ section('Skyship Weatherlight');
   const r = comp('Choose a card at random that was exiled with Skyship Weatherlight. Put that card into its owner\'s hand.', 'Skyship Weatherlight');
   check('compiles', r.supported && r.effects[0].kind === 'b160B-random-linked-to-hand', JSON.stringify(r));
   const search = comp('Search your library for any number of artifact and/or creature cards, exile them, then shuffle.', 'Skyship Weatherlight');
-  check('the entering ability is read (search and exile)', search.supported, JSON.stringify(search));
+  check('the entering ability stays by hand (batch 92 review: the plain search found one card, into your hand)', !search.supported, JSON.stringify(search));
   // cards exiled while the ship's effect resolves are linked to it
   const t2 = base(); const ship2 = mk(t2, 0, 'battlefield', SC('Skyship Weatherlight', 'Legendary Artifact — Vehicle'));
   const x = mk(t2, 0, 'graveyard', bear()); const y = mk(t2, 0, 'graveyard', SC('Gem', 'Artifact'));
@@ -255,6 +255,7 @@ for (const [name, type, text] of [
   const a = analyzeDefinitionSupport(d);
   // (the spell-line ability word shows up as a Static in this analyzer only; the real rules audit counts the card automatic)
   const left = (a.unsupported || []).filter(u => !/^Static: Undergrowth —/.test(u));
+  if (name === 'Skyship Weatherlight') { check('Skyship Weatherlight: by hand (batch 92 review, any-number search)', left.length === 1, JSON.stringify(left)); continue; }
   check(`${name}: fully automated`, !left.length && (name !== 'Necrotic Wound' || a.spell?.supported), JSON.stringify(left));
 }
 done();
