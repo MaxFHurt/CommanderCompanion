@@ -118,6 +118,7 @@ function fits(w, ev, controllerId, game) {
     return !!hit && hit.zone === 'battlefield' && creatureLine(game.cardDefinitions?.[hit.card.definitionId]?.typeLine) && (hit.card.controllerId || hit.player.playerId) !== controllerId;
   }
   if (w.ev === 'b192A-left') return ev?.type === 'leaves-battlefield' && ev.sourceId === w.cardId;   // b192A: Ugin's Spirit token
+  if (w.ev === 'b199C-justice') return ev?.type === 'combat-damage-player' && ev.playerId === controllerId && Number(ev.amount || 0) > 0;   // b199C: Harsh Justice (combat damage to you)
   if (ev?.type !== w.ev) return false;
   switch (w.ev) {
     case 'dies':

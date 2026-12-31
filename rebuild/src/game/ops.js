@@ -61,6 +61,7 @@ import { gatherB197B } from '../engine/effects-b197B.js';   // b197B
 import { gatherB198B, castTextB198B, revealDragonB198B } from '../engine/effects-b198B.js';   // b198B
 import { gatherB199A, lifePerTargetB199A, stackTaxB199A } from '../engine/effects-b199A.js';   // b199A
 import { gatherB195C } from '../engine/effects-b195C.js';   // b195C
+import { gatherB199C } from '../engine/effects-b199C.js';   // b199C
 import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
@@ -1045,7 +1046,13 @@ function runActivate(game, op, ask) {
   // b178C: "Remove X <kind> counters from this …" (Skullmane Baku, Talon of Pain, Cruel Sadist …): X can be no more than the counters on it, and exactly X are removed as a cost (they were never removed before).
   const rmXm = String(ability.cost || '').match(/Remove X ([^ ]+) counters? from (?:this [a-z]+|~|[A-Z][^,:]*)/);
   const rmXHave = rmXm ? Math.max(0, Number(card.counters?.[rmXm[1]] || 0)) : ability.loyaltyX < 0 ? Math.max(0, Number(card.counters?.loyalty || 0)) : 99;   // batch 70 review: "−X" removes at most the loyalty it has
-  if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
+  // b199C: Bargaining Table "{X}, {T}: … X is the number of cards in an opponent's hand": the opponent is chosen, X is not.
+  if (ability.hasX && /X is the number of cards in an opponent['’]s hand/i.test(String(ability.text || effectText || ''))) {
+    const opps = (game.players || []).filter(p => !p.eliminated && p.playerId !== player.playerId);
+    const pid = opps.length === 1 ? opps[0].playerId : ask('b199C:x-hand', () => ({ ...base, kind: 'choose-one', title: `${def.name} — choose an opponent`, prompt: 'X is the number of cards in that opponent\u2019s hand.', options: opps.map(p => ({ id: p.playerId, label: p.displayName, sub: `${(p.deck.hand || []).length} card(s): you pay {${(p.deck.hand || []).length}}` })) }));
+    bindings.X = (playerById(game, pid)?.deck.hand || []).length;
+  }
+  else if (ability.hasX && !xIsSacrificed && !xIsDiscarded) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
 
   const costMoveIds = [];
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
@@ -1869,6 +1876,7 @@ function runResolve(game, op, ask) {
   delete bindings.b197BplanFor; delete bindings.b197Bpay;   // b197B
   gatherB198B(game, top, player, bindings, ask);   // b198B
   gatherB199A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199A
+  gatherB199C(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b199C: choices made as it resolves
   gatherB195B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b195B
   gatherB182C(game, top, player, bindings, ask, reqs => gatherRequirements(game, { player, sourceName: name, cancellable: false }, reqs, bindings, ask, 'b182C'));   // b182C: asks that depend on what was paid or on the board as this resolves
 
