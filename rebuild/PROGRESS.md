@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
+
+Midnight ET batch on 1.0.42: card batches 81-88 (claude/project-thread-049nky 7ac0e671; entries below, incl. attack taxes), pasted decks start on the plans their own cards show (claude/project-thread-e3ce9c c7966777), and the counters strategy reads cards that add to any counter (claude/project-thread-p776rh d67cce6e; entry "Next release — Doubling Season counts as a counters card" below).
+- Pasted deck plans: ui/gameplan.js ownPlans/setOwnPlans, d.aimOwn; themeDefaults leaves such decks alone. Decks you already have, precons and shared links are unchanged. Lists under 15 nonland cards, or with no clear plan, start on the popular themes as before. Also fixed: the upgrade question after a paste could leave out the popular plans while they were still loading. Test UI-OWNPLAN-01. Nothing about scores or the generator changed.
+- Tests: (filled in after the full run).
+
 ## Card rules long tail, Phase 14 batch 88 (30-31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-87)
 
 Fifth pass continues (/tmp/p14/rest5.txt lines 2161-2400, ranks 17,847 to 20,492) plus ATTACK TAXES. src/engine/effects-b198A-C.js,

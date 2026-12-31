@@ -2,110 +2,257 @@
   "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
   "notes": [
     {
+      "id": "1.0.0-rebuild.172",
+      "version": "1.0.43",
+      "date": "2026-12-31",
+      "items": [
+        "About 690 more cards now play by their own rules in games, and attack taxes like Ghostly Prison and Propaganda now ask you to pay.",
+        "Fixed in games: type lords like Goblin Trashmaster give their bonus, Reach creatures no longer fly, Leyline of Anticipation gives flash, and lands like Gemstone Mine enter with their counters.",
+        {
+          "text": "A deck you paste in now starts with the plans its own cards show.",
+          "open": "my-decks"
+        },
+        "Doubling Season, Vorinclex and other cards that add more of any counter now count for the +1/+1 counters strategy."
+      ]
+    },
+    {
       "id": "1.0.0-rebuild.171",
       "version": "1.0.42",
       "date": "2026-12-30",
       "items": [
         "About 800 more cards now play by their own rules in games.",
         "Fixed in games: costs that were skipped (Umezawa's Jitte's counters, sacrifice and loyalty costs), Control Magic-style Auras now take control, chosen-type anthems give their bonus, and pay-or-be-countered spells offer the payment.",
-        {"text": "Suggested cuts now match a card's job: removal for removal, draw for draw.", "open": "my-decks"}
+        {
+          "text": "Suggested cuts now match a card's job: removal for removal, draw for draw.",
+          "open": "my-decks"
+        }
       ]
     },
-    {"id": "1.0.0-rebuild.170", "version": "1.0.41", "date": "2026-12-29", "items": [
-      {"text": "Build a Deck is now four steps: pick a main plan, choose what it does for you, add mechanics, then set power and budget. A preview shows the deck as you pick.", "open": "build"},
-      {"text": "Change the game plan of a deck you already have with the same steps. Each plan shows how many of your cards already do it.", "open": "my-decks"},
-      {"text": "88 more cards now ask for their choice as they enter, like Cloud Key, Primal Clay and the lands that let you reveal a card. Protection also stops blocks and damage now.", "open": "play"},
-      "Deadpool, Trading Card decks now favor cards that make him swap text boxes again: copies, blinks and ways to bring him back."
-    ]},
-    {"id": "1.0.0-rebuild.169", "version": "1.0.40", "date": "2026-12-29", "items": [
-      {"text": "Deadpool, Trading Card now works in games. As he enters, pick any other creature and the two swap text boxes. Tap either card to read what it says now.", "open": "play"},
-      {"text": "New in Free Play: Try a card. Pick any cards, choose where each one starts, and play them against the practice bot.", "open": "play"}
-    ]},
-    {"id": "1.0.0-rebuild.168", "version": "1.0.39", "date": "2026-12-28", "items": [
-      {"text": "The same deck now shows the same price on all your devices. The newest price any of them has read counts everywhere.", "open": "my-decks"},
-      "Every deck has a four-character deck code under More… and Version history. If two devices show the same code, they hold the same cards."
-    ]},
-    {"id": "1.0.0-rebuild.167", "version": "1.0.38", "date": "2026-12-28", "items": [
-      {"text": "Tell a deck's Upgrades tab how much money you have, any amount, and it lists the best set of upgrades you can buy with it, what they cost and what is left.", "open": "my-decks"},
-      "Cards you own cost nothing, and each swap you make comes off your money. Undo gives it back."
-    ]},
-    {"id": "1.0.0-rebuild.166", "version": "1.0.37", "date": "2026-12-28", "items": [
-      {"text": "A deck with too many lands and ramp cards now says so at the top of its page, new decks included. Trim it takes you to the swaps.", "open": "my-decks"},
-      "Cards that put back the creatures they exile, like The Darkness Crystal, now count as reanimation and are never flagged as working against your plan."
-    ]},
-    {"id": "1.0.0-rebuild.165", "version": "1.0.36", "date": "2026-12-28", "items": [
-      {"text": "Deck Health now says when you have too many of something, not only too few. Lands and ramp count together as one mana total.", "open": "my-decks"},
-      {"text": "Each Health check shows your own cards behind it. Its fixes are card pictures with arrows, and More opens every card that does the job.", "open": "my-decks"},
-      "Health also points out cards that sit unused in practice games or work against your game plan. New decks no longer start with one.",
-      "On a phone held sideways, Settings and the game setup screens now use the whole screen, so more shows at once."
-    ]},
-    {"id": "1.0.0-rebuild.164", "version": "1.0.35", "date": "2026-12-28", "items": [
-      "Hold your phone or iPad upright on any menu screen, including Profile and Settings. Only a game and the Table Tracker still need it sideways.",
-      "Profile now shows everything at once on a phone: your stats, Playmats and Dice, Table Defaults, Achievements and Game History, with no scrolling."
-    ]},
-    {"id": "1.0.0-rebuild.163", "version": "1.0.34", "date": "2026-12-28", "items": [
-      {"text": "A deck you haven't saved yet now follows you to your other devices. Find it under My Decks as an unsaved deck.", "open": "my-decks"},
-      "Changes arriving from another device while you edit no longer drop Collection cards, buy lists or unsaved decks.",
-      "You can export a deck before saving it: open it, then More… and Export list."
-    ]},
-    {"id": "1.0.0-rebuild.162", "version": "1.0.33", "date": "2026-12-28", "items": [
-      {"text": "Deck Health no longer contradicts itself. Lands judges how many lands you run, and Colors judges only whether you get your colors.", "open": "my-decks"},
-      "Health fixes take out cards that don't serve your game plan first.",
-      "A card's window shows one price for each printing, using today's price.",
-      "Cards such as Pain 101 now read as part of a reanimator, sacrifice or enter-the-battlefield deck."
-    ]},
-    {"id": "1.0.0-rebuild.161", "version": "1.0.32", "date": "2026-12-28", "items": [
-      {"text": "A deck can have as many game plans as you like. The five-plan limit is gone, and the order still sets what counts most.", "open": "my-decks"},
-      "Type copy in the game plan search to find the plans for copying creatures and copying spells."
-    ]},
-    {"id": "1.0.0-rebuild.160", "version": "1.0.31", "date": "2026-12-28", "items": [
-      "Cards that sacrifice creatures or discard your cards, such as Trading Post, now read as part of a reanimator, graveyard or sacrifice deck.",
-      "A card's window says when it is a sacrifice or discard outlet, and what that does for your game plan."
-    ]},
-    {"id": "1.0.0-rebuild.159", "version": "1.0.30", "date": "2026-12-28", "items": [
-      {"text": "Generated decks no longer change because of cards you ruled out or filters you set in another deck with the same commander.", "open": "build"},
-      "New card data is now saved when its download finishes while Generate is open.",
-      "Decks built from owned cards only are now measured against the cards you own."
-    ]},
-    {"id": "1.0.0-rebuild.158", "version": "1.0.29", "date": "2026-12-28", "items": [
-      {"text": "Pick the game plan of any deck you have, up to five plans in order. Open a deck and choose Change game plan: it shows what your cards already do first.", "open": "my-decks"},
-      {"text": "About 70 more plans to choose from, such as Annoy the whole table, Chip away at life, Chaos and Cast from your graveyard, with a search box to find one.", "open": "build"},
-      "Reanimator, theft and many other plans now count cards the app used to miss."
-    ]},
-    {"id": "1.0.0-rebuild.157", "version": "1.0.28", "date": "2026-12-28", "items": [
-      {"text": "Decks you generate now start healthy at every budget, price level and theme level: enough lands, ramp, card draw, removal, board wipes and ways to win.", "open": "build"},
-      "A budget build no longer trades away a card the deck needs to spend what is left of the budget."
-    ]},
+    {
+      "id": "1.0.0-rebuild.170",
+      "version": "1.0.41",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "text": "Build a Deck is now four steps: pick a main plan, choose what it does for you, add mechanics, then set power and budget. A preview shows the deck as you pick.",
+          "open": "build"
+        },
+        {
+          "text": "Change the game plan of a deck you already have with the same steps. Each plan shows how many of your cards already do it.",
+          "open": "my-decks"
+        },
+        {
+          "text": "88 more cards now ask for their choice as they enter, like Cloud Key, Primal Clay and the lands that let you reveal a card. Protection also stops blocks and damage now.",
+          "open": "play"
+        },
+        "Deadpool, Trading Card decks now favor cards that make him swap text boxes again: copies, blinks and ways to bring him back."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.169",
+      "version": "1.0.40",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "text": "Deadpool, Trading Card now works in games. As he enters, pick any other creature and the two swap text boxes. Tap either card to read what it says now.",
+          "open": "play"
+        },
+        {
+          "text": "New in Free Play: Try a card. Pick any cards, choose where each one starts, and play them against the practice bot.",
+          "open": "play"
+        }
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.168",
+      "version": "1.0.39",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "The same deck now shows the same price on all your devices. The newest price any of them has read counts everywhere.",
+          "open": "my-decks"
+        },
+        "Every deck has a four-character deck code under More… and Version history. If two devices show the same code, they hold the same cards."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.167",
+      "version": "1.0.38",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "Tell a deck's Upgrades tab how much money you have, any amount, and it lists the best set of upgrades you can buy with it, what they cost and what is left.",
+          "open": "my-decks"
+        },
+        "Cards you own cost nothing, and each swap you make comes off your money. Undo gives it back."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.166",
+      "version": "1.0.37",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "A deck with too many lands and ramp cards now says so at the top of its page, new decks included. Trim it takes you to the swaps.",
+          "open": "my-decks"
+        },
+        "Cards that put back the creatures they exile, like The Darkness Crystal, now count as reanimation and are never flagged as working against your plan."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.165",
+      "version": "1.0.36",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "Deck Health now says when you have too many of something, not only too few. Lands and ramp count together as one mana total.",
+          "open": "my-decks"
+        },
+        {
+          "text": "Each Health check shows your own cards behind it. Its fixes are card pictures with arrows, and More opens every card that does the job.",
+          "open": "my-decks"
+        },
+        "Health also points out cards that sit unused in practice games or work against your game plan. New decks no longer start with one.",
+        "On a phone held sideways, Settings and the game setup screens now use the whole screen, so more shows at once."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.164",
+      "version": "1.0.35",
+      "date": "2026-12-28",
+      "items": [
+        "Hold your phone or iPad upright on any menu screen, including Profile and Settings. Only a game and the Table Tracker still need it sideways.",
+        "Profile now shows everything at once on a phone: your stats, Playmats and Dice, Table Defaults, Achievements and Game History, with no scrolling."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.163",
+      "version": "1.0.34",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "A deck you haven't saved yet now follows you to your other devices. Find it under My Decks as an unsaved deck.",
+          "open": "my-decks"
+        },
+        "Changes arriving from another device while you edit no longer drop Collection cards, buy lists or unsaved decks.",
+        "You can export a deck before saving it: open it, then More… and Export list."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.162",
+      "version": "1.0.33",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "Deck Health no longer contradicts itself. Lands judges how many lands you run, and Colors judges only whether you get your colors.",
+          "open": "my-decks"
+        },
+        "Health fixes take out cards that don't serve your game plan first.",
+        "A card's window shows one price for each printing, using today's price.",
+        "Cards such as Pain 101 now read as part of a reanimator, sacrifice or enter-the-battlefield deck."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.161",
+      "version": "1.0.32",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "A deck can have as many game plans as you like. The five-plan limit is gone, and the order still sets what counts most.",
+          "open": "my-decks"
+        },
+        "Type copy in the game plan search to find the plans for copying creatures and copying spells."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.160",
+      "version": "1.0.31",
+      "date": "2026-12-28",
+      "items": [
+        "Cards that sacrifice creatures or discard your cards, such as Trading Post, now read as part of a reanimator, graveyard or sacrifice deck.",
+        "A card's window says when it is a sacrifice or discard outlet, and what that does for your game plan."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.159",
+      "version": "1.0.30",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "Generated decks no longer change because of cards you ruled out or filters you set in another deck with the same commander.",
+          "open": "build"
+        },
+        "New card data is now saved when its download finishes while Generate is open.",
+        "Decks built from owned cards only are now measured against the cards you own."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.158",
+      "version": "1.0.29",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "Pick the game plan of any deck you have, up to five plans in order. Open a deck and choose Change game plan: it shows what your cards already do first.",
+          "open": "my-decks"
+        },
+        {
+          "text": "About 70 more plans to choose from, such as Annoy the whole table, Chip away at life, Chaos and Cast from your graveyard, with a search box to find one.",
+          "open": "build"
+        },
+        "Reanimator, theft and many other plans now count cards the app used to miss."
+      ]
+    },
+    {
+      "id": "1.0.0-rebuild.157",
+      "version": "1.0.28",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "text": "Decks you generate now start healthy at every budget, price level and theme level: enough lands, ramp, card draw, removal, board wipes and ways to win.",
+          "open": "build"
+        },
+        "A budget build no longer trades away a card the deck needs to spend what is left of the budget."
+      ]
+    },
     {
       "id": "1.0.0-rebuild.156",
       "version": "1.0.27",
       "date": "2026-12-27",
       "items": [
-        {"text": "Every deck has a Health tab that reads Bad, Okay, Good or Great. It shows what is wrong, why it matters, and walks you through fixing it one problem at a time, cheapest fix first.", "open": "my-decks"},
+        {
+          "text": "Every deck has a Health tab that reads Bad, Okay, Good or Great. It shows what is wrong, why it matters, and walks you through fixing it one problem at a time, cheapest fix first.",
+          "open": "my-decks"
+        },
         "Power now shows where your deck stands between its weakest and its strongest version, from 5% to 100%.",
         "Upgrades are worked out from the cards in your deck now, and every one fits its plan.",
-        {"text": "Delete a deck and its cards stay in your Collection as free copies, and your next deck uses them before adding new ones.", "open": "collection"}
+        {
+          "text": "Delete a deck and its cards stay in your Collection as free copies, and your next deck uses them before adding new ones.",
+          "open": "collection"
+        }
       ]
     },
     {
-     "id": "1.0.0-rebuild.155",
-     "version": "1.0.26",
-     "date": "2026-12-27",
-     "items": [
-      {
-       "text": "Every upgrade shows a Budget, a Mid and an Apex card again. Tap one to see it, or apply a whole level at once.",
-       "open": "my-decks"
-      },
-      "Deck power no longer gets stuck at 0. A weak deck now shows a low number that goes up as you improve it.",
-      "The Deck Builder no longer freezes after you change a deck. Scores and upgrades are worked out in the background while you keep going."
-     ]
+      "id": "1.0.0-rebuild.155",
+      "version": "1.0.26",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "text": "Every upgrade shows a Budget, a Mid and an Apex card again. Tap one to see it, or apply a whole level at once.",
+          "open": "my-decks"
+        },
+        "Deck power no longer gets stuck at 0. A weak deck now shows a low number that goes up as you improve it.",
+        "The Deck Builder no longer freezes after you change a deck. Scores and upgrades are worked out in the background while you keep going."
+      ]
     },
     {
       "id": "1.0.0-rebuild.154",
       "version": "1.0.25",
       "date": "2026-12-27",
       "items": [
-        {"text": "In Generate from a commander, the search results are no longer cut off, and they stay above the keyboard.", "open": "build"},
+        {
+          "text": "In Generate from a commander, the search results are no longer cut off, and they stay above the keyboard.",
+          "open": "build"
+        },
         "Card sets and universes now come from one drop-down instead of a long list of years.",
         "Build a Deck now shows your commander's own numbers as soon as it opens."
       ]
@@ -123,9 +270,15 @@
       "version": "1.0.23",
       "date": "2026-12-27",
       "items": [
-        {"text": "Every deck has a Version history tab: see earlier versions and restore one.", "open": "my-decks"},
+        {
+          "text": "Every deck has a Version history tab: see earlier versions and restore one.",
+          "open": "my-decks"
+        },
         "Deck values now use today's prices for the exact printings in your deck, your commander included.",
-        {"text": "Stay on theme is a slider again, with four levels from Best build to All on theme.", "open": "build"},
+        {
+          "text": "Stay on theme is a slider again, with four levels from Best build to All on theme.",
+          "open": "build"
+        },
         "Two devices open at once now keep up with each other: an edit on one shows on the other within about a minute. Tap a card and its picture comes first, full size."
       ]
     },
@@ -134,7 +287,10 @@
       "version": "1.0.22",
       "date": "2026-12-27",
       "items": [
-        {"text": "A generated deck's page is tidier: its cards fill the screen in columns, and the strategy comparison folds into one line on the Decklist.", "open": "my-decks"}
+        {
+          "text": "A generated deck's page is tidier: its cards fill the screen in columns, and the strategy comparison folds into one line on the Decklist.",
+          "open": "my-decks"
+        }
       ]
     },
     {
@@ -151,8 +307,14 @@
       "date": "2026-12-26",
       "items": [
         "Changing a build option no longer reloads the window or moves the screen.",
-        {"text": "Every strategy is now in Build a Deck, sorted by what it does. Enter the battlefield, Lifegain and Life drain each have their own choice, and the deck is built around the one you pick.", "open": "build"},
-        {"text": "Card search shows which of your decks a card is in. Saving or closing a finished deck asks whether to add its cards to your Collection (each deck counts its own copies), and \"I don't own this card\" is a toggle.", "open": "search"}
+        {
+          "text": "Every strategy is now in Build a Deck, sorted by what it does. Enter the battlefield, Lifegain and Life drain each have their own choice, and the deck is built around the one you pick.",
+          "open": "build"
+        },
+        {
+          "text": "Card search shows which of your decks a card is in. Saving or closing a finished deck asks whether to add its cards to your Collection (each deck counts its own copies), and \"I don't own this card\" is a toggle.",
+          "open": "search"
+        }
       ]
     },
     {
@@ -160,8 +322,14 @@
       "version": "1.0.19",
       "date": "2026-12-25",
       "items": [
-        {"text": "Before you generate a deck, see what it will do, how it wins, its key cards, price and power. Tap a key card to swap it.", "open": "build"},
-        {"text": "Upgrades now fit your deck's plan, never make it weaker, and come one per page: swipe left and right. A deck with nothing left to improve says it is optimized.", "open": "my-decks"},
+        {
+          "text": "Before you generate a deck, see what it will do, how it wins, its key cards, price and power. Tap a key card to swap it.",
+          "open": "build"
+        },
+        {
+          "text": "Upgrades now fit your deck's plan, never make it weaker, and come one per page: swipe left and right. A deck with nothing left to improve says it is optimized.",
+          "open": "my-decks"
+        },
         "Deck power uses a fairer scale: precons and home-built decks no longer read 0.",
         "Decks built with a budget now stay within it, and app updates no longer get stuck on a slow connection."
       ]
@@ -171,7 +339,10 @@
       "version": "1.0.18",
       "date": "2026-12-24",
       "items": [
-        {"text": "Build stats diagrams are clearer: loops, recasts and reanimation are drawn as a circle, direct effects as one arrow, and each combo says why it works.", "open": "my-decks"}
+        {
+          "text": "Build stats diagrams are clearer: loops, recasts and reanimation are drawn as a circle, direct effects as one arrow, and each combo says why it works.",
+          "open": "my-decks"
+        }
       ]
     },
     {
@@ -179,7 +350,10 @@
       "version": "1.0.17",
       "date": "2026-12-23",
       "items": [
-        {"text": "Build stats now shows how your combos work, step by step, and draws which of your cards set each other off.", "open": "my-decks"}
+        {
+          "text": "Build stats now shows how your combos work, step by step, and draws which of your cards set each other off.",
+          "open": "my-decks"
+        }
       ]
     },
     {

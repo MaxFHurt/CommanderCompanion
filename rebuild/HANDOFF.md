@@ -8,7 +8,8 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.171 = version 1.0.42** (30 Dec): card batches 70-80 (049nky 2d246fd) + suggested cuts by job (5solgq 4f15a8c); midnight ET batch release.
+- Live build: **1.0.0-rebuild.172 = version 1.0.43** (31 Dec): card batches 81-88 with attack taxes (049nky 7ac0e671) + pasted decks start on their own plan (e3ce9c c7966777) + counters strategy reads Doubling Season and others (p776rh d67cce6e); midnight ET batch release.
+- Previous: **1.0.0-rebuild.171 = version 1.0.42** (30 Dec): card batches 70-80 (049nky 2d246fd) + suggested cuts by job (5solgq 4f15a8c); midnight ET batch release.
 - Previous: **1.0.0-rebuild.170 = version 1.0.41** (29 Dec): the 88 "As this enters" cards (src/engine/entry.js, src/game/as-enters.js), Build a Deck in steps (deck/engine/packs.js, payoffs.js, ui/planflow.js), Deadpool's exchange in the Deck Builder (deck/engine/textswap.js, UP.swap).
 - Before: **1.0.0-rebuild.169 = version 1.0.40** (29 Dec): text boxes can be exchanged (Deadpool, Trading Card; src/engine/text-box.js, ops.js runTextSwap; read a permanent through defOf/printedDef); Try a card (src/app/try-card.js); "As … enters" lines nothing carries out count as by hand (abilities.js unreadEntryLines, 88 cards, waiting for the owner).
 - Before: **1.0.0-rebuild.168 = version 1.0.39** (28 Dec): prices of the cards in decks are part of the save (S.profile.px, deck/ui/storage.js priceShare; newest reading wins); deckCode in More… and Version history.
