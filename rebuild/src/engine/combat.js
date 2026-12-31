@@ -21,6 +21,7 @@ import { clearCastState, applyEffects, parseCondition, conditionHolds } from './
 import { regenerates } from './effects-catalog.js';
 import { damageAmount, lifeGainAmount, graveyardDestination } from './replacements.js';
 import { preventedB192A } from './effects-b192A.js';   // b200A
+import { noteDamageB210B, preventedB210B, tickB210B } from './effects-b210B.js';   // b210B
 import { shieldFitsB111 } from './effects-b111.js';
 import { preventedB207A } from './effects-b207A.js';   // b207A
 import { doomedB210A } from './effects-b210A.js';   // b210A
@@ -565,7 +566,8 @@ function emit(onEvent, e) { try {
 catch (err) {
   console.error('Combat event bridge failed', err);
 } }
-function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; if (doomedB210A(game, targetId, left)) return 0; /* b210A */ const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
+function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { const dealtB210B = combatPreventB210B(game, targetId, amount, sourceId); noteDamageB210B(game, targetId, sourceId, dealtB210B); return dealtB210B; }   // b210B
+function combatPreventB210B(game, targetId, amount, sourceId) { let left = Math.max(0, Number(amount || 0)); if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; if (doomedB210A(game, targetId, left)) return 0; /* b210A */ const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
   card.counters.shield = Math.max(0, Number(card.counters.shield) - 1);
   return 0;
 } for (const shield of game.damagePrevention || []) {
@@ -581,9 +583,11 @@ function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { 
   if (shield.b195B) preventedB195B(game, shield, used);   // b195B: Ria Ivor
   if (shield.b207A) preventedB207A(game, shield, used, queueB207A);   // b207A: Awe Strike
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
+  if (shield.b210B) preventedB210B(game, shield, sourceId, used);   // b210B
   if (shield.countersB190A && card) { card.counters = card.counters || {}; card.counters[shield.countersB190A] = Number(card.counters[shield.countersB190A] || 0) + used; }   // b203A: Test of Faith / Gatta and Luzzu against combat damage too
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 function applyQueue(game, queue, events, onEvent) {
+  tickB210B(game);   // b210B: one combat damage step = one damage event
   // Per source, what it hit this step: "Whenever ~ deals combat damage" triggers once per step,
   // whether it attacked or blocked, and however many things it damaged.
   const dealt = new Map();

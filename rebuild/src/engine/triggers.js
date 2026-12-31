@@ -4,6 +4,7 @@ import { noteB204C } from './cases-b204C.js';   // b204C
 import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
 import { noteB200A } from './effects-b200A.js';   // b200A
 import { triggerMatchB189C, WORDING_B189C } from './effects-b189C.js';   // b189C
+import { triggerMatchB210B } from './effects-b210B.js';   // b210B
 import { triggerMatchB195C, WORDING_B195C, leaveB195C } from './effects-b195C.js';   // b195C
 import { triggerMatchB194A } from './effects-b194A.js';   // b194A
 import { triggerMatchB195A, batchB195A } from './effects-b195A.js';   // b195A
@@ -329,6 +330,7 @@ function generalMatch(game, row, t, event) {
   { const c = b164cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b164C: Frenzied Raider (boast)
   { const c = b139cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b139C
   { const c = triggerMatchB201B(game, row, t, event); if (c !== undefined) return c; }   // b201B: Infinite Authority
+  { const c = triggerMatchB210B(game, row, t, event); if (c !== undefined) return c; }   // b210B: Search the City
   { const c = triggerMatchB189C(game, row, t, event); if (c !== undefined) return c; }   // b189C: Venom, Eye of Singularity, Circle of Confinement
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
@@ -1165,6 +1167,7 @@ export function triggerCanFire(definition, ability) {
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
   if (WORDING_B195C.test(String(ability?.trigger || ''))) return true;   // b195C: matched in effects-b195C.js (played in tests/node/b361.mjs)
   if (WORDING_B189C.test(String(ability?.trigger || ''))) return true;   // b189C: matched in effects-b189C.js (played in tests/node/b343.mjs)
+  if (/^Whenever you play a card with the same name as one of the exiled cards$/i.test(String(ability?.trigger || ''))) return true;   // b210B: Search the City (played in tests/node/b404.mjs)
   if (/^Whenever a player plays a land or casts a spell$/i.test(String(ability?.trigger || '')) && definition?.name === 'Cemetery Gatekeeper') return true;   // b203C: needs the linked exiled card (played in tests/node/b385.mjs)
   if (/^Whenever one or more goaded creatures deal combat damage to one of your opponents$/i.test(String(ability?.trigger || '')) && definition?.name === 'Puppet Master, String Puller') return true;   // b204A: needs a goaded creature (played in tests/node/b386.mjs)
   if (isDiscardCauseB190B(ability?.trigger)) return true;   // b190B: the cause is checked in triggers.js (played in tests/node/b345.mjs)

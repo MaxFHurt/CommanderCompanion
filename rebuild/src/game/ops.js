@@ -50,6 +50,7 @@ import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
 import { gatherB209C } from '../engine/effects-b209C.js';   // b209C
 import { gatherB210A } from '../engine/effects-b210A.js';   // b210A
+import { gatherB210B } from '../engine/effects-b210B.js';   // b210B
 import { gatherB203B, runSpecialB203B } from '../engine/effects-b203B.js';   // b203B
 import { gatherB202C } from '../engine/effects-b202C.js';   // b202C
 import { gatherB203C, chooseDragonB203C } from '../engine/effects-b203C.js';   // b203C
@@ -1952,6 +1953,7 @@ function runResolve(game, op, ask) {
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   gatherB209C(game, top, player, bindings, ask);   // b209C
   gatherB210A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: 0 }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b210A
+  gatherB210B(game, top, player, bindings, ask);   // b210B
   gatherB208B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }), targets: reqs => { try { gatherRequirements(game, { player, sourceName: name, source: base.source, cancellable: false }, reqs, bindings, ask, 'b208B'); return true; } catch (e) { if (e instanceof NoLegalChoice) return false; throw e; } } });   // b208B
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
   if ((top.effects || []).some(e => e.kind === 'b192A-well')) {

@@ -1,4 +1,5 @@
 import { abilityTextB204A, powerBlockLinesB204A } from './effects-b204A.js';   // b204A
+import { redSpellHitB210B } from './effects-b210B.js';   // b210B
 import { noncreatureBlockedB209A, gnostroB209A } from './effects-b209A.js';   // b209A
 import { reverseLossB205B, fromChosenPlayerB205B, isZarethLineB205B } from './effects-b205B.js';   // b205B
 import { effectivePower as powerNowB204A } from './combat.js';   // b204A
@@ -427,6 +428,9 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (kind !== 'land' && flashNextB203A(player, definition)) /* b203A: Progenitor's Icon */ || (kind !== 'land' && staticFlashB192C(game, player, definition)) /* b192C: Leyline of Anticipation, Yeva, Heliod */ || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
+  // b210B: Suffocation
+  if (kind !== 'land' && /Cast this spell only if you were dealt damage this turn by a red instant or sorcery spell/i.test(String(definition?.oracleText || '')) && !redSpellHitB210B(game, player?.playerId))
+    reasons.push('You were not dealt damage this turn by a red instant or sorcery spell.');
   // b175A: Flash Foliage "Cast this spell only during combat after blockers are declared."
   if (kind !== 'land' && /Cast this spell only during combat after blockers are declared/i.test(String(definition?.oracleText || '')) && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
     reasons.push('This spell can be cast only during combat after blockers are declared.');
