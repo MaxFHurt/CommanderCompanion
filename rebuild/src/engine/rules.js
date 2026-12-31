@@ -26,6 +26,7 @@ import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptur
 import { noBlockReasonB202A } from './effects-b202A.js';   // b202A
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
 import { blockLimitB202B } from './effects-b202B.js';   // b202B
+import { oneBlockerOnlyB205A, printedMustBeBlockedB205A } from './effects-b205A.js';   // b205A
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // b191C: "Sacrifice a white creature" costs.
 export const COLOR_CREATURE_B191C = /^(?:white|blue|black|red|green) creature$/;
@@ -572,7 +573,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
   if (powerB204A.limits.length) { const p = game ? powerNowB204A(blocker, definition, game) : Number(definition?.power || 0); if (powerB204A.limits.some(x => x.less ? p <= x.n : p >= x.n)) reasons.push('This attacker cannot be blocked by a creature with that power.'); }
-  if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text)) || combatRestriction(attacker, 'cant-be-blocked'))
+  if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text).replace(/can['\u2019]?t be blocked by more than one creature/gi, '') /* b205A: a blocker limit, was read as unblockable */) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
@@ -650,7 +651,7 @@ export function validateForcedBlockAssignments({ game, defender, assignments = [
     const name = game.cardDefinitions?.[card.definitionId]?.name || 'That attacker';
     if (fx.some(e => e?.kind === 'lure-turn')) {
       for (const b of mine) if (canBlock(b, card) && !assignments.some(x => x.blockerId === b.instanceId && x.attackerId === card.instanceId)) reasons.push(`${game.cardDefinitions?.[b.definitionId]?.name || 'A creature'} must block ${name} if able.`);
-    } else if ((fx.some(e => e?.kind === 'must-be-blocked') || equippedMustBeBlockedB175C(game, card)) && !assignments.some(x => x.attackerId === card.instanceId) && mine.some(b => canBlock(b, card) && !assignments.some(x => x.blockerId === b.instanceId)))
+    } else if ((fx.some(e => e?.kind === 'must-be-blocked') || equippedMustBeBlockedB175C(game, card) || (!defender.bot /* b205A: the practice bot picks its own blocks */ && printedMustBeBlockedB205A(printedDef(game, card)))) && !assignments.some(x => x.attackerId === card.instanceId) && mine.some(b => canBlock(b, card) && !assignments.some(x => x.blockerId === b.instanceId)))
       reasons.push(`${name} must be blocked if able.`);
   }
   return { legal: reasons.length === 0, reasons };
@@ -702,6 +703,7 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = attackerMinimumBlockers(adef, attacker);
     if (count > 0 && count < min)
       reasons.push(`${adef?.name || 'That attacker'} requires at least ${min} blockers.`);
+    if (count > 1 && oneBlockerOnlyB205A(adef)) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
   }
   if (blockLimitB202B(game, defender, assignments)) reasons.push('You can block with only one creature this combat.');   // b202B: Mirri
   const forced = validateForcedBlockAssignments({ game, defender, assignments });

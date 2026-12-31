@@ -5,7 +5,7 @@
 // convoke (tap creatures) and delve (exile graveyard cards). Kicker, multikicker and buyback
 // are extra costs asked for after the way to cast is chosen.
 
-import { escapeB205A } from '../engine/effects-b205A.js';   // b205A
+import { escapeB205A, costLessB205A } from '../engine/effects-b205A.js';   // b205A
 import { emblemRetraceB203B, costLessB203B, costMoreB203B } from '../engine/effects-b203B.js';   // b203B
 import { anyTimesCostB201A } from '../engine/effects-b201A.js';   // b201A
 import { costLessB199B } from '../engine/effects-b199B.js';   // b199B
@@ -156,6 +156,7 @@ export function costChanges(game, player, def, card) {
   { const n = costLessIfB117C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b117C: "This spell costs {2} less to cast if there are four or more card types among cards in your graveyard" (Delirium)
   { const n = costLessB199B(game, player, def); if (n) { delta -= n; notes.push(`${n} less (attacked)`); } }   // b199B: Own the Day
   { const n = costLessB189A(player, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b115X: b189A: The End
+  { const n = costLessB205A(game, player, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b205A: Oskar
   { const n = costLessB198B(game, def); if (n) { delta -= n; notes.push(`${n} less (Cheering Fanatic)`); } }   // b198B
   { const n = costLessB123C(game, player, card, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b123C: Raid / Morbid "This spell costs {N} less to cast if you attacked this turn / a creature died this turn"
   { const n = costLessB182A(game, player, def); if (n) { delta -= n; notes.push(`${n} less`); } }   // b182A: Will, Scion of Peace (white and/or blue spells this turn)

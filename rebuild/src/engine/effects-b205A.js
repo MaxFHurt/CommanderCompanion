@@ -110,6 +110,18 @@ export function wholeB205A(text, compileFn, sourceName = 'This card') {
   return null;
 }
 
+/** casting.js costChanges: "This spell costs {1} less to cast for each different mana value among cards in your graveyard." (Oskar) */
+export function costLessB205A(game, player, def) {
+  if (!/(?:^|\n)This spell costs \{1\} less to cast for each different mana value among cards in your graveyard\./.test(String(def?.oracleText || ''))) return 0;
+  return new Set((player.deck?.graveyard || []).map(c => manaValueOf(definitionFor(game, c)))).size;
+}
+
+const ownLine = (def, rest) => String(def?.oracleText || '').split('\n').some(line => { const l = line.trim(), name = String(def?.name || ''); return [`This creature ${rest}`, `${name} ${rest}`, `${name.split(',')[0]} ${rest}`].includes(l); });
+/** rules.js block legality: a printed "This creature can't be blocked by more than one creature." was never applied. */
+export const oneBlockerOnlyB205A = def => ownLine(def, "can't be blocked by more than one creature.");
+/** rules.js forced blocks: a printed "This creature must be blocked if able." (The Foretold Soldier) was never applied. */
+export const printedMustBeBlockedB205A = def => ownLine(def, 'must be blocked if able.');
+
 /** triggers.js: The Foretold Soldier, "Whenever this creature deals damage" (any damage, to anything) never fired. */
 export function triggerMatchB205A(game, row, t, event) {
   if (row.definition?.name !== 'The Foretold Soldier' || !/^Whenever this creature deals damage$/i.test(String(t))) return undefined;

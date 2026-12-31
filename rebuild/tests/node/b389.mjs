@@ -6,10 +6,11 @@ import { applyEffects, compileEffectText, moveCard, definitionFor, locateCardInG
 import { collectTriggers, queueTriggers } from '../../src/engine/triggers.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
+import { validateBlockAssignments } from '../../src/engine/rules.js';
 import { abilityRows } from '../../src/game/legal.js';
 import { candidatesFor, canTarget, protectedFrom } from '../../src/game/requirements.js';
 import { castText, effectRunsByItself } from '../../src/game/ops.js';
-import { modeCost, castModes } from '../../src/game/casting.js';
+import { modeCost, castModes, costChanges } from '../../src/game/casting.js';
 
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: x.colors || [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, loyalty: x.loyalty ?? null, cmc: x.cmc || 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -387,6 +388,31 @@ section('Sivriss: the sacrifice cost is really paid');
   const rock = mk(t, 0, 'battlefield', SC('Rock', 'Artifact', '')); top(t, 0, [BEAR('Milled')]);
   const r = activate(t, s, /mill a card/, d => ((d.options || []).some(o => o.id === rock.instanceId) ? rock.instanceId : d.options?.some(o => o.id === 'no') ? 'no' : undefined));
   check('tapped and the artifact sacrificed', r.ok && locateCardInGame(t.game, s.instanceId).card.tapped && zone(t, rock.instanceId) === 'graveyard', `${r.ok} ${r.error} ${s.tapped} ${zone(t, rock.instanceId)}`);
+}
+
+section('Statics and other lines on these cards are applied');
+{
+  const t = base(); main(t);
+  const def = { name: 'Oskar, Rubbish Reclaimer', typeLine: 'Legendary Creature \u2014 Human Wizard', oracleText: 'This spell costs {1} less to cast for each different mana value among cards in your graveyard.', manaCost: '{3}{U}{B}' };
+  mk(t, 0, 'graveyard', BEAR('a', { cmc: 2 })); mk(t, 0, 'graveyard', BEAR('b', { cmc: 4 }));
+  check('Oskar costs {2} less with two mana values', costChanges(t.game, t.P(0), def, { zone: 'hand' }).delta === -2, String(costChanges(t.game, t.P(0), def, { zone: 'hand' }).delta));
+}
+{
+  const t = base(); main(t);
+  const rhys = creature(t, 0, 'Rhys, the Evermore', 2, 2, 'Legendary Creature \u2014 Elf Warrior', { text: 'Flash\nWhen Rhys enters, another target creature you control gains persist until end of turn.', keywords: ['Flash'] }); const c = creature(t, 0, 'Cub');
+  fire(t, { type: 'enters-battlefield', sourceId: rhys.instanceId, controllerId: me(t), ownerId: me(t), typeLine: 'Legendary Creature' }, pickId(c.instanceId));
+  die(t, c);
+  const h = locateCardInGame(t.game, c.instanceId);
+  check('Rhys: the granted persist brings it back with a -1/-1 counter', h.zone === 'battlefield' && h.card.counters['-1/-1'] === 1, `${h.zone} ${JSON.stringify(h.card.counters)}`);
+}
+
+section('The Foretold Soldier: must be blocked, and by one creature only');
+{
+  const t = base(); const s = creature(t, 0, 'The Foretold Soldier', 5, 4, 'Creature \u2014 Alien Zombie Soldier', { text: "This creature must be blocked if able.\nThis creature can't be blocked by more than one creature.\nWhenever this creature deals damage, exile it face down. It becomes foretold." });
+  const a = creature(t, 1, 'A'), b = creature(t, 1, 'B');
+  t.game.combatState = { attackers: [{ instanceId: s.instanceId, playerId: me(t), defenderId: t.P(1).playerId }], blocks: {}, defenders: [t.P(1).playerId] };
+  const legal = ids => validateBlockAssignments({ game: t.game, defender: t.P(1), assignments: ids.map(x => ({ attackerId: s.instanceId, blockerId: x.instanceId })) }).legal;
+  check('no blocker: illegal; one: legal; two: illegal', !legal([]) && legal([a]) && !legal([a, b]), `${legal([])} ${legal([a])} ${legal([a, b])}`);
 }
 
 done();
