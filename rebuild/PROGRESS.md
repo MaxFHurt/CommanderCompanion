@@ -9,7 +9,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 Midnight ET batch on 1.0.42: card batches 81-88 (claude/project-thread-049nky 7ac0e671; entries below, incl. attack taxes), pasted decks start on the plans their own cards show (claude/project-thread-e3ce9c c7966777), and the counters strategy reads cards that add to any counter (claude/project-thread-p776rh d67cce6e; entry "Next release — Doubling Season counts as a counters card" below).
 - Pasted deck plans: ui/gameplan.js ownPlans/setOwnPlans, d.aimOwn; themeDefaults leaves such decks alone. Decks you already have, precons and shared links are unchanged. Lists under 15 nonland cards, or with no clear plan, start on the popular themes as before. Also fixed: the upgrade question after a paste could leave out the popular plans while they were still loading. Test UI-OWNPLAN-01. Nothing about scores or the generator changed.
-- Tests: (filled in after the full run).
+- Tests: full run on the candidate passed: Deck Builder UI 217/217, accept 39/39, semantics 61/2 (old), genhealth 0 of 8 unhealthy, every node suite (258 files) passes, soak 40 x3 0 problems, game_ui 42/42, flows_ui 33/34 (old), try 20/20, saves 49/49, twodev 72/72, online 45/45, offline 5/5, devices_ui 1854/1854; quick 13/13. Gate: clash pass; S21-a (freeze-check) fails on main too. Old tool v4/health.js 4/24 (1.0.42 reads 5/24): Anje budget now has 15 draw cards against its target of 10, the same warning as Anje apex/mid; no deck without Sol Ring.
 
 ## Card rules long tail, Phase 14 batch 88 (30-31 Dec, branch claude/project-thread-049nky, not live; queued for 1.0.43 with 81-87)
 
