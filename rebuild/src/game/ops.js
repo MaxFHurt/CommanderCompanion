@@ -1,6 +1,7 @@
 import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
 import { xColorB203A, spellCastB203A } from '../engine/effects-b203A.js';   // b203A
+import { recheckXTargetsB206C, marchExileB206C, targetLessB206C, targetLessMaxB206C } from '../engine/effects-b206C.js';   // b206C
 import { bindingsB124C } from '../engine/effects-b124C.js';   // b124C
 import { COLOR_CREATURE_B191C, colorFitsB191C } from '../engine/rules.js';   // b191C
 import { noTargetsB186B } from '../engine/effects-b186B.js';   // b186B
@@ -734,10 +735,12 @@ function runPlay(game, op, ask) {
   }
   const printed = parseManaCost((mode.id === 'foretell' || mode.id === 'madness' /* b204B: From Under the Floorboards */) && /\{X\}/.test(mode.cost || '') ? mode.cost : def.manaCost || '');   // b183C: a foretell cost with {X} of its own (Starnheim Unleashed)
   let xExtra = 0;
+  const marchB206C = faceDown || free ? [] : marchExileB206C(game, player, card, def, ask);   // b206C: March of … additional cost
+  const lessB206C = faceDown || free ? 0 : targetLessMaxB206C(game, def);   // b206C
   if (printed.X && !faceDown && !free && ['normal', 'adventure', 'foretell', 'b204B-flashx'].concat(/\{X\}/.test(mode.cost || '') ? ['madness'] : []).includes(mode.id)) {
     const avail = playerManaAvailability(player, game);
     const pool = ['W', 'U', 'B', 'R', 'G', 'C'].reduce((n, c) => n + Number(avail[c] || 0), 0) + (avail.__flex || []).length;
-    bindings.X = ask('x', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — choose X`, prompt: 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(def.oracleText || '')) ? 1 : 0 /* b203A: Mind Grind */, max: Math.min(mode.maxX ?? 99, force ? 99 : Math.max(0, Math.floor(pool / printed.X))) /* b204B: maxX */ }));
+    bindings.X = ask('x', () => ({ playerId: player.playerId, cancellable: true, kind: 'number', source: def.name, title: `${def.name} — choose X`, prompt: 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(def.oracleText || '')) ? 1 : 0 /* b203A: Mind Grind */, max: Math.min(mode.maxX ?? 99, force ? 99 : Math.max(0, Math.floor((pool + 2 * marchB206C.length + lessB206C) / printed.X))) /* b204B: maxX; b206C: reductions */ }));
     xExtra = bindings.X * printed.X;
   } else if (printed.X && free) bindings.X = 0;
   const { cast, resolve } = splitRequirements((compiled.requirements || []).filter(r => !(r.kind === 'number' && r.bind === 'X' && (printed.X || altPayX != null))));
@@ -808,7 +811,9 @@ function runPlay(game, op, ask) {
   // Pay: the cost for this way of casting, then escape and delve exile graveyard cards.
   const priced = free ? { cost: extraCost, convoke: [], delve: 0, notes: [] } : modeCost(game, player, card, def, mode.emerge ? { ...mode, cost: adjustGeneric(mode.emerge, -emergeReduction) } : mode, { tax, extra: extraCost });
   const xColorSpell = xExtra ? xColorB203A(def.oracleText) : null;   // b203A: "Spend only black mana on X."
-  let cost = adjustGeneric(priced.cost, xColorSpell ? 0 : xExtra) + (xColorSpell ? `{${xColorSpell}}`.repeat(xExtra) : '');
+  const offB206C = 2 * marchB206C.length + (lessB206C ? targetLessB206C(game, def, bindings) : 0);   // b206C
+  altPayOps.push(...marchB206C.map(id => ({ op: 'exile', id })));   // b206C
+  let cost = adjustGeneric(priced.cost, (xColorSpell ? 0 : xExtra) - offB206C) + (xColorSpell ? `{${xColorSpell}}`.repeat(xExtra) : '');
   const available = playerManaAvailability(player, game);
   available.__flex = available.__flex.filter(x => x.instanceId !== card.instanceId);
   available.__flex.push(...priced.convoke.filter(x => !available.__flex.some(y => y.instanceId === x.instanceId)));
@@ -1793,6 +1798,12 @@ function runResolve(game, op, ask) {
   castInfoB206B(top, bindings);   // b206B
   if (top.kind === 'spell') bindings.colorsSpentB190C = [...(top.colorsSpent || [])];   // b190C: "if {W} was spent to cast this spell" was never true as an instant or sorcery resolved
   bindings.manaSpentB187C = top.kind === 'spell' && !top.isCopy ? Number(top.manaSpentCount || 0) : 0;   // b187C: Ashaya's Enduring Bond
+  if (recheckXTargetsB206C(game, top, bindings)) {   // b206C: rule 608.2b, the only "mana value X" target is no longer legal
+    game.stack = game.stack.filter(x => x.id !== top.id);
+    sendCounteredSpell(game, top);
+    log(game, `${name} has no legal target left, so it does not resolve.`);
+    return;
+  }
   gatherRequirements(game, { player, sourceName: name, cancellable: false }, top.resolveReqs || [], bindings, ask, 'resolve');
   // "… unless that player pays {1}": ask them; if they pay, the effect does not happen.
   const unless = (top.effects || []).find(e => e.kind === 'unless-pays' && !(e.b184BCorrupt && corruptedB184(game, bindings[e.b184BCorrupt])) && !(e.b206BDragon && beheldB206B(bindings)) /* b206B: Silumgar's Scorn */ && /* b184B: Bring the Ending */ !(e.b138AoppGy && oppGraveAtLeastB138A(game, player.playerId, e.b138AoppGy)));   // b138A: Anticognition asks no payment once an opponent has eight cards in the graveyard

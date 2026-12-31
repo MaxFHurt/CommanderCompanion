@@ -202,7 +202,7 @@ run('banefire', () => {
     check(`X=${x}: ${can ? 'countered' : 'not countered'}`, still === !can, `${err || ''} still=${still}`);
   }
 });
-check('"Untap up to two target creatures and up to two target lands" stays by hand (Nissa, Genesis Mage)', !compileEffectText('Untap up to two target creatures and up to two target lands.', { sourceName: 'N' }).supported);
+check('"Untap up to two target creatures and up to two target lands" reads as two separate groups (Nissa, Genesis Mage; batch 96, played in b393)', compileEffectText('Untap up to two target creatures and up to two target lands.', { sourceName: 'N' }).requirements.length === 2);   // b206C
 section('batch 76 review: "creatures you control of the chosen type get +N/+N" applies (Vanquisher\'s Banner, Adaptive Automaton, Door of Destinies)');
 run('chosen type anthem', () => {
   const t = setup(), b = put(t, 0, BEAR), g = put(t, 0, BIG), theirs = put(t, 1, BEAR);

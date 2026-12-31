@@ -249,7 +249,8 @@ function blockedPair(game, source, card) {
 
 /** Legal choices for a single-target style requirement. */
 export function candidatesFor(game, req, player, source = null) {
-  const scope = String(req?.scope || '').toLowerCase();
+  let scope = String(req?.scope || '').toLowerCase();
+  if (!req?.bind) scope = scope.replace(/ with mana value x(?: or (?:less|greater))?\b/, '');   // b206C: asked outside casting (is this card worth offering as a response?): X is not chosen yet
   const out = [];
   if (req.kind === 'player') {
     const rows = scope === 'opponent' ? opponentsOf(game, player.playerId) : alivePlayers(game);
@@ -450,7 +451,7 @@ export function gatherRequirements(game, ctx, reqs, bindings, ask, prefix = 'req
       // r51 read: "… target tapped creatures with different controllers" / "… controlled by different players" (Cloud's Limit Break, Chaos Mutation, Lagrella): the scope matched nothing; match the rest and keep one per controller.
       const diffCtl = /\s+(?:with different controllers?|controlled by different players?)$/i;
       const scope = String(req.scope || '').replace(diffCtl, ''), oneEach = scope !== String(req.scope || '');
-      const rows = candidatesFor(game, { kind: 'target', scope }, player, ctx.source || null).filter(r => !req.excludeBind || r.id !== bindings[req.excludeBind]);   // "other target creatures"
+      const rows = candidatesFor(game, { kind: 'target', scope, bind: req.bind /* b206C */ }, player, ctx.source || null).filter(r => !req.excludeBind || r.id !== bindings[req.excludeBind]);   // "other target creatures"
       let picked = rows.length
         ? ask(key, () => ({ ...base, kind: 'choose-many', title, prompt: oneEach ? `${req.label || `Choose up to ${max}`} (at most one for each player)` : req.label || `Choose up to ${max}`, options: rows, min: Math.min(min, rows.length), max: Math.min(max, rows.length) }))
         : [];

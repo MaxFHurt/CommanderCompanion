@@ -339,6 +339,11 @@ export function protectionTests(game, card) {
         else { const sub = subtypeOfPluralB197C(w); if (sub) out.push(src => new RegExp(`\\b${sub}\\b`).test(String(src.typeLine || '').split('—')[1] || '') || /(?:^|\n)\s*Changeling\b/i.test(String(src.oracleText || ''))); } }   // b197C: "protection from Robots / Dragons / Demons"
     }
   }
+  // b206C: "Enchanted creature has protection from the chosen color." (Floating Shield, the Wards, Cho-Manno's Blessing) was never applied.
+  for (const { card: aura } of field(game)) {
+    if (aura.attachedTo !== card?.instanceId || !aura.chosenColor || !/(?:^|\n)Enchanted creature has protection from the chosen color\./.test(String(nowDef(game, aura)?.oracleText || ''))) continue;
+    out.push(src => (src.colors || []).includes(aura.chosenColor));
+  }
   return out;
 }
 export const protectedFromDef = (game, card, src) => !!src && (fromChosenPlayerB205B(game, card, src.controllerId || src.ownerId) /* b205B */ || protectionTests(game, card).some(f => f(src)));
