@@ -376,6 +376,10 @@ button.card:hover{box-shadow:0 0 0 2px var(--glow),0 0 22px rgba(141,92,255,.7);
 .kv dt{font:600 12px var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);padding-top:2px}
 .kv dd{margin:0}
 #toast{position:fixed;left:16px;right:16px;margin:0 auto;width:fit-content;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:80;background:linear-gradient(180deg,#5a35c9,#2b1368);border:1px solid var(--glow);border-radius:8px;padding:9px 16px;font-weight:600;box-shadow:0 0 24px rgba(141,92,255,.7);max-width:calc(100% - 32px)}
+/* what the app is loading (owner, 31 Dec); the spinner is drawn by the graphics chip, so it turns while the page works */
+#loadpop{position:fixed;left:16px;right:16px;margin:0 auto;width:fit-content;max-width:min(420px,calc(100% - 32px));bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:79;display:flex;align-items:center;gap:12px;padding:10px 16px;border:1px solid var(--glow);border-radius:10px;background:rgba(10,7,18,.96);box-shadow:0 0 24px rgba(141,92,255,.7);pointer-events:none}
+#loadpop[hidden]{display:none} #loadpop i{flex:none;width:20px;height:20px;border:3px solid var(--line);border-top-color:var(--glow);border-radius:50%;animation:spin .9s linear infinite;will-change:transform}
+#loadpop b,#loadpop small{display:block;line-height:1.3} #loadpop small{color:var(--mute);font-size:13px;margin-top:2px} #loadpop:not([hidden])~#toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 progress{width:100%;accent-color:var(--violet)}
 a{color:var(--glow)}
 
@@ -502,6 +506,7 @@ a{color:var(--glow)}
   <footer class="note" style="text-align:center;max-width:90ch;margin:8px auto 0">Commander Companion is unofficial Fan Content permitted under the Fan Content Policy. Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images are provided by <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>; precon lists and commander statistics from EDHREC; combos from <a href="https://commanderspellbook.com" target="_blank" rel="noopener">Commander Spellbook</a>. Version <span id="build-no">0.9</span>.</footer>
 </div>
 <div id="modal" class="modal" hidden></div>
+<div id="loadpop" role="status" hidden><i aria-hidden="true"></i><div><b></b><small></small></div></div>
 <div id="toast" role="status" hidden></div>
 
 <script>

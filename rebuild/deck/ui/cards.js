@@ -339,6 +339,7 @@ function render() {
     }
   }
   pagePlace(); // the upgrade page you were on (ui/upgrades.js)
+  loadPop(); // what is still being worked out (ui/base.js)
   healthFill(); // the Health tab's fixes (ui/health.js)
   focusBack(fk);
   if (held) held();
@@ -804,7 +805,6 @@ function wantHtml(d, c) {
     cuts.forEach(x => {
       x.dScore = GB ? GB(x.n, c.n, 1) : x.land ? ls(x.n, c.n) : swapScore(d, e, ar, x.n, c.n, 1);
     });
-    const key = x => (x.s <= -80 ? 1e6 : 0) + (x.dScore ?? -1e9); // a card that is illegal or outside the colours always goes first
     // by job first, power second (owner, 1 Nov and 29 Dec; bestCuts' tiers, engine/mana.js cutTier): the best of the cards doing the
     // incoming card's job, else of what the deck has too much of or no use for; never a card doing a job the deck still needs
     const forced = cuts.filter(x => x.s <= -80),
@@ -813,7 +813,9 @@ function wantHtml(d, c) {
     cuts = forced.concat(ok.filter(x => x.tier === first));
     cuts = cuts
       .map((x, i) => [x, i])
-      .sort((a, b) => key(b[0]) - key(a[0]) || a[1] - b[1])
+      // inside the group the worst card overall goes first (owner, 31 Dec: power, plan and health together; engine/strength.js cutWorth),
+      // but a swap that would weaken the deck waits behind those that don't
+      .sort((a, b) => cutOrder(a[0], b[0]) || a[1] - b[1])
       .map(x => x[0])
       .slice(0, 3);
   }
@@ -876,7 +878,7 @@ function wantHtml(d, c) {
               m = P != null ? 0.05 : SCORE_MIN,
               w = P != null ? 'the deck’s power' : 'the deck score';
             return v >= m
-              ? 'Each swap shows how ' + w + ' would change.'
+              ? (b.w != null ? 'The card the deck can best spare is first, by power, plan and health. ' : '') + 'Each swap shows how ' + w + ' would change.'
               : 'Every swap would ' + (v <= -m ? 'lower' : 'barely change') + ' ' + w + '; the least harmful one is first.';
           })() +
           '</p>'

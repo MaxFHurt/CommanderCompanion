@@ -349,6 +349,12 @@ const hpHaveHtml = G =>
       fxCarousel('have-' + g.k, g.L.map(y => '<div class="fxc">' + cardHtml(y.c, true) + (y.q > 1 ? '<span class="fxch"><span class="chip">' + y.q + ' copies</span></span>' : '') + '</div>'), '', g.t) +
       '</div>'
   ).join('');
+// what the guide's steps add up to: the problems, and the game plan step, which is a choice and not a problem
+function hpToDo(R) {
+  const n = R.need.length,
+    plan = R.steps.length > n;
+  return (n ? hpNum(n, 'problem', 'problems') + ' to fix' : '') + (plan ? (n ? ', and your game plan to look at' : 'Your game plan is worth a look') : '') + (n || plan ? '.' : '');
+}
 function healthPanel(d, A) {
   const R = healthRead(d, A),
     x = healthAt(d, R),
@@ -361,7 +367,7 @@ function healthPanel(d, A) {
   const head =
     '<div class="hptop ' + top + '"><div class="hpsum"><h3>' +
     (top === 'wait' ? 'Checking your deck…' : 'Deck health: <em class="hplv">' + HP_LV[top] + '</em>') +
-    ' ' + explainBtn('health') + '</h3><span>' + (top === 'wait' ? '' : HP_SAY[top] + ' ') + (n ? hpNum(n, 'problem', 'problems') + ' to fix.' : '') + '</span></div>' +
+    ' ' + explainBtn('health') + '</h3><span>' + (top === 'wait' ? '' : HP_SAY[top] + ' ') + hpToDo(R) + '</span></div>' +
     '<button class="btn" data-act="analyze" title="Read what your cards are doing, score the deck as it stands, and see what it needs">Check my deck</button>' +
     '<div class="hpbar" role="img" aria-label="' + ok + ' of ' + live.length + ' checks are good or great"><i style="width:' + Math.round((ok / live.length) * 100) + '%"></i></div></div>';
   const MARK = {great: '✓', good: '✓', okay: '!', bad: '!', wait: '…', info: 'i'},

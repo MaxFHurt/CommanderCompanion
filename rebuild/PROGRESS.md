@@ -245,6 +245,58 @@ Cursed and Wicked Roles (Spiteful Hexmage, Eriette's Whisper), Aether Rift, Vizk
 Review fix (live bug): "Gain control of target … until the end of your next turn" (and other durations longer than this turn)
 was read as gaining control for good (Stilt-Man, Squidnapper, Wyll); effects.js now leaves such lines to their own readers.
 Test b316 "control durations". Quick tests: about 250 test files pass (A, B, C).
+## Next release — Loading messages, and no freeze on the first open (31 Dec, branch claude/project-thread-cfbc1x, not live)
+
+Owner, 31 Dec: "some lag when opening decks for the first time today and reloading upgrades. A little is probably unavoidable but it acts like
+the app crashed. Pop up loading messages when loading."
+- Cause 1: a deck opened just after the app started read all 30,000 cards in one go, inside the tap. Now the upgrade list waits until the cards are read a few
+  milliseconds at a time (ui/library.js recsHold, fitAhead); the deck itself is on screen at once.
+- Cause 2: the finished upgrade list was put together in one go (engine strengthPaths). It is now done a row at a time (strengthPathsG); same rows, same numbers.
+- The card readings kept in the browser were thrown away with every new version. They now stay until the engine itself changes (self.ENG from tools/build.sh).
+- A saved upgrade list never matched again if the deck got its empty held-picks list after it was made (recsKey).
+- Loading box at the bottom of the screen (ui/base.js loadPop): "Opening <deck>" or "Working out upgrades" and the step under way. It takes no tap.
+  Regenerate shows its message before the work starts.
+- With ?dev=1 the background worker missed three engine files (payoffs, packs, textswap) and failed; the live bundle was not affected.
+- Longest freeze, Chromium slowed 4x: first open 36.3 s to 0.7 s; Regenerate 4.1 s to 1.3 s; a card changed by hand 6.1 s to 1.0 s; settings 3.9 s to 0.8 s. Score, power
+  and upgrades identical on three states of one deck. Not measured on a real iPhone or iPad.
+- Checks: UI-LOAD-01 new; UI-LAG-01, UI-ASYNC-01, UI-READS-01, UI-DEV, UI-BUNDLE and 11 upgrade screen tests pass. Full run still to do with the batch.
+
+## Next release — Multicolor lands for decks that need several colors at once (31 Dec, branch claude/project-thread-io0cop, not live)
+
+Owner, 31 Dec, on a Peter Parker deck: "I will want lands in lots of each color once. The deck should want multicolored mana way more than basic lands."
+- engine/generator.js keyActions(c) reads the action a commander repeats and its price (a cost it gives other cards like web-slinging {G}{W}{U}, an
+  alternative cost, a payment on a trigger, an activated ability); multiNeed(d) 0-1: that action needs two or more colors, or a third of the spells do.
+- multiLand: a land that makes two or more colors without help. basicsKept: basics the deck's own fetches look for (6 for 2-3 colors, 5 for 4-5, more with more searchers).
+- Used by manaBase (new decks), landFixPlans ("Add multicolor lands" first), fixSwaps lands and ramp, rampPicks, healthfill, baseScore (UP.multiR) and
+  Upgrades (one row per spare basic, multiLandSwaps; UP.multiMin 0.1 power instead of 0.5). UP.multiC 0 = as before.
+- Same spells, 2,500 practice games, stuck without a color: Peter Parker $ deck 7.4% to 3.9%, no price limit 7.0% to 7.6% (even); Locust God 4.1 to 1.4 and 3.0 to 1.1;
+  Rin and Seri 2.7 to 1.5 and 3.9 to 3.2; Jodah 12.7 to 3.9 and 12.4 to 4.6. (Locust God and later: before off-color fetches were counted.)
+- Health heading: "4 problems to fix, and your game plan to look at." (the game plan step was missing from the count: "4 problems", "Step 1 of 5").
+- Checks: v4/multic.js 9/9, planup 13/0 (it allows the land rows' own floor), worstcut 7/0, carduse pass, genhealth 0 of 4 unhealthy, tuneall benchmark unchanged, UI-MULTIC-01 new,
+  and 13 related screen tests. Full run still to do with the batch.
+- Mana target, not changed (question from the owner: is 50 normal?): 15 ramp is what Peter Parker's players run (EDHREC play rates x 1.15), not the price of the legends. About
+  3,960 real 3-color decks: 36 lands and 14 ramp on average, 48% at 50 or more. Counting web-slung legends at 3 mana would lower the land target to 32; players run 34, so don't.
+
+## Next release — Upgrades replace the worst card, not the weakest (31 Dec, branch claude/project-thread-5solgq, not live)
+
+Owner, 31 Dec: "Upgrades shouldn't replace the lowest powered card. It should replace the worst card with power, gameplan, and health considered."
+Then: "Deck health should change priority based on if it fixes a health issue or just slightly makes it better ... a slight health gain
+shouldn't outweigh a good ramp spell replacing a poor one."
+- engine/strength.js cutWorth: every spell gets 45% power (its place in the deck), 40% game plan, 15% health; a card the practice games never
+  use drops further. The Upgrades builds (strBuild with worth), Money to spend, the card window, the player's Health fixes and "cards to
+  take out" lists take the worst first. Rows say why the card goes.
+- Health leads only when the swap mends a problem: a job Health calls too many (okay or bad) goes first, worst card first, unless the card
+  coming in does that job or overfills its own (cutFixes, cutTier 0.5). Being one short or within 15% no longer counts as short.
+- The upgrade builds could never take out surplus removal, draw or ramp before (the deck's own counts were the floor); now they can,
+  down to where Health stops complaining. An off-plan card for a job the deck is short of may take a surplus card's slot (planSwapOk).
+- Fixed on the way: locked cards could be given up by the upgrade builds.
+- Unchanged: new decks, the power scale's reference builds, and cuts for an incoming land. UP.worst 0 = as before.
+- Measured, four stock decks: similar row counts and gains (Wakanda 14 rows to 13); surplus sample decks trade 7-8 surplus cards first.
+  Against what players of the stock decks really cut (bench.js, top 5 agreement): tune .00 to -.10, test .15 to .11, slightly lower.
+- The page itself never plays practice games for this (CUT_PLAY; UI-USE-01 caught it with the tests' S.syncRecs mode): picks made on
+  the page go without that reading until the background core's arrive.
+- Quick checks: v4/worstcut.js (new) 7/7 on 4 decks, planup 13/13, improve 23/23, carduse passes, 19 UI tests incl. UI-WORST-01 (new);
+  UI-B94, B97 and CUTROLE now expect the new order. health.js 4/24 as on 1.0.43. No full run.
 ## Version 1.0.44 live (31 Dec, build 1.0.0-rebuild.173, Deck Builder 275), hotfix
 
 Aaron 31 Dec 04:42Z: regenerating picks on iPhone showed a page cut off at Filters. Cause: in Safari's engine the Build panel kept its old height when a section inside it opened, and .app clipped everything below. Fix (claude/project-thread-1b5lqx 8ab8adc3): 4 CSS lines in deck/index.html phone-only media blocks; check script deck/tools/tests/suite/webkit-panel.py (WebKitGTK: cut-off 853 px on 1.0.43, 0 after). Shipped alone on quick checks.

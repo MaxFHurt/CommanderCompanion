@@ -50,7 +50,9 @@ else
   if has cards; then once semantics && semantics; once claims && claims; once accept && accept; fi
   if has upgrade; then once planup && job 'echo "planup:       $(node v4/planup.js "$DIR" 2>&1 | tail -1)"'; fi   # upgrades fit the plan (24 Dec)
   if has upgrade; then once scheck && scheck; once claims && claims; once cisweep && cisweep; once edge && edge; fi
+  if has upgrade; then once worstcut && job 'echo "worstcut:     $(node v4/worstcut.js "$DIR" 2>&1 | tail -1)"'; fi   # upgrades replace the worst card (31 Dec)
   if has generator || has sim; then once carduse && job 'echo "$(node v4/carduse.js "$DIR" 2>&1 | tail -1)"'; fi   # cards that sit unused or fight the plan (28 Dec)
+  if has upgrade || has generator; then once multic && job 'echo "$(node v4/multic.js "$DIR" 2>&1 | tail -1)"'; fi   # decks that need several colours at once (31 Dec)
   if has generator; then once genhealth && job 'echo "$(BUDGETS=100 THEMES=1,4 node v4/genhealth.js "$DIR" captain-america-team-leader,bello-bard-of-the-brambles,atraxa-praetors-voice,doctor-doom-king-of-latveria 2>&1 | tail -1)"'; fi   # generated decks start healthy (28 Dec)
   if has generator; then once accept && accept; once genstrong && genstrong; once tourney && tourney; fi
   jobs_run

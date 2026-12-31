@@ -2567,6 +2567,9 @@ function apexFor(d) {
       // on a background core (owner, 27 Dec: "the app is lagging"): this builds a whole deck, and the page answered no tap for
       // several seconds while it did. The page does it itself only when there is no such core, or it fails.
       if (wkGet()) {
+        // the background core gets the stored card readings first; without them it would read every card for this build
+        wkWarm();
+        if (wkWarm.p) await wkWarm.p;
         const ck = apexRefKey(d),
           x = await wkSend({kind: 'ref', nd: deckCopy(d), tot: true});
         if (apexRefKey(d) !== ck) {
@@ -3800,6 +3803,11 @@ function fixPlanHtml(d, kind, P) {
         ': ' +
         esc(o.title) +
         '</b>' +
+        (o.lands && o.lands.length
+          ? '<p class="note" style="margin:4px 0 0">Add ' + plural(o.lands.length, 'land') + ' that ' + (o.lands.length === 1 ? 'makes' : 'make') + ' two or more of your colors. This deck often needs them at the same time:</p><div class="row">' +
+            o.lands.map(x => cl(x.n) + (x.own ? '<span class="chip good">You own this</span>' : '')).join('') +
+            '</div>'
+          : '') +
         (o.nb ? '<p class="note" style="margin:4px 0 0">Add ' + esc(adds) + (o.nb ? ' (split by the colors your spells need)' : '') + '.</p>' : '') +
         (o.nr
           ? '<p class="note" style="margin:4px 0 0">Add ' +
@@ -3810,7 +3818,7 @@ function fixPlanHtml(d, kind, P) {
             '</div>'
           : '') +
         (o.pull
-          ? '<p class="note" style="margin:4px 0 0">Pull ' + plural(o.pull, 'card') + ' to stay at 100' + (o.room ? ' (the deck has ' + (100 - o.room) + ' cards, so ' + Math.min(o.room, o.nb + o.nr) + ' fit without pulling)' : '') + ':</p><div class="paths">' +
+          ? '<p class="note" style="margin:4px 0 0">Pull ' + plural(o.pull, 'card') + ' to stay at 100' + (o.room ? ' (the deck has ' + (100 - o.room) + ' cards, so ' + Math.min(o.room, o.nb + o.nr + (o.lands || []).length) + ' fit without pulling)' : '') + ':</p><div class="paths">' +
             o.cuts.map(x => '<div class="row">' + cl(x.n) + '<span class="chip">' + esc(x.why) + '</span></div>').join('') +
             '</div>' +
             (o.alt.length ? '<p class="note" style="margin:4px 0 0">Or pull instead: ' + o.alt.map(x => esc(x.n)).join(', ') + '.</p>' : '')
@@ -4292,7 +4300,7 @@ function fixCuts(d, kind) {
     .filter(x => (!nf || !nf.is(x.c)) && (!core || !core.did(x.c)))
     .map(x => ({n: x.e.n, c: x.c, v: val(x.c) - (lands && landSpeed(x.c) === 'tapped' ? 5 : 0)}))
     .sort((a, b) => a.v - b.v);
-  return (lands ? L : offPlanFirst(L, d))
+  return (lands ? L : offPlanFirst(worstFirst(L, d), d))
     .slice(0, 6)
     .map(x => x.n);
 }

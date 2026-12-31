@@ -1091,6 +1091,66 @@ function cardHtml(c, mini, pr, extra) {
     '>'
   );
 }
+// The loading message (owner, 31 Dec: "Pop up loading messages when loading"): a small box over the page that says what the app is
+// doing, for as long as a deck is being opened or its upgrades worked out. It never takes a tap. say: shown at once, before work that
+// holds the page (loadThen); otherwise it reads what is still under way, and looks again by itself until nothing is.
+function loadStep() {
+  if (loadPop.say) return loadPop.say;
+  if (loadPop.cards) return ['Loading your cards…', ''];
+  const d = S.view === 'decks' && S.open ? cur() : null;
+  if (!d || !DBINFO.complete || !d.cards.length) return null;
+  const c = find(d.commander),
+    R = recsFor.vid === d.id ? recsFor.v : null;
+  if (!R || !(R.pending || (R.pool && !R.poolDone))) return null;
+  const who = c ? c.n.split(',')[0].split(' // ')[0] : '';
+  return [
+    R.hold ? 'Opening ' + (d.name || 'your deck') : 'Working out upgrades',
+    warmTags.done === false
+      ? 'Reading every card… ' + Math.floor(100 * (warmTags.at || 0)) + '%'
+      : c && EDH.key === c.n && EDH.state === 'loading'
+        ? 'Seeing what ' + who + ' players run…'
+        : apexFor.busy || SRW.key
+          ? 'Building the strongest version to compare with…'
+          : R.hold
+            ? 'Seeing which cards fit this deck…'
+            : R.pending
+              ? 'Checking each upgrade in your deck…'
+              : 'Searching every card for something better…'
+  ];
+}
+function loadPop() {
+  const el = $('#loadpop');
+  if (!el) return;
+  clearTimeout(loadPop.t);
+  const x = $('#modal').hidden || loadPop.say ? loadStep() : null; // a pop-up that is open says its own
+  if (!x) {
+    el.hidden = true;
+    if (!$('#modal').hidden && loadStep()) loadPop.t = setTimeout(loadPop, 500);
+    return;
+  }
+  const b = el.querySelector('b'),
+    s = el.querySelector('small');
+  if (b.textContent !== x[0]) b.textContent = x[0];
+  if (s.textContent !== x[1]) s.textContent = x[1];
+  s.hidden = !x[1];
+  el.hidden = false;
+  loadPop.t = setTimeout(loadPop, 300);
+}
+// The message first, on screen, then the work that holds the page.
+function loadThen(title, sub, fn) {
+  loadPop.say = [title, sub || ''];
+  loadPop();
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      loadPop.say = null;
+      try {
+        fn();
+      } finally {
+        loadPop();
+      }
+    }, 0)
+  );
+}
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg;

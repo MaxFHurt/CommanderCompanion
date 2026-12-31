@@ -712,6 +712,8 @@ async function loadCombos(force) {
 async function loadSavedLibrary() {
   let complete = false,
     hadRows = false;
+  loadPop.cards = true;
+  loadPop();
   try {
     const v = await idb('readonly', s => s.get('cards'));
     if (v && v.rows && v.rows.length) {
@@ -722,6 +724,8 @@ async function loadSavedLibrary() {
       render();
     }
   } catch (e) {}
+  loadPop.cards = false;
+  loadPop();
   // Ask the browser to keep the saved card data, so it is not cleared (and downloaded again) when storage runs low.
   try {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -1044,6 +1048,8 @@ function useFull(rows, when, complete, ts) {
 // Readings kept from the last launch (roadmap 6.2; engine readPack/readApply) are put back first, in the same small slices;
 // only cards with no stored reading are read, and the store is written again when the complete card data had new ones.
 function warmTags() {
+  warmTags.done = false; // recsFor waits for it (ui/library.js recsHold); warmTags.at: how far it is, for the loading message
+  warmTags.at = 0;
   const gen = (warmTags.gen = (warmTags.gen || 0) + 1),
     list = LIB,
     t0 = performance.now();
@@ -1065,8 +1071,11 @@ function warmTags() {
       if (!c._t) fresh++;
       tags(c);
     }
+    warmTags.at = i / Math.max(1, list.length);
     if (i < list.length) setTimeout(step, 4);
     else {
+      warmTags.done = true;
+      if (S.view === 'decks' && S.open) setTimeout(render, 0); // the deck waiting for it
       READS.ms = Math.round(performance.now() - t0);
       READS.fresh = Math.max(fresh, list.length - READS.used); // read here, whether by this or by a deck opened meanwhile
       if (READS.fresh && DBINFO.complete) readsSave();
@@ -1075,7 +1084,7 @@ function warmTags() {
   READS.used = 0;
   readsLoad().then(
     x => {
-      if (x && x.sig === (sig = readSig(window.BUILD))) {
+      if (x && x.sig === (sig = readSigNow())) {
         P = x;
         same = !!x.data && x.data === readsData();
       }
@@ -1085,6 +1094,9 @@ function warmTags() {
   );
 }
 const READS = {used: 0, fresh: 0, ms: 0, saved: 0};
+// what the stored readings must match: the engine that made them (its fingerprint, tools/build.sh), so an update that leaves the
+// engine alone does not make a phone read all the cards again; with ?dev=1 the build number
+const readSigNow = () => readSig(window.ENG || window.BUILD);
 // the card data the readings were made from: the same file means the same card texts
 function readsData() {
   return [DBINFO.source, DBINFO.count, DBINFO.when, DBINFO.ts || 0].join('|');
@@ -1096,7 +1108,7 @@ function readsLoad() {
 function readsSave() {
   if (S.noReads || typeof indexedDB === 'undefined') return;
   try {
-    const P = readPack(readSig(window.BUILD));
+    const P = readPack(readSigNow());
     P.data = readsData();
     idb('readwrite', st => st.put(P, 'reads')).then(
       () => (READS.saved = Object.keys(P.rows).length),
@@ -1676,8 +1688,9 @@ async function genPrefetch() {
 // Warm the worker while the app is idle: it gets the card data and reads every card once, so the first deck is not slower.
 function wkWarm() {
   if (wkWarm.done || !DBINFO.complete || !wkGet()) return;
+  clearTimeout(wkWarm.t);
   wkWarm.done = true;
-  wkSend({kind: 'warm', rsig: S.noReads ? '' : readSig(window.BUILD), rdata: readsData()}).then(r => {
+  wkWarm.p = wkSend({kind: 'warm', rsig: S.noReads ? '' : readSigNow(), rdata: readsData()}).then(r => {
     WK.warm = r;
     if (r && r.err) wkWarm.done = false;
   });

@@ -409,6 +409,8 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       }
     }
   }
+  // a commander whose repeated action costs several colours: ramp making two or more of them is worth more (generator.js keyActions)
+  if (UP.multiR && ctx.cmd && !tags(c).land && tags(c).roles.has('ramp') && ctx.ident.length > 1 && keyActions(ctx.cmd).some(x => x.cols.length > 1) && deckCols(c, ctx.ident) >= 2) s += UP.multiR;
   s += gpCard(c, d, ctx);
   return {s, hit, why, a: a0, eng};
 }
@@ -2352,6 +2354,11 @@ const UP = {
   lvMin: 0.1, // the least power a cheaper level's card (Budget, Mid) adds on a row that has an Apex pick (strengthPaths); 0 = no such cards
   lvK: 10, // cards measured on the bar for each such level
   upMin: 0.5, // the least power a swap adds to be offered on the Upgrades tab (strength.js upMinOf); with nothing above it the deck reads optimized
+  multiC: 1.5, // a deck that needs several colours at once (its commander's repeated action, or a third of its spells) prefers lands and ramp making two or more of its colours over basics (generator.js multiNeed; owner, 31 Dec); 0 = as before
+  multiMin: 0.1, // the least power such a land adds to take a spare basic's place on the Upgrades tab (less than upMin: the power number says little about colours)
+  multiR: 3, // the same for ramp, in card points
+  multiT: 5, // of those, how many may always enter tapped
+  worst: 1, // upgrades replace the worst card by power, plan and health together (strength.js cutWorth; owner, 31 Dec); 0 = the weakest card
   planUp: 1, // an upgrade fits the deck's plan, and a plan card leaves only for a plan card (strength.js planSwapOk); 0 = the strongest card whatever it does
   finRef: 1, // a new Apex deck is finished by the values its power is read with, staples included (strength.js strFinish); 0 = by the upgrade picks' values
   planFit: 0.3, // planUp: fit with the commander's play data from which a card counts as part of the plan
@@ -2439,6 +2446,34 @@ const UP = {
 };
 // opt.cap: the "best deck with every new card under $cap" package (per card; a card you own counts as free). The same engine,
 // with dearer additions left out from the start instead of being replaced afterwards; held picks belong to the tier rows, not here.
+// how well a card fits the build, whatever its play rate (kept per card and settings: baseScore)
+function upFit(c, dd, ctx, thin) {
+  const a = W_INC,
+    b = W_SYN,
+    p = POP_K;
+  W_INC = 0;
+  W_SYN = 0;
+  if (!thin) POP_K = 0;
+  try {
+    return baseScore(c, dd, ctx).s;
+  } finally {
+    W_INC = a;
+    W_SYN = b;
+    POP_K = p;
+  }
+}
+// The same readings of every card this deck may play, made ahead a few at a time (ui/library.js recsHold): upgradePaths then finds
+// them kept, instead of making them all in one go. Yields after each card.
+function* upFitAhead(d) {
+  const ctx = ctxOf(d),
+    thin = !ctx.edh || ctx.edh.map.size < 60,
+    dd = Object.assign({}, d, {tier: 'apex'});
+  for (const c of LIB) {
+    if (tags(c).land || !legalIn(c, d.format) || !c.ci.every(z => ctx.ident.includes(z))) continue;
+    upFit(c, dd, ctx, thin);
+    yield;
+  }
+}
 function upgradePaths(d, opt) {
   return upHold(() => upgradePaths0(d, opt));
 }
@@ -2457,20 +2492,7 @@ function upgradePaths0(d, opt) {
   const fitCache = new Map(),
     fit = c => {
       if (fitCache.has(c._k)) return fitCache.get(c._k);
-      const a = W_INC,
-        b = W_SYN,
-        p = POP_K;
-      W_INC = 0;
-      W_SYN = 0;
-      if (!thin) POP_K = 0;
-      let s;
-      try {
-        s = baseScore(c, dd, ctx).s;
-      } finally {
-        W_INC = a;
-        W_SYN = b;
-        POP_K = p;
-      }
+      let s = upFit(c, dd, ctx, thin);
       if (isNew(c)) s += EDH_MISS;
       fitCache.set(c._k, s);
       return s;
