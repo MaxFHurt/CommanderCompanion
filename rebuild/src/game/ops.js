@@ -42,6 +42,7 @@ import {
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
+import { gatherB201B, noteTappedB201B } from '../engine/effects-b201B.js';   // b201B
 import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191A.js';   // b191A
 import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
 import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
@@ -684,6 +685,7 @@ function runPlay(game, op, ask) {
     }
   }
 
+  const splicedB201B = [];   // b201B
   // Splice onto Arcane: reveal Arcane-splice cards from hand and pay their splice costs; their effects are added to this spell.
   if (!permanent && !guided && /\bArcane\b/.test(castDef.typeLine || '') && card.zone === 'hand') {
     const splicers = player.deck.hand.filter(c => c.instanceId !== card.instanceId).map(c => ({ c, m: String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '').match(/(?:^|\n)\s*Splice onto Arcane ((?:\{[^}]+\})+)/i) })).filter(x => x.m);
@@ -693,6 +695,7 @@ function runPlay(game, op, ask) {
       for (const [n, id] of picked.entries()) {
         const x = splicers.find(y => y.c.instanceId === id);
         if (!x) continue;
+        splicedB201B.push(defOf(game, x.c)?.name);   // b201B: Minamo's Meddling
         extraCost += x.m[1];
         const sp = compileFor(castText(defOf(game, x.c)?.oracleText || ''), defOf(game, x.c)?.name).compiled;
         if (!sp.supported) { guided = guidedSpec(`${def.name} — resolve by hand`, `${castDef.oracleText}\n${castText(defOf(game, x.c)?.oracleText || '')}`, sp.unsupported); break; }
@@ -705,6 +708,7 @@ function runPlay(game, op, ask) {
     }
   }
   const bindings = addCost?.kind === 'life-x' ? { X: lifeForCost } : altPayX != null ? { X: altPayX } : {};
+  if (splicedB201B.length) bindings.splicedB201B = splicedB201B;   // b201B
   // Addendum: "If you cast this spell during your main phase" (checked as it resolves).
   if (game.activePlayerId === player.playerId && ['precombat-main', 'postcombat-main'].includes(game.phase)) bindings.castInMain = true;
   if (giftTo) {
@@ -1317,6 +1321,7 @@ function runActivate(game, op, ask) {
   }
   const stackId = newId('stack');
   commit(game, { ...common, type: 'activate-ability-stack', stackId, exhaust: /^Exhaust\b/i.test(String(ability.text || '')) /* b139C: Adrenaline Jockey */, boast: /^Boast\b/i.test(String(ability.text || '')) /* b164C: Frenzied Raider */, effects: compiled.effects, effectBindings: bindings, guidedResolution: guided, label: `${player.displayName} activates ${def.name}: ${short}` });
+  noteTappedB201B(game, card, costTapIds);   // b201B: Vodalian War Machine's Merfolk
   for (const w of wardPay) {
     if (w.cost) { const wp = planMana(playerManaAvailability(player, game), w.cost, 0, { lifeAvailable: 0 }); if (wp.ok) commit(game, { type: 'pay-mana', playerId: player.playerId, payment: wp.chosen, label: `${player.displayName} pays ward ${w.cost}.` }); }
     else commit(game, { type: 'pay-mana', playerId: player.playerId, payment: {}, lifeCost: Number(w.life || 0), label: `${player.displayName} pays ward (${w.life} life).` });
@@ -1855,6 +1860,7 @@ function runResolve(game, op, ask) {
   gatherB199B(game, top, player, bindings, ask);   // b199B
   gatherB200B(game, top, player, bindings, ask);   // b200B
   gatherB201A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: 0 }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b201A
+  gatherB201B(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b201B
   gatherB198A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b198A
   gatherB197A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b197A
   // b192A: Well of Lost Dreams "you may pay {X}" up to the life gained; asked before the mana is taken so the replay can still pay.
