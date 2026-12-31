@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.44 live (31 Dec, build 1.0.0-rebuild.173, Deck Builder 275), hotfix
+
+Aaron 31 Dec 04:42Z: regenerating picks on iPhone showed a page cut off at Filters. Cause: in Safari's engine the Build panel kept its old height when a section inside it opened, and .app clipped everything below. Fix (claude/project-thread-1b5lqx 8ab8adc3): 4 CSS lines in deck/index.html phone-only media blocks; check script deck/tools/tests/suite/webkit-panel.py (WebKitGTK: cut-off 853 px on 1.0.43, 0 after). Shipped alone on quick checks.
+- Tests: Deck Builder quick 13/13 on the stamped build; WebKitGTK panel check by the fix thread (phone upright and sideways 0 px cut off, iPad portrait unchanged).
+
 ## Version 1.0.43 live (31 Dec, build 1.0.0-rebuild.172, Deck Builder 274)
 
 Midnight ET batch on 1.0.42: card batches 81-88 (claude/project-thread-049nky 7ac0e671; entries below, incl. attack taxes), pasted decks start on the plans their own cards show (claude/project-thread-e3ce9c c7966777), and the counters strategy reads cards that add to any counter (claude/project-thread-p776rh d67cce6e; entry "Next release — Doubling Season counts as a counters card" below).
