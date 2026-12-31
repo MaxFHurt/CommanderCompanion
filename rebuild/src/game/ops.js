@@ -1267,6 +1267,13 @@ function runActivate(game, op, ask) {
     return;
   }
   if (ability.manaAbility) {
+    // b202B: "Add one mana of any color. Roll a d20." (Vexing Puzzlebox): the die was never rolled.
+    const rollWithMana = () => {
+      if (!/^Add [^.]*\. Roll a d20\.?$/i.test(String(ability.effect || ''))) return;
+      const r = 1 + Math.floor(Math.random() * 20);
+      log(game, `${player.displayName} rolls a d20: ${r}.`);
+      queueTriggers(game, { type: 'die-rolled', playerId: player.playerId, controllerId: player.playerId, result: r, amount: r, sides: 20 });
+    };
     let options = manaOptionsForAbility(game, player, card, ability);
     if (/Choose a color of a card in your graveyard/i.test(ability.effect || '')) options = graveyardColorsB159A(game, player);   // b159A: Corrupted Grafstone (legal.js offers no colour for this wording)
     if (!options.length) throw new GameError('This ability cannot make any mana right now.');
@@ -1280,9 +1287,11 @@ function runActivate(game, op, ask) {
       const anyPicks = Array.from({ length: ex.any }, (_, k) => ask(`mana-extra:${k}`, () => ({ ...base, kind: 'choose-one', title: `${def.name} — extra mana`, prompt: ex.any > 1 ? `Choose the colour of extra mana ${k + 1} of ${ex.any}.` : 'Choose the colour of the extra mana.', options: ANY_COLORS.map(c => ({ id: c, label: COLOR_NAMES[c], mana: c })) })));
       const mix = [...Array(amount).fill(color), ...ex.fixed, ...anyPicks];
       payLoyaltyMana75(); commit(game, { ...common, type: 'activate-ability', manaColor: color, manaMix: mix, manaAmount: mix.length, label: `${player.displayName} taps ${def.name} for ${mix.map(c => `{${c}}`).join('')}.` });
+      rollWithMana();
       return;
     }
     payLoyaltyMana75(); commit(game, { ...common, type: 'activate-ability', manaColor: color, manaAmount: amount, label: `${player.displayName} taps ${def.name} for ${amount > 1 ? `${amount} ` : ''}${COLOR_NAMES[color].toLowerCase()} mana.` });
+    rollWithMana();
     return;
   }
 
@@ -2046,7 +2055,7 @@ function runResolve(game, op, ask) {
     if (top.b153AcSpent) card.b153AcSpent = true;   // b153A
     if (top.colorCounts) card.colorCounts = { ...top.colorCounts };   // b119B: Adamant
     // Sunburst: a +1/+1 counter (a creature) or a charge counter for each colour of mana spent to cast it.
-    if (/(?:^|\n)\s*Sunburst\b/i.test(kw) && (top.colorsSpent || []).length) { card.counters = card.counters || {}; const k = /\bCreature\b/.test(cardDef.typeLine || '') ? '+1/+1' : 'charge'; card.counters[k] = Number(card.counters[k] || 0) + top.colorsSpent.length; }
+    if ((/(?:^|\n)\s*Sunburst\b/i.test(kw) || top.sunburstB202B /* b202B: Lux Artillery */) && (top.colorsSpent || []).length) { card.counters = card.counters || {}; const k = /\bCreature\b/.test(cardDef.typeLine || '') ? '+1/+1' : 'charge'; card.counters[k] = Number(card.counters[k] || 0) + top.colorsSpent.length; }
     kc(/(?:^|\n)\s*Bloodthirst (\d+)/i, '+1/+1', (game.players || []).some(q => q.playerId !== player.playerId && game.lostLifeTurn?.[q.playerId] === game.turnNumber));
   }
 }

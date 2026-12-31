@@ -20,6 +20,7 @@ import { cardHasKeyword, staticConditionHolds } from './combat.js';   // b116C
 import { activationOnlyReasonB64R } from './activation-b64r.js';   // batch 64 review: "Activate only if …" restrictions legal.js does not read
 import { cantAttackBlockB141A } from './effects-b141A.js';   // b141A: "Sculptures you control can't attack or block"
 import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB117C } from './effects-b117C.js';   // b117C: Threshold / Delirium / Descend statics
+import { blockLimitB202B } from './effects-b202B.js';   // b202B
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // b191C: "Sacrifice a white creature" costs.
 export const COLOR_CREATURE_B191C = /^(?:white|blue|black|red|green) creature$/;
@@ -690,6 +691,7 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     if (count > 0 && count < min)
       reasons.push(`${adef?.name || 'That attacker'} requires at least ${min} blockers.`);
   }
+  if (blockLimitB202B(game, defender, assignments)) reasons.push('You can block with only one creature this combat.');   // b202B: Mirri
   const forced = validateForcedBlockAssignments({ game, defender, assignments });
   if (!forced.legal)
     reasons.push(...forced.reasons);
@@ -989,7 +991,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
           break;
         }
     }
-    if (/target card in (?:a|your) graveyard/i.test(effect)) {
+    if (/target card (?:in|from) (?:a|your) graveyard/i.test(effect)) {   // b202B: "Exile target card from a graveyard" (Ghost Vacuum) could never be activated
       const players = /your graveyard/i.test(effect) ? [player] : (game?.players || []);
       targetFound = players.filter(Boolean).some(q => (q.deck?.graveyard || []).length > 0);
     }
