@@ -114,6 +114,7 @@ function fits(w, ev, controllerId, game) {
   if (w.ev === 'b139A-deals') {   // b139A: Niko Aris "whenever that creature deals damage this turn" (any damage, to anything; the creature is the event's source)
     return ['damage-permanent', 'combat-damage-creature', 'combat-damage-player', 'damage-player'].includes(ev?.type) && !!w.cardId && ev.sourceId === w.cardId && Number(ev.amount || 0) > 0;
   }
+  if (w.ev === 'b212C-dealt') return ['damage-permanent', 'combat-damage-creature'].includes(ev?.type) && !!w.cardId && ev.targetId === w.cardId && Number(ev.amount || 0) > 0;   // b212C: Arcbond
   if (w.ev === 'b139A-dealt') {   // b139A: Green Dragon "whenever a creature an opponent controls is dealt damage" (combat or not; the damaged creature is the event's targetId)
     if (!['damage-permanent', 'combat-damage-creature'].includes(ev?.type) || !(Number(ev.amount || 0) > 0) || !ev.targetId) return false;
     const hit = locateCardInGame(game, ev.targetId);

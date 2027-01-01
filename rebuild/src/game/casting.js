@@ -35,6 +35,7 @@ import { parseManaCost, validatePlay } from '../engine/rules.js';
 import { defOf, definitionsMap, isLand, opponentsOf } from './helpers.js';
 import { FACE_DOWN_ID, faceDownDefinition } from '../engine/face-down.js';
 import { altPaySpecs, altPayAvailable } from './alt-costs.js';
+import { anyColorB212C } from '../engine/effects-b212C.js';   // b212C
 import { graveyardModeB207A } from '../engine/effects-b207A.js';   // b207A
 import { costLessIfB117C, castRestrictionB117C } from '../engine/effects-b117C.js';   // b117C
 import { costLessB189A } from '../engine/effects-b189A.js';   // b115X: b189A
@@ -440,6 +441,7 @@ export function castModes(game, player, card, def, base = null) {
     // Plot: cast it on a later turn without paying its mana cost, only as a sorcery.
     if (card.plotted && card.plottedTurn !== game.turnNumber) modes.push({ id: 'plot', cost: '', sorceryOnly: true });
   }
+  if (anyColorB212C(game, player, def)) modes.forEach(m => { if (m.cost) m.cost = anyTypeCost(m.cost); });   // b212C: Oath of Nissa
   return flashModesB195B(game, player, def, modes).map(mode => ({ ...mode, label: mode.altLabel || MODE_LABEL[mode.id] || mode.id }));   // b195B: Savage Summoning
 }
 

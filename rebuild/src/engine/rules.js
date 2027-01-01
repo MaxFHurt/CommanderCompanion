@@ -836,6 +836,7 @@ export function parseActivatedAbilities(definition) {
     let effect = [m?.[2] || '', ...a.continuations].filter(Boolean).join('\n').trim();
     effect = abilityTextB204A(definition, effect);   // b204A: Sandman
     effect = gnostroB209A(effect);   // b209A
+    effect = effect.replace(/gain "You may cast this card from your graveyard" until end of turn/, 'gain "You may cast it from your graveyard" until end of turn');   // b212C: Case of the Uneaten Feast is activated from the battlefield (legal.js read the quoted "this card from your graveyard")
     [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
@@ -867,7 +868,7 @@ export function parseActivatedAbilities(definition) {
       needsTarget: /\btarget\b/i.test(effect),
       modes,
       modeCount: chooseMatch ? chooseMatch[1].toLowerCase() : null,
-      manaAbility: isManaAbilityLine(full),
+      manaAbility: isManaAbilityLine(full) && !(/^[+\u2212-]\d+$/.test(String(cost).trim()) && /^Add \{R\} for each planeswalker you control\.?$/.test(effect)),   // b212C: Chandra, Legacy of Fire +1 (the mana path added one {R} whatever you control)
       manaOptions: manaOptionsFromAbility(full)
     };
   });
@@ -990,6 +991,8 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
     const hasTarget = effect => {
     { const a97 = advocateB197C(game, player, effect); if (a97 !== null) return a97 !== false && hasTarget(a97); }   // b197C: the Advocates need that many cards in one opponent's graveyard, then their other target
     let targetFound = !/\btarget\b/i.test(effect);
+    // b212C: Calix, Destiny's Hand −3 needs one of theirs and one of your enchantments (the "you control" below limited both).
+    if (/^Exile target creature or enchantment you don't control until target enchantment you control leaves the battlefield/i.test(effect)) { const type = c => String((definitions instanceof Map ? definitions.get(c.definitionId) : definitions?.[c.definitionId])?.typeLine || ''); return (game?.players || []).some(q => q.playerId !== player?.playerId && (q.deck?.battlefield || []).some(c => /Creature|Enchantment/.test(type(c)))) && (player.deck?.battlefield || []).some(c => /Enchantment/.test(type(c))); }
     if (/target (?:player|opponent)/i.test(effect))
       targetFound = (game?.players || []).some(q => !/opponent/i.test(effect) || q.playerId !== player?.playerId);
     // "any target" can always be a player (Prodigal Pyromancer); other wordings the checks below don't know are allowed
