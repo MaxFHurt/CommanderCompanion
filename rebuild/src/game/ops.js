@@ -65,6 +65,7 @@ import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191
 import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
 import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
 import { gatherB193A } from '../engine/effects-b193A.js';   // b193A
+import { gatherB213A } from '../engine/effects-b213A.js';   // b213A
 import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
 import { gatherB195A } from '../engine/effects-b195A.js';   // b195A
 import { gatherB196A } from '../engine/effects-b196A.js';   // b196A
@@ -1948,6 +1949,7 @@ function runResolve(game, op, ask) {
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
   gatherB200A(game, top, player, bindings, ask);   // b200A: Mist of Stagnation
   gatherB193A(game, top, player, bindings, ask);   // b193A: choices made as it resolves
+  gatherB213A(game, top, player, bindings, ask);   // b213A: choices made as it resolves
   gatherB194A(game, top, player, bindings, ask);   // b194A: choices made as it resolves
   gatherB195A(game, top, player, bindings, ask);   // b195A: choices made as it resolves
   gatherB196A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b196A

@@ -12,6 +12,22 @@ import { defOf } from '../../src/game/helpers.js';
 
 let uid = 0;
 const CARDS = {
+ "Long River Lurker": {
+  "name": "Long River Lurker",
+  "mana_cost": "{2}{U}",
+  "type_line": "Creature — Frog Scout",
+  "oracle_text": "Ward {1}\nOther Frogs you control have ward {1}.\nWhen this creature enters, target creature you control can't be blocked this turn. Whenever that creature deals combat damage this turn, you may exile it. If you do, return it to the battlefield under its owner's control.",
+  "colors": [
+   "U"
+  ],
+  "keywords": [
+   "Ward"
+  ],
+  "cmc": 3,
+  "layout": "normal",
+  "power": "2",
+  "toughness": "3"
+ },
  "Crystalline Giant": {
   "name": "Crystalline Giant",
   "mana_cost": "{3}",
@@ -67,6 +83,20 @@ const CARDS = {
   "cmc": 4,
   "layout": "normal"
  },
+ "Mob Verdict": {
+  "name": "Mob Verdict",
+  "mana_cost": "{2}{R}{R}",
+  "type_line": "Sorcery",
+  "oracle_text": "Secret council — Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Mob Verdict deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.",
+  "colors": [
+   "R"
+  ],
+  "keywords": [
+   "Secret council"
+  ],
+  "cmc": 4,
+  "layout": "normal"
+ },
  "Divert Disaster": {
   "name": "Divert Disaster",
   "mana_cost": "{1}{U}",
@@ -78,6 +108,34 @@ const CARDS = {
   "keywords": [],
   "cmc": 2,
   "layout": "normal"
+ },
+ "Protection Racket": {
+  "name": "Protection Racket",
+  "mana_cost": "{2}{B}",
+  "type_line": "Enchantment",
+  "oracle_text": "At the beginning of your upkeep, repeat the following process for each opponent in turn order. Reveal the top card of your library. That player may pay life equal to that card's mana value. If they do, exile that card. Otherwise, put it into your hand.",
+  "colors": [
+   "B"
+  ],
+  "keywords": [],
+  "cmc": 3,
+  "layout": "normal"
+ },
+ "Tanuki Transplanter": {
+  "name": "Tanuki Transplanter",
+  "mana_cost": "{3}{G}",
+  "type_line": "Artifact Creature — Equipment Dog",
+  "oracle_text": "Whenever this creature or equipped creature attacks, add an amount of {G} equal to its power. Until end of turn, you don't lose this mana as steps and phases end.\nReconfigure {3} ({3}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)",
+  "colors": [
+   "G"
+  ],
+  "keywords": [
+   "Reconfigure"
+  ],
+  "cmc": 4,
+  "layout": "normal",
+  "power": "2",
+  "toughness": "4"
  },
  "Narset of the Ancient Way": {
   "name": "Narset of the Ancient Way",
@@ -107,6 +165,20 @@ const CARDS = {
   "cmc": 2,
   "layout": "normal"
  },
+ "Split Decision": {
+  "name": "Split Decision",
+  "mana_cost": "{1}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Will of the council — Choose target instant or sorcery spell. Starting with you, each player votes for denial or duplication. If denial gets more votes, counter the spell. If duplication gets more votes or the vote is tied, copy the spell. You may choose new targets for the copy.",
+  "colors": [
+   "U"
+  ],
+  "keywords": [
+   "Will of the council"
+  ],
+  "cmc": 2,
+  "layout": "normal"
+ },
  "Chandra, Chill of Compliance": {
   "name": "Chandra, Chill of Compliance",
   "mana_cost": "{1}{U}{U}",
@@ -121,6 +193,20 @@ const CARDS = {
   "cmc": 3,
   "layout": "normal",
   "loyalty": "3"
+ },
+ "Creeping Renaissance": {
+  "name": "Creeping Renaissance",
+  "mana_cost": "{3}{G}{G}",
+  "type_line": "Sorcery",
+  "oracle_text": "Choose a permanent type. Return all cards of the chosen type from your graveyard to your hand.\nFlashback {5}{G}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+  "colors": [
+   "G"
+  ],
+  "keywords": [
+   "Flashback"
+  ],
+  "cmc": 5,
+  "layout": "normal"
  },
  "Yusri, Fortune's Flame": {
   "name": "Yusri, Fortune's Flame",
@@ -138,6 +224,22 @@ const CARDS = {
   "layout": "normal",
   "power": "2",
   "toughness": "3"
+ },
+ "Jace, Mirror Mage": {
+  "name": "Jace, Mirror Mage",
+  "mana_cost": "{1}{U}{U}",
+  "type_line": "Legendary Planeswalker — Jace",
+  "oracle_text": "Kicker {2}\nWhen Jace enters, if Jace was kicked, create a token that's a copy of Jace, except it's not legendary and its starting loyalty is 1.\n+1: Scry 2.\n0: Draw a card and reveal it. Remove a number of loyalty counters equal to that card's mana value from Jace.",
+  "colors": [
+   "U"
+  ],
+  "keywords": [
+   "Kicker",
+   "Scry"
+  ],
+  "cmc": 3,
+  "layout": "normal",
+  "loyalty": "4"
  },
  "The Sixth Doctor": {
   "name": "The Sixth Doctor",
@@ -200,6 +302,31 @@ const CARDS = {
   "layout": "normal",
   "power": "3",
   "toughness": "3"
+ },
+ "Cacophony Unleashed": {
+  "name": "Cacophony Unleashed",
+  "mana_cost": "{5}{B}{B}",
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, if you cast it, destroy all nonenchantment creatures.\nWhenever this enchantment or another enchantment you control enters, until end of turn, this enchantment becomes a legendary 6/6 Nightmare God creature with menace and deathtouch. It's still an enchantment.",
+  "colors": [
+   "B"
+  ],
+  "keywords": [],
+  "cmc": 7,
+  "layout": "normal"
+ },
+ "Feast of the Victorious Dead": {
+  "name": "Feast of the Victorious Dead",
+  "mana_cost": "{W}{B}",
+  "type_line": "Enchantment",
+  "oracle_text": "At the beginning of your end step, if one or more creatures died this turn, you gain that much life and distribute that many +1/+1 counters among any number of creatures you control.",
+  "colors": [
+   "B",
+   "W"
+  ],
+  "keywords": [],
+  "cmc": 2,
+  "layout": "normal"
  }
 };
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -458,5 +585,98 @@ section('Etrata: the printed static line is enforced');
 {
   const t = base(0); const e = card(t, 'Etrata, the Silencer', 'battlefield'), wall = bear(t, 1, 'Wall');
   check("Etrata can't be blocked", validateBlock({ blocker: wall, definition: def(t, wall), attackerDefinition: def(t, e), attacker: e, game: t.game }).legal === false);
+}
+const answers = map => d => { for (const [re, v] of map) if (re.test(`${d.title} ${d.prompt}`)) return typeof v === 'function' ? v(d) : v; return undefined; };
+const opp = (t, c) => mk(t, 1, 'battlefield', c);
+const die = (t, c) => { moveCard(t.game, c.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) }); flow(t); };
+
+section('Creeping Renaissance');
+{
+  const t = base(); const a = mk(t, 0, 'graveyard', SC('Bear', 'Creature — Bear')), b = mk(t, 0, 'graveyard', SC('Relic', 'Artifact')), c = mk(t, 0, 'graveyard', SC('Golem', 'Artifact Creature — Golem')), i = mk(t, 0, 'graveyard', SC('Zap', 'Instant'));
+  const log = cast(t, card(t, 'Creeping Renaissance'), answers([[/permanent type/, 'Artifact']]));
+  check('the type is chosen as it resolves', log.some(d => d.options?.some(o => o.id === 'Planeswalker') && !d.options.some(o => o.id === 'Instant')));
+  check('all artifact cards return (artifact creatures too), nothing else', zone(t, b) === 'hand' && zone(t, c) === 'hand' && zone(t, a) === 'graveyard' && zone(t, i) === 'graveyard');
+}
+
+section('Protection Racket');
+for (const pays of ['yes', 'no']) {
+  const t = base(); card(t, 'Protection Racket', 'battlefield');
+  const top = mk(t, 0, 'library', SC('Costly', 'Creature — Bear', '', { cost: '{3}', mv: 3 }));
+  const l = life(t, 1), mine = life(t, 0);
+  ev(t, { type: 'upkeep', playerId: pid(t, 0), activePlayerId: pid(t, 0) }); flow(t, answers([[/reveals Costly/, pays]]));
+  check(pays === 'yes' ? 'the opponent pays 3 life: exiled' : 'they decline: to my hand', zone(t, top) === (pays === 'yes' ? 'exile' : 'hand') && life(t, 1) === l - (pays === 'yes' ? 3 : 0) && life(t, 0) === mine, `${zone(t, top)} ${life(t, 1)}`);
+}
+
+section('Feast of the Victorious Dead');
+{
+  const t = base(); card(t, 'Feast of the Victorious Dead', 'battlefield'); const keep = bear(t, 0, 'Keeper');
+  const l = life(t, 0);
+  toEndStep(t);
+  check('nothing died: nothing', life(t, 0) === l && !counters(t, keep, '+1/+1'));
+  for (const v of [bear(t, 1, 'X1'), bear(t, 0, 'X2')]) cast(t, mk(t, 0, 'hand', SC(`End ${uid}`, 'Instant', 'Destroy target creature.', { cost: '{1}', mv: 1 })), want(v.instanceId));
+  toEndStep(t, answers([[/counter \d of 2/, keep.instanceId]]));
+  check('two died: 2 life and two counters', life(t, 0) === l + 2 && counters(t, keep, '+1/+1') === 2, `${life(t, 0) - l} ${counters(t, keep, '+1/+1')}`);
+}
+
+section('Long River Lurker');
+for (const yes of ['yes', 'no']) {
+  const t = base(); const b = bear(t, 0, 'Runner'); b.counters = { '+1/+1': 2 };
+  const lurk = card(t, 'Long River Lurker');
+  cast(t, lurk, want(b.instanceId));
+  check('the target cannot be blocked', (now(t, b).temporaryEffects || []).some(e => e.restriction === 'cant-be-blocked'));
+  ev(t, { type: 'combat-damage-player', sourceId: b.instanceId, controllerId: pid(t, 0), playerId: pid(t, 1), amount: 4 }); flow(t, answers([[/return it/, yes]]));
+  check(yes === 'yes' ? 'flickered: a new object without counters' : 'declined: it stays as it was', zone(t, b) === 'battlefield' && counters(t, b, '+1/+1') === (yes === 'yes' ? 0 : 2), `${zone(t, b)} ${counters(t, b, '+1/+1')}`);
+}
+
+section('Mob Verdict');
+{
+  const t = base(); const foe = bear(t, 1, 'Foe', 3, 5), me = bear(t, 0, 'Me');
+  const l = life(t, 1), h = handN(t);
+  cast(t, card(t, 'Mob Verdict'));
+  check('each votes for the other: 2 damage to the opponent and their creature, I draw 1', life(t, 1) === l - 2 && Number(now(t, foe).damageMarked || 0) === 2 && !now(t, me).damageMarked && handN(t) === h + 1, `${life(t, 1) - l} ${now(t, foe).damageMarked} ${handN(t) - h}`);
+}
+
+section('Split Decision');
+for (const [theirs, mineV, result] of [['denial', 'denial', 'countered'], ['duplication', 'denial', 'copied'], ['duplication', 'duplication', 'copied']]) {
+  const t = base(); for (let i = 0; i < 6; i++) land(t, 1);
+  const pup = mk(t, 0, 'hand', SC('Small Gift', 'Sorcery', 'You gain 3 life.', { cost: '{1}', mv: 1 })), l = life(t, 0), l1 = life(t, 1), split = card(t, 'Split Decision', 'hand', 1);
+  t.ctl.dispatch({ type: 'play', instanceId: pup.instanceId }, t.as(0));
+  const r = t.ctl.dispatch({ type: 'play', instanceId: split.instanceId }, t.as(1));
+  if (r.ok === false) { check('Split Decision can be cast in response', false, r.error); continue; }
+  // the caster of Split Decision (player 2) votes first, then player 1
+  flow(t, d => (d.options?.some(o => o.id === 'denial') ? (d.playerId === pid(t, 1) ? theirs : mineV) : undefined));
+  // the copy is controlled by the caster of Split Decision, so it gains that player 3 life
+  check(`votes ${theirs} / ${mineV}: ${result}`, result === 'copied' ? life(t, 0) === l + 3 && life(t, 1) === l1 + 3 : life(t, 0) === l && life(t, 1) === l1 && zone(t, pup) === 'graveyard', `${life(t, 0) - l} ${life(t, 1) - l1}`);
+}
+
+section('Cacophony Unleashed');
+{
+  const t = base(); const c = card(t, 'Cacophony Unleashed');
+  cast(t, c);
+  const k = now(t, c);
+  check('it becomes a legendary 6/6 creature with menace and deathtouch', effectivePower(k, def(t, k), t.game) === 6 && /Legendary/.test(def(t, k).typeLine) && cardHasKeyword(k, def(t, k), 'menace', t.game) && cardHasKeyword(k, def(t, k), 'deathtouch', t.game), def(t, k).typeLine);
+}
+
+section('Tanuki Transplanter');
+{
+  const t = base(0); const y = card(t, 'Tanuki Transplanter', 'battlefield');
+  ev(t, { type: 'attacks', sourceId: y.instanceId, controllerId: pid(t, 0), defenderId: pid(t, 1) }); flow(t);
+  check('green mana equal to its power', Number(t.P(0).mana?.floating?.G || 0) === effectivePower(now(t, y), def(t, y), t.game), JSON.stringify(t.P(0).mana));
+}
+
+section('Jace, Mirror Mage');
+{
+  const t = base(); const j = card(t, 'Jace, Mirror Mage', 'battlefield'); j.counters = { loyalty: 5 };
+  const top = mk(t, 0, 'library', SC('Costly', 'Creature — Bear', '', { cost: '{3}', mv: 3 }));
+  const err = activate(t, j, 1);
+  check('+0: draw it and lose that much loyalty', !err && zone(t, top) === 'hand' && counters(t, j, 'loyalty') === 2, `${err} ${counters(t, j, 'loyalty')}`);
+}
+for (const kicked of [true, false]) {
+  const t = base(); const j = card(t, 'Jace, Mirror Mage');
+  const r = t.ctl.dispatch({ type: 'play', instanceId: j.instanceId, ...(kicked ? { kicked: true } : {}) }, t.as(0));
+  flow(t, d => (d.options?.some(o => /kick/i.test(o.label || '')) ? d.options.find(o => (kicked ? /^(?!.*(?:don|not|no\b))/i : /don|not|no\b/i).test(o.label)).id : undefined));
+  const all = field(t).filter(c => def(t, c).name === 'Jace, Mirror Mage');
+  if (kicked) check('kicked: a non-legendary copy with loyalty 1, both stay', all.length === 2 && all.some(c => c.token && c.counters?.loyalty === 1 && !/Legendary/.test(def(t, c).typeLine)), JSON.stringify([r, all.map(c => [c.token, c.counters, def(t, c).typeLine])]));
+  else check('not kicked: no copy', all.length === 1, all.length);
 }
 done();

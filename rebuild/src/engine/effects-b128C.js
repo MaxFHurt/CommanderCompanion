@@ -100,6 +100,7 @@ export function compileSeqB128C(clauses, i, parts, sourceName, compileFn) {
 }
 
 function fits(w, ev, controllerId, game) {
+  if (w.ev === 'b213A-combat') return ['combat-damage-player', 'combat-damage-creature'].includes(ev?.type) && !!w.cardId && ev.sourceId === w.cardId && Number(ev.amount || 0) > 0;   // b213A: Long River Lurker
   { const h = fitsB210A(w, ev); if (h !== undefined) return h; }   // b210A: Vigorous Charge, Song of Blood, Delif's Cube
   { const h = fitsB199B(w, ev, game); if (h !== undefined) return h; }   // b199B: Shriveling Rot
   { const h = fitsB153A(w, ev, controllerId, game); if (h !== undefined) return h; }   // b153A: Theoretical Duplication
