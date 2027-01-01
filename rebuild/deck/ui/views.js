@@ -556,7 +556,9 @@ function openMechList() {
       '</span></button>' +
       (i >= 0
         ? '<span class="chip gold">In your build · ' + (i + 1) + '</span>'
-        : lock
+        : planHas(d.aims, a)
+          ? '<span class="chip">Part of ' + esc(flowShort(aimLabel(planHas(d.aims, a)))) + '</span>'
+          : lock
           ? ''
           : '<button class="btn sm" data-act="mech-add" data-v="' + esc(a) + '">Add</button>') +
       '</div>'
@@ -853,7 +855,7 @@ function aimPanel(d, ctx) {
     // should only be seen during deck generation other times they should be in a dropdown in the left window"); the full list
     // with what each one means is one tap away
     if (!lock) {
-      const opt = (a, lab) => (d.aims.includes(a) ? '' : '<option value="' + esc(a) + '">' + esc(lab) + '</option>'),
+      const opt = (a, lab) => (d.aims.includes(a) || planHas(d.aims, a) ? '' : '<option value="' + esc(a) + '">' + esc(lab) + '</option>'),
         grp = (lab, o) => (o ? '<optgroup label="' + esc(lab) + '">' + o + '</optgroup>' : ''),
         pl = typeof planList === 'function' ? planList(d).map(x => 'plan:' + x.id) : [];
       h +=

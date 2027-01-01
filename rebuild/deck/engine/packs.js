@@ -139,6 +139,30 @@ Object.assign(PACK_OF, {lands: 'pack:lands', lifegain: 'pack:lifegain', lifedrai
 const packOf = a => (isPackAim(a) ? a : PACK_OF[aimKey(a)] || '');
 // The plan among aims that covers single mechanic a; '' when none does
 const packCovers = (aims, a) => (isPackAim(a) || !(aims || []).some(isPackAim) ? '' : (aims || []).find(p => isPackAim(p) && packKeys(p).includes(aimKey(a))) || '');
+// The picked plan that already does what a asks for, so that a is no pick of its own (owner, 1 Jan: "if a gameplan covers a strategy, it should
+// remove the strategy from being selected twice"); '' when none. A single mechanic: any part or payoff of the plan covers it. A whole plan:
+// only a part of some size does (a deck with 3 cards that bring creatures back is no Reanimator deck), or a payoff that is the same thing.
+const PAY_COVERS = {hurt: ['lifedrain', 'groupslug'], heal: ['lifegained'], hand: ['discard'], chaos: ['chaos'], counters: ['counters'], tokens: ['tokens'], draw: ['draw']},
+  PLAN_BIG = 6;
+function planHas(aims, a) {
+  const pk = isPackAim(a), k = pk ? packCore(packId(a)) : aimKey(a);
+  return (k && (aims || []).find(p => isPackAim(p) && !(pk && packId(p) === packId(a)) &&
+    ((pk ? PACKS[packId(p)].parts.some(x => x[1] >= PLAN_BIG && x[2].includes(k)) : packKeys(p).includes(k)) || packOpt(p).pay.some(x => (PAY_COVERS[x] || []).includes(k))))) || '';
+}
+// Picks g.mech with the ones another pick covers set aside in g.fold: they come back when nothing covers them any more. The first pick never
+// goes, nor a plan that was asked for payoffs of its own. Returns the ones set aside now.
+function planFold(g) {
+  const all = (g.mech || []).concat((g.fold || []).filter(a => !(g.mech || []).includes(a)));
+  if (!(g.mech || []).length) { g.fold = []; return []; }
+  const old = g.fold || [], mains = all.slice(0, Math.max(1, g.aimMain || 1)), own = a => isPackAim(a) && a.includes(':', 5), out = new Set();
+  // an earlier pick covers a later one first, so two that cover each other leave the earlier
+  all.forEach((a, i) => i && !own(a) && planHas(all.slice(0, i).filter(x => !out.has(x)), a) && out.add(a));
+  all.slice().reverse().forEach(a => a !== all[0] && !out.has(a) && !own(a) && planHas(all.filter(x => x !== a && !out.has(x)), a) && out.add(a));
+  g.mech = all.filter(a => !out.has(a));
+  g.fold = [...out];
+  if (g.aimMain > 1) g.aimMain = Math.max(1, mains.filter(a => !out.has(a)).length);
+  return g.fold.filter(a => !old.includes(a));
+}
 // Single mechanics as a player picked them, read as plans: the heart of a plan becomes the plan, and one that an earlier plan covers is part
 // of it, with no pick or place in the order of its own. What the deck already asks for beside a plan (an extra) stays.
 function packGroup(aims) {
