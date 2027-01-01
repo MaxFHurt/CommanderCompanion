@@ -27,23 +27,26 @@ const SW_ANY = "(?:(?:another |up to one (?:other )?|any number of (?:other )?)?
     swRe('\\bwhenever another (?:nontoken )?creature (?:you control )?dies[^\\n]*\\breturn (?:it|that card) [^.\\n]*?to the battlefield'),
     swRe(SW_HAS + '(?:undying|persist)\\b')
   ],
+  SW_SAC = /(?:^|\n)[^:\n"]*\bsacrifice (?:a|another) (?:creature|permanent)\b[^:\n"]*:/i,
   SWAP_ROLES = [
     // a copy of him asks too as it enters
-    [1, 'copies your commander, and each copy exchanges text boxes again as it enters', o => SW_COPY.some(x => x.test(o)) && !/\bcop(?:y|ies) of [^.\n]*\bnonlegendary\b|\bnonlegendary (?:artifact )?creatures?\b/i.test(o)],
+    [1, 'copies your commander, and each copy makes its own exchange as it enters', o => SW_COPY.some(x => x.test(o)) && !/\bcop(?:y|ies) of [^.\n]*\bnonlegendary\b|\bnonlegendary (?:artifact )?creatures?\b/i.test(o)],
     [0.9, 'lets you keep copies of your commander beside it', o => /\blegend rule\b[^.\n]*doesn['’]?t apply(?: to (?:permanents|creatures|creature tokens|tokens) you control)?\s*(?:\.|$)/im.test(o)],
-    [0.9, 'makes your commander leave and enter again, so it exchanges text boxes again', o => SW_BLINK.some(x => x.test(o)) && !/\breveals? cards from the top\b|\buntil (?:this|~|[A-Z])[^.\n]* leaves the battlefield|\bexile (?:another )?target [^.\n]* until\b/i.test(o)],
-    [0.8, 'brings your commander back when it dies, so it exchanges text boxes again', o => SW_DIES.some(x => x.test(o))],
-    [0.6, 'can put your commander back in your hand, to play it and exchange text boxes again',
+    [0.9, 'makes your commander leave and enter again: it loses the text it took and can make a new exchange', o => SW_BLINK.some(x => x.test(o)) && !/\breveals? cards from the top\b|\buntil (?:this|~|[A-Z])[^.\n]* leaves the battlefield|\bexile (?:another )?target [^.\n]* until\b/i.test(o)],
+    [0.8, 'brings your commander back when it dies, with its own text again, for a new exchange', o => SW_DIES.some(x => x.test(o))],
+    [0.6, 'can put your commander back in your hand: it loses the text it took, and playing it again is a new exchange',
       o => /\breturn (?:up to one )?(?:another )?target (?:commander|creature|permanent)(?: you (?:control|own))[^.\n]* to (?:its owner['’]s|your) hand|\bput your commander into your hand|\breturn (?:a|another) creature you control to (?:its owner['’]s|your) hand/i.test(o)],
-    [0.55, 'can bring your commander back from the graveyard to exchange text boxes again',
+    [0.55, 'can bring your commander back from the graveyard, with its own text again, for a new exchange',
       o => /\b(?:return|put) (?:up to one )?target (?:creature|permanent)(?: or \w+)? cards? [^.\n]*from (?:your|a) graveyard[^.\n]*\b(?:to|onto) the battlefield|\breturn enchanted creature card to the battlefield|\bcopy of (?:target|a) creature card (?:in|from) your graveyard/i.test(o) && !/\bnonlegendary\b|mana value [0-3] or less|\bpower [0-4] or less/i.test(o)],
+    // off until the owner has seen decks before and after (UP.swapSac; 1 Jan 2027)
+    [0.5, 'can sacrifice your commander, so you can play it again: it loses the text it took and can make a new exchange', o => !!UP.swapSac && SW_SAC.test(o)],
     [0.7, 'gives an opponent the creature with your commander’s drawback', o => /\btarget opponent gains control of (?:target|another target) (?:creature|permanent) you control/i.test(o)]
   ];
 // a big body its own text holds back: the exchange takes that text off it (an upkeep cost would only move to the commander)
 const SWAP_BODY = /\bthis creature can['’]t (?:attack|block)\b(?! alone)|^defender\b|\bsacrifice (?:it|this creature|~) unless\b/im;
 function swapRole(c) {
   if (!c) return [0, ''];
-  if (c._swr && c._swr.o === c.o) return c._swr.r;
+  if (c._swr && c._swr.o === c.o && c._swr.s === UP.swapSac) return c._swr.r;
   const o = (c.o || '').replace(/\([^)]*\)/g, ''), T = tags(c);
   let r = [0, ''];
   for (const [w, why, f] of SWAP_ROLES) if (w > r[0] && f(o)) r = [w, why];
@@ -51,11 +54,11 @@ function swapRole(c) {
     const p = parseInt(c.pt, 10);
     if (p >= 6 && p >= (c.cmc || 0) + 3 && SWAP_BODY.test(o)) r = [0.5, 'is a big body whose drawback your commander can take off it'];
     // its text on the commander: myriad copies him, an arrival is his arrival too
-    else if (/(?:^|\n|, )myriad\b/i.test(o)) r = [0.6, 'has myriad for your commander to take: each copy exchanges text boxes again'];
-    else if (payRead(c, 'enter').self.size && /\bwhen(?:ever)? this creature enters\b/i.test(o)) r = [0.3, 'has an enters ability your commander can take: it happens again as your commander enters'];
+    else if (/(?:^|\n|, )myriad\b/i.test(o)) r = [0.6, 'has myriad for your commander to take: each copy makes its own exchange as it enters'];
+    else if (payRead(c, 'enter').self.size && /\bwhen(?:ever)? this creature enters\b/i.test(o)) r = [0.3, 'has an enters ability your commander can take in the exchange, so it triggers as your commander enters. That text is gone once your commander leaves: playing it again is a new exchange'];
   }
   if (T.land && r[0]) r = [r[0] * 0.6, r[1]];
-  c._swr = {o: c.o, r};
+  c._swr = {o: c.o, s: UP.swapSac, r};
   return r;
 }
 // How much card c serves the exchange in deck d, 0-1 (strength.js strFit, as a card's fit with the commander), and why (the card window)
