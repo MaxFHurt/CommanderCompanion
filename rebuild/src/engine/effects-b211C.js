@@ -102,7 +102,8 @@ export function wholeB211C(text, compileFn, sourceName = 'This card') {
     return done([{ kind: 'b211C-rise', what: 'legendary', bind: 'rise211C' }]);
   if (/^(?:if you gained life this turn, )?distribute up to that many \+1\/\+1 counters among any number of other target creatures$/i.test(s))
     return done([{ kind: 'b211C-lathiel', bind: 'spread211C', targetBind: 'many211C' }], [{ kind: 'multi-target', bind: 'many211C', scope: 'target creature', excludeBind: 'sourceId', min: 0, max: 99, label: 'other creatures that get +1/+1 counters' }]);
-  if ((m = s.match(/^(?:if a player was dealt combat damage by a Zombie this turn, )?mill (three) cards, then you may return a creature card from your graveyard to your hand$/i)))
+  // batch 101 review: the Zombie condition is required; without it this caught plain "Mill three cards, then you may return a creature card …" (Corpse Churn).
+  if ((m = s.match(/^(?:if a player was dealt combat damage by a Zombie this turn, )mill (three) cards, then you may return a creature card from your graveyard to your hand$/i)))
     return done([{ kind: 'b211C-monarch', amount: 3, type: 'Zombie', bind: 'monarch211C' }]);
   if ((m = s.match(/^until your next turn, target player who was dealt combat damage by (.+?) this turn can't cast noncreature spells$/i)) && self(m[1]))
     return done([{ kind: 'b211C-hope', bind: 'player0' }], [{ kind: 'player', bind: 'player0', scope: 'player', label: `target player ${me} dealt combat damage this turn` }]);

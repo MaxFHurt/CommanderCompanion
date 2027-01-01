@@ -302,6 +302,8 @@ export function analyzeDefinitionSupport(definition) {
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   // b115X: b211A: their searches are read now; these other lines of theirs are still not applied, so they stay by hand.
   if (['The World Tree', 'Yasharn, Implacable Earth', 'Sanctum of All'].includes(definition?.name)) report.unsupported.push('Other: a static line of this card is not applied');
+  // batch 101 review: Conduit of Ruin's cast trigger ("search …, then shuffle and put that card on top") compiles to no effects.
+  if (definition?.name === 'Conduit of Ruin') report.unsupported.push('Other: the cast trigger\'s search is not read');
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)
   { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot) && !flashKnownB204B(ot) /* b204B */) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
   if (parseActivatedAbilities(definition).some(a => /Activate (?:this ability )?only/i.test(a.text || '') && !activationOnlyB64R(a.text, definition?.name))) report.unsupported.push('Other: an "Activate only …" restriction the game does not check');   // batch 64 review (Desert, Ojer Axonil, Sceptre of Eternal Glory …)

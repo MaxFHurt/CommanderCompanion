@@ -111,6 +111,7 @@ function givesOf(res, rep, out) {
   if (!res || !res.supported) return false;
   const req = new Map((res.requirements || []).map(q => [q.bind, q]));
   let ownExile = '';   // an exile of your own permanent, then "return those cards" (Brago): a blink
+  let others = false;   // batch 101: inside a for-each-player effect
   let custom = false;   // 31 Dec: a card's own reader kind (b204A-…) says nothing here, so the Deck Builder's reader fills in (Nettling Nuisance, Mind Warp lost their facts)
   const walk = effs => { for (const e of effs || []) {
     if (!e || typeof e !== 'object') continue;
@@ -127,6 +128,7 @@ function givesOf(res, rep, out) {
       case 'draw': out.add(/each-player|target|opponent/.test(e.scope || '') || e.bind ? 'gdra-' + rep : 'gdrm-' + rep); break;
       case 'wheel': case 'discard-hand': out.add('gdcm-' + rep); out.add('gdra-' + rep); break;
       case 'discard': if (!e.bind && /^you$/.test(e.scope || '')) out.add('gdcm-' + rep); break;
+      case 'b101-discard-random': if (!others && !e.forPlayerBind && !e.playerBind && !e.bind) out.add('gdcm-' + rep); break;   // batch 101: your own random discard (Gamble); not a player's or each opponent's
       case 'sacrifice': case 'sacrifice-many': if (/^you$/.test(e.scope || 'you')) { const w = /creature/i.test(e.filter || scope) ? 'c' : 'p'; out.add('gscm' + w + rep); if (w === 'c') out.add('gdymc' + rep); } break;
       case 'life': if (e.scope === 'you' && e.deltaSign > 0) out.add('glgm-' + rep); break;
       case 'counter': case 'counter-each': case 'double-counter': case 'proliferate': if (!e.counter || e.counter === '+1/+1') out.add('gctm-' + rep); if (e.kind === 'proliferate') out.add('gprm-' + rep); break;
@@ -134,12 +136,15 @@ function givesOf(res, rep, out) {
       case 'return-from-graveyard': case 'graveyard-to-battlefield-many': case 'graveyard-to-hand-many': case 'cast-from-graveyard': case 'return-self-graveyard':
         out.add('wgym-' + rep); if (e.to === 'battlefield' || /battlefield/.test(e.kind)) out.add('genmc' + rep); break;
       case 'library-search': if (/\bland\b/i.test(e.text || '') && /onto the battlefield/i.test(e.text || '')) out.add('glfm-' + rep); break;
+      case 'b211A-scape': out.add('glfm-' + rep); break;   // batch 101: Scapeshift (sacrifice lands, search that many onto the battlefield)
       case 'extra-land-play': out.add('glfm-' + rep); break;
       case 'no-max-hand-size': out.add('ghsm-1'); break;
       case 'copy-stack': case 'cast-copy': out.add('gcamn' + rep); break;
       case 'extra-combat': out.add('gatm-' + rep); break;
     }
-    for (const k of ['effects', 'then', 'else', 'modes', 'options']) if (Array.isArray(e[k])) walk(e[k].flat ? e[k].flat() : e[k]);
+    { const was = others; if (e.kind === 'for-each-player') others = true;   // batch 101: effects for other players are not yours
+      for (const k of ['effects', 'then', 'else', 'modes', 'options']) if (Array.isArray(e[k])) walk(e[k].flat ? e[k].flat() : e[k]);
+      others = was; }
   } };
   walk(res.effects);
   return !custom;

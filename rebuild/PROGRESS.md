@@ -5,6 +5,34 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Card rules long tail, Phase 14 batch 101, first of the seventh pass (1 Jan, branch claude/project-thread-049nky)
+
+Recount r54 on 1.0.46 (67e08366): 29,844 of 32,309 automatic; 374 gained since r53, 286 lost, almost all of them
+library searches that the batch 92 fix sent back to by hand on purpose. Batch 101 = three agents: A the search cards
+by popularity, B and C the next 240 by-hand cards. src/engine/effects-b211A-C.js, tests b405-b407: 107 cards now read
+automatically, every one's compiled effects and search reading checked. Searches (A, 75): "mana value X or less"
+(Green Sun's Zenith, Chord of Calling, Finale of Devastation, Whir of Invention, Wargate, Fiend Artisan, Tezzeret),
+"equal to 1 plus the sacrificed …" (Birthing Pod, Prime Speaker Vannifar, Neoform, Eldritch Evolution, Pyre of
+Heroes), colour and type filters (Natural Order, Summoner's Pact, Merchant Scroll, Eye of Ugin, Conflux, Krosan
+Verge, Gem of Becoming), library and/or graveyard (Elspeth, The First Doctor, Tower Winder), any number of …
+(Sarkhan Unbroken, Iname), riders (Gamble, Wishclaw Talisman, Scapeshift, Beseech the Queen). Kept by hand: Magus of
+the Order, Yisan, Vivien on the Hunt, The World Tree, Yasharn, Sanctum of All. B (16): Priest of Forgotten Gods,
+Sepulchral Primordial, Ugin the Spirit Dragon, Siren Stormtamer, Lithoform Engine, Forge of Heroes, Armored
+Skyhunter, Party Thrasher … LIVE fix: "Sacrifice two (three …) other X" costs were never paid. C (15): Atraxa Grand
+Unifier, Replenish, Retether, Resurgent Belief, Primevals' Glorious Rebirth, Lathiel, Rottenmouth Viper, Comeuppance …
+Review: Conduit of Ruin back to by hand (its cast trigger compiled to no effects; abilities.js); b316 and b382
+expectations updated for Wishclaw Talisman and the Sarkhan-style search, which now read.
+Review LIVE fix: agent C's Lost Monarch reader also caught plain "Mill three cards, then you may return a creature card
+from your graveyard to your hand" and added a Zombie-damage condition (Corpse Churn): the condition is now required.
+Every catalog line's compiled effects were compared with 1.0.46: no other changes outside the batch (7 gains, all
+searches). Deck Builder plan facts (deck/tools/plan-facts.mjs, table regenerated, UI-B142-02 passes): Gamble keeps
+its discard fact and 14 "discard at random" cards now count as discard (only your own discard, not a player's or
+each opponent's); Scapeshift keeps its land fact.
+Leads: "Put a … counter on" costs may be unpaid (Yisan); b113-cast-from reads false while choices are gathered;
+the audit does not check kicked versions; b114Tally.toGraveyard misses resolved instants and sorceries; Nicol Bolas,
+Dragon-God's "all loyalty abilities" line is not a gap; multi-target ignores notSource; requirements.js "power X or
+less" graveyard filter only reads digits.
+
 ## Version 1.0.47 live (1 Jan, build 1.0.0-rebuild.176, Deck Builder 278), hotfix
 
 Aaron 1 Jan 00:26Z: "My maximum chaos deck won't open". Since 1.0.41 any deck led by Deadpool, Trading Card threw while drawn: the Build panel looked up the strategy name "reanimator" in THEMES, but it is a pick. Fix (claude/project-thread-hqwb41 23b0018): names from aimLabel in ui/views.js and ui/deck.js. Shipped alone on quick checks.

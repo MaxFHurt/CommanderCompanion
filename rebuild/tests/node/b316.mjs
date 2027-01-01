@@ -358,7 +358,7 @@ run('defending player\'s graveyard', () => {
 section('batch 92 review: "search your library for any number of …" stays by hand (the plain search found one card)');
 run('any-number searches', () => {
   const mk = (name, type, text) => analyzeDefinitionSupport(scryfallToDefinition({ name, type_line: type, oracle_text: text, mana_cost: '{3}', cmc: 3, colors: [], color_identity: [], legalities: { commander: 'legal' } })).fullyAutomated;
-  check('Sarkhan-style loyalty search by hand', !mk('Test Walker', 'Legendary Planeswalker — Test', '+1: Draw a card.\n−8: Search your library for any number of Dragon creature cards, put them onto the battlefield, then shuffle.\nLoyalty: 4'.replace('\nLoyalty: 4', '')));
+  check('Sarkhan-style loyalty search reads since batch 101', mk('Test Walker', 'Legendary Planeswalker — Test', '+1: Draw a card.\n−8: Search your library for any number of Dragon creature cards, put them onto the battlefield, then shuffle.\nLoyalty: 4'.replace('\nLoyalty: 4', '')));
   check('Hulk-style trigger by hand', !mk('Test Hulk', 'Creature — Golem', 'When this creature dies, search your library for any number of creature cards with total mana value 6 or less, put them onto the battlefield, then shuffle.'));
   check('a plain one-card search still reads', mk('Test Tutor', 'Artifact', '{2}, {T}: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.'));
 });
@@ -419,5 +419,10 @@ run('+1/+1 counter scope', () => {
   const t = setup(); const a = put(t, 0, BEAR), b = put(t, 0, BIG); a.counters = { '+1/+1': 1 }; b.counters = { charge: 2 };
   const ids = candidatesFor(t.game, { kind: 'target', bind: 't', scope: 'target creature with a +1/+1 counter on it' }, t.P(0)).map(o => o.id ?? o.instanceId ?? o);
   check('the creature with a +1/+1 counter only', ids.includes(a.instanceId) && !ids.includes(b.instanceId), JSON.stringify(ids));
+});
+section('batch 101 review: Conduit of Ruin stays by hand (its cast trigger compiles to no effects)');
+run('Conduit of Ruin', () => {
+  const d = scryfallToDefinition({ name: 'Conduit of Ruin', type_line: 'Creature — Eldrazi', oracle_text: 'When you cast this spell, you may search your library for a colorless creature card with mana value 7 or greater, reveal it, then shuffle and put that card on top.\nThe first creature spell you cast each turn costs {2} less to cast.', mana_cost: '{6}', cmc: 6, colors: [], color_identity: [], power: '5', toughness: '5', legalities: { commander: 'legal' } });
+  check('by hand', !analyzeDefinitionSupport(d).fullyAutomated);
 });
 done();

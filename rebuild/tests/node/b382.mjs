@@ -181,11 +181,9 @@ section('riders and unread wordings are not run by the plain search');
 {
   const text = '{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn.';
   const d = scryfallToDefinition(card('Wishclaw Talisman', 'Artifact', text));
-  check('Wishclaw Talisman is by hand (the control change would be dropped)', !analyzeDefinitionSupport(d).fullyAutomated);
+  check('Wishclaw Talisman reads since batch 101 (the control change is applied, b211A-give)', analyzeDefinitionSupport(d).fullyAutomated);
   for (const s of [
     'a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.',
-    'a green creature card, put it onto the battlefield, then shuffle.',
-    'a creature card with mana value X or less, put it onto the battlefield, then shuffle.',
     'an Equipment card, put it onto the battlefield, attach it to a creature you control, then shuffle.',
     'up to four land cards with different names and reveal them.',
     'a Gate card, put it onto the battlefield, then shuffle. If you control ten or more Gates with different names, you win the game.'
