@@ -10,6 +10,7 @@
 //   scry/surveil, loyalty abilities, life lost per player, damage to players, sacrificed type lines, cards put into graveyards,
 //   counters put on permanents) and the previous turn's tally is kept as game.prevTurnTally.
 // - "you control …": a descriptor (parseDescB113) with riders ("with a +1/+1 counter on it", "named X", "other than this …").
+import { noteCombatB211C } from './effects-b211C.js';   // b211C
 import { numberFromText, locateCardInGame, definitionFor, parseCondition, conditionHolds as conditionHoldsAny, moveCard } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
 import { parseDescB113, fitsTypeLineB113, normalizeSelfB113 } from './effects-b113.js';
@@ -277,6 +278,7 @@ function parseConditionB114One(t0) {
 
 // ---- tallies kept for batch 1 (called from triggers.js tallyTurn for every event) ----
 export function tallyB114(game, event) {
+  noteCombatB211C(game, event);   // b211C: who was dealt combat damage this turn, and by what
   const type = event?.type, turn = turnNo(game);
   if (!game.b114Tally || game.b114Tally.turn !== turn) { if (game.b114Tally) game.prevB114Tally = game.b114Tally; game.b114Tally = { turn, active: game.activePlayerId || null }; }
   const t = game.b114Tally, bump = (k, id, n = 1) => { if (!id) return; t[k] = t[k] || {}; t[k][id] = Number(t[k][id] || 0) + Number(n); };

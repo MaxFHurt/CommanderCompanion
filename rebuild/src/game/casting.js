@@ -17,6 +17,7 @@ import { flashbackLifeB191A } from '../engine/effects-b191A.js';   // b191A
 import { flashbackReductionB207C } from '../engine/effects-b207C.js';   // b207C
 import { cantPlayEntry, costEntry } from '../engine/entry.js';
 import { castLockB144B } from '../engine/effects-b144B.js';   // b144B
+import { castLockB211C } from '../engine/effects-b211C.js';   // b211C
 import { castLockB192A } from '../engine/effects-b192A.js';   // b192A
 import { nameLockB193B } from '../engine/effects-b193B.js';   // b193B
 import { handLockB180A } from '../engine/effects-b180A.js';   // b180A
@@ -509,6 +510,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     { const why = mode.faceDown ? null : cantPlayEntry(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // names, types and numbers chosen as a permanent entered (entry.js)
     { const why = handLockB180A(game, player, card); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b180A: Avatar's Wrath
     { const why = castLockB144B(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b144B: Moonhold, Sphinx's Decree
+    { const why = castLockB211C(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b211C: Hope of Ghirapur
     { const why = mode.faceDown ? null : castLockB192A(game, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b192A: Single Combat
     { const why = mode.faceDown ? null : nameLockB193B(game, player, def); if (why) { result.legal = false; result.reasons = [why, ...(result.reasons || [])]; } }   // b193B: Reflector Mage
     const lock = (game.castLocks || []).find(l => l.turn === game.turnNumber && l.playerIds.includes(player.playerId) && !(l.noncreature && /\bCreature\b/i.test(def?.typeLine || '')) && !(l.onlyInstantSorcery && !/\b(?:Instant|Sorcery)\b/i.test(def?.typeLine || '')) && !(l.onlyCreature && !/\bCreature\b/i.test(def?.typeLine || '')));   // b138B: Abeyance   // b144C: Cease-Fire (creature spells only)

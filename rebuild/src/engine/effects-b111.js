@@ -2,6 +2,7 @@
 // tried last (from compileB110Clause), compileB111Sequence from compileB110Sequence, applyB111 runs the effect kinds made here
 // (from applyB110) and gatherB111 asks the requirement kinds made here (from gatherB110). Most wordings are read as an instruction
 // the game already runs; every choice stays with the player who makes it.
+import { shieldFitsB211C } from './effects-b211C.js';   // b211C
 import { shieldFitsB210B } from './effects-b210B.js';   // b210B
 import { shieldFitsB196A } from './effects-b196A.js';   // b196A
 import { shieldFitsB200C } from './effects-b200C.js';   // b200C
@@ -27,6 +28,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 
 /** Damage prevention shields made here: "to creatures" / "by creatures your opponents control" (Forfend, Thwart the Enemy). */
 export function shieldFitsB111(game, shield, targetId, sourceId, combat = false) {
+  if (shield.b211C && !shieldFitsB211C(game, shield, targetId, sourceId)) return false;   // b211C: Comeuppance
   if (shield.b210B && !shieldFitsB210B(game, shield, targetId)) return false;   // b210B: Shadowbane, Reverberation
   if (shield.b196Aexcept && !shieldFitsB196A(game, shield, sourceId, combat)) return false;   // b196A: Terrifying Presence (combat damage by other creatures)
   if (shield.b201A && game.combatState?.shieldB201A !== shield.b201A) return false;   // b201A: Sewers of Estark (this combat only)

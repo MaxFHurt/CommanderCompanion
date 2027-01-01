@@ -285,6 +285,7 @@ import { wholeB209A, applyB209A, replaceDiscardB209A } from './effects-b209A.js'
 import { wholeB209B, applyB209B } from './effects-b209B.js';   // b209B
 import { wholeB209C, applyB209C } from './effects-b209C.js';   // b209C
 import { wholeB210A, applyB210A, doomedB210A } from './effects-b210A.js';   // b210A
+import { wholeB211C, applyB211C, preventedB211C } from './effects-b211C.js';   // b211C
 import { wholeB210B, applyB210B, noteDamageB210B, preventedB210B, tickB210B } from './effects-b210B.js';   // b210B
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
@@ -1074,6 +1075,7 @@ function preventDamageB210B(game, targetId, amount, sourceId) { let left = Math.
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: the damage is dealt to the redirect target instead
   if (shield.b207A) preventedB207A(game, shield, used, queueB207A);   // b207A: Awe Strike
   if (shield.b210B) preventedB210B(game, shield, sourceId, used);   // b210B
+  if (shield.b211C) preventedB211C(game, shield, sourceId, used);   // b211C: Comeuppance
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 // Last-known information about the card an effect just moved, for follow-up sentences such as
 // "Its controller gains life equal to its power."
@@ -1586,6 +1588,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b206C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB206C(game, controllerId, effect, bindings, notes, (fx, extra) => notes.push(...applyEffectsUnsafe(game, controllerId, fx, extra ? { ...bindings, ...extra } : bindings))); continue; }   // b206C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b207A-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB207A(game, controllerId, effect, bindings, notes, e => emit(bindings, e), fx => notes.push(...applyEffectsUnsafe(game, controllerId, fx, bindings))); continue; }   // b207A
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b207B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB207B(game, controllerId, effect, bindings, notes, e => emit(bindings, e), (fx, extra) => notes.push(...applyEffectsUnsafe(game, controllerId, fx, extra ? { ...bindings, ...extra } : bindings))); continue; }   // b207B
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b211C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB211C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b211C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b207C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB207C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b207C
@@ -4717,6 +4720,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w97C = typeof text === 'string' ? wholeB207C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w97C) return w97C; }   // b207C
   { const w10A = typeof text === 'string' ? wholeB210A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w10A) return w10A; }   // b210A
   { const w09C = typeof text === 'string' ? wholeB209C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w09C) return w09C; }   // b209C
+  { const w11C = typeof text === 'string' ? wholeB211C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w11C) return w11C; }   // b211C
   { const w10B = typeof text === 'string' ? wholeB210B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w10B) return w10B; }   // b210B
   { const w08A = typeof text === 'string' ? wholeB208A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w08A) return w08A; }   // b208A
   { const w09A = typeof text === 'string' ? wholeB209A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w09A) return w09A; }   // b209A

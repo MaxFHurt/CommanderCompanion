@@ -168,7 +168,7 @@ export function castLockB192A(game, def) {
 const PERMANENT = /\b(?:Artifact|Creature|Enchantment|Land|Planeswalker|Battle)\b/;
 const isAura = d => /\bAura\b/.test(subLine(d));
 /** Permanents this Aura card could be attached to if `pid` put it onto the battlefield (its Enchant line and protection). */
-function auraHosts(game, card, pid) {
+export function auraHosts(game, card, pid) {
   const def = definitionFor(game, card), who = playerOf(game, pid);
   return candidatesFor(game, { kind: 'choose-permanent', scope: `target ${enchantTarget(def)}` }, who, card).filter(r => {
     const h = onField(game, r.id);
@@ -176,7 +176,7 @@ function auraHosts(game, card, pid) {
   });
 }
 /** The host of every Aura among `cards`, chosen by the player who puts it onto the battlefield, before anything moves. */
-function askHosts(game, cards, pid, key, choose) {
+export function askHosts(game, cards, pid, key, choose) {
   const hosts = {};
   for (const c of cards.filter(x => isAura(definitionFor(game, x)))) {
     const rows = auraHosts(game, c, pid);
@@ -185,7 +185,7 @@ function askHosts(game, cards, pid, key, choose) {
   return hosts;
 }
 /** Put these cards onto the battlefield at once, each under `ctrlFor(card)`. An Aura with nothing to enchant stays where it is. */
-function enterAll(game, ids, ctrlFor, hosts, notes, events) {
+export function enterAll(game, ids, ctrlFor, hosts, notes, events) {
   const moved = [];
   for (const id of ids) {
     const h = locateCardInGame(game, id); if (!h) continue;
@@ -204,7 +204,7 @@ const creatureTypesOf = d => (/\b(?:Creature|Kindred)\b/.test(head(d)) ? subLine
 const hasType = (d, t) => (d?.keywords || []).includes('Changeling') || creatureTypesOf(d).includes(t);
 
 /** Can this Aura or Equipment be attached to that permanent or player? */
-function canAttach(game, card, dest) {
+export function canAttach(game, card, dest) {
   const d = definitionFor(game, card), h = onField(game, dest), who = playerOf(game, dest);
   if (/\bEquipment\b/.test(subLine(d))) return !!h && isType(definitionFor(game, h.card), 'Creature') && !protectedFrom(game, h.card, { ...card, ...d });
   if (!isAura(d)) return false;

@@ -1,4 +1,5 @@
 import { combatPreventsB204A } from './effects-b204A.js';   // b204A
+import { preventedB211C } from './effects-b211C.js';   // b211C
 import { preventedB195B } from './effects-b195B.js';   // b195B
 import { burstSizeB198B } from './effects-b198B.js';   // b198B
 import { grantedToxicB197A, gimliIndestructibleB197A } from './effects-b197A.js';   // b197A
@@ -584,6 +585,7 @@ function combatPreventB210B(game, targetId, amount, sourceId) { let left = Math.
   if (shield.b207A) preventedB207A(game, shield, used, queueB207A);   // b207A: Awe Strike
   if (shield.b179B) queueRedirectB179B(game, shield, used, sourceId);   // b179B: redirected damage (flushed below)
   if (shield.b210B) preventedB210B(game, shield, sourceId, used);   // b210B
+  if (shield.b211C) preventedB211C(game, shield, sourceId, used);   // b211C: Comeuppance
   if (shield.countersB190A && card) { card.counters = card.counters || {}; card.counters[shield.countersB190A] = Number(card.counters[shield.countersB190A] || 0) + used; }   // b203A: Test of Faith / Gatta and Luzzu against combat damage too
 } game.damagePrevention = (game.damagePrevention || []).filter(s => Number(s.amount || 0) > 0); flushRedirectB179B(game); return left; }
 function applyQueue(game, queue, events, onEvent) {
