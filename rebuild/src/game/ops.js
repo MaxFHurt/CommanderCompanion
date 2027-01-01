@@ -177,7 +177,7 @@ export function effectRunsByItself(text, sourceName = 'Card') {
  */
 function announceTargets(game, player, reqs, bindings, sourceId, kind) {
   const ids = [];
-  for (const r of reqs || []) if (!r.noAnnounceB210A /* b210A: a player only chosen */ && ['target', 'player', 'multi-target', 'graveyard-target', 'stack-target', 'linked-target'].includes(r.kind)) ids.push(...[].concat(bindings[r.bind] || []));
+  for (const r of reqs || []) if (!r.noAnnounceB210A /* b210A: a player only chosen */ && (r.b211Btargets /* b211B: a target chosen by a custom pick */ || ['target', 'player', 'multi-target', 'graveyard-target', 'stack-target', 'linked-target'].includes(r.kind))) ids.push(...[].concat(bindings[r.bind] || []));
   let crime = false;
   const batchB122C = `tb:${game.b122Batch = (game.b122Batch || 0) + 1}`;   // b122C: one spell or ability announcing its targets (Leyline of Combustion)
   for (const id of new Set(ids.filter(x => typeof x === 'string'))) {

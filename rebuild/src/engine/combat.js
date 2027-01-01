@@ -482,6 +482,8 @@ export function cardHasKeyword(card, def, name, game = null) {
           }
           // b202C: "Each artifact creature you control has melee, trample, and haste." (Depthshaker Titan) was never applied.
           if (/^Each artifact creature you control has melee, trample, and haste\.?$/i.test(line.trim()) && ['melee', 'trample', 'haste'].includes(low) && /\bArtifact\b/.test(String(definition(game, card)?.typeLine || '')) && /\bCreature\b/.test(String(definition(game, card)?.typeLine || ''))) return true;
+          // b211B: "Creatures you control that are enchanted or equipped have double strike." (Halvar, God of Battle) was never applied.
+          if (low === 'double strike' && /^Creatures you control that are enchanted or equipped have double strike\.?$/i.test(line.trim())) { if (/\bCreature\b/.test(String(definition(game, card)?.typeLine || '')) && (game.players || []).some(q => (q.deck?.battlefield || []).some(x => x.attachedTo === card.instanceId && !x.phasedOut && /\b(?:Aura|Equipment)\b/.test(String(definition(game, x)?.typeLine || ''))))) return true; continue; }
           // b198B: "Attacking creatures you control have first strike." (Stensia Masquerade) was never applied.
           { const at = line.trim().match(/^Attacking creatures you control have (flying|first strike|double strike|deathtouch|haste|lifelink|menace|trample|vigilance|indestructible)\.?$/i);
             if (at && at[1].toLowerCase() === low && (game.combatState?.attackers || []).some(x => x.instanceId === card.instanceId)) return true; }

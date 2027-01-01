@@ -576,6 +576,8 @@ export function canCopyB192C(game, player, playCheck) {
   const top = (game.stack || [])[(game.stack || []).length - 1];
   if (!player || top?.kind !== 'spell' || !top.card) return false;
   const line = head(definitionFor(game, top.card)).toLowerCase();
+  // b211B: an untapped Lithoform Engine answers its controller's own spell (without this the caster never holds priority).
+  if (top.controllerId === player.playerId && (player.deck?.battlefield || []).some(c => !c.tapped && !c.phasedOut && definitionFor(game, c)?.name === 'Lithoform Engine')) return true;
   return (player.deck?.hand || []).some(c => {
     const d = definitionFor(game, c), m = isType(d, 'Instant') && String(d?.oracleText || '').match(/\bcopy target ((?:[a-z]+ )*?)spell\b( you control)?/i);
     if (!m || (m[2] && top.controllerId !== player.playerId)) return false;

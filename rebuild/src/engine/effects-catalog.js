@@ -31,6 +31,7 @@ import { gatherB164B } from './effects-b164B.js';   // b164B
 import { gatherB165B } from './effects-b165B.js';   // b165B
 import { gatherB167C } from './effects-b167C.js';   // b167C
 import { gatherB181C } from './effects-b181C.js';   // b181C
+import { gatherB211B } from './effects-b211B.js';   // b211B
 import { gatherB186B } from './effects-b186B.js';   // b186B
 import { gatherB187B } from './effects-b187B.js';   // b187B
 import { gatherB168A } from './effects-b168A.js';   // b168A
@@ -982,6 +983,7 @@ export function gatherCatalogRequirement(game, ctx, req, bindings, ask, key, tit
   if (gatherB165B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b165B: Phyrexian Obliterator
   if (gatherB167C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b167C: Show and Tell
   if (gatherB181C(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b181C
+  if (gatherB211B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b211B
   if (gatherB186B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b186B
   if (gatherB187B(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b187B
   if (gatherB171A(game, ctx, req, bindings, ask, key, title, base, util)) return true;   // b171A: Starseer Mentor, Legate Lanius
