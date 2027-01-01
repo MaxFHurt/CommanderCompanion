@@ -402,6 +402,7 @@ suite time), change only what the numbers point to, and prove each step with the
 
 ## Done (recent, newest first)
 - **Version 1.0.35 (build 164, Deck Builder 266), 28 Dec:** Every menu screen works upright; Profile shows every tool on a phone. Details and tests: PROGRESS.md.
+- **Version 1.0.49 (build 178, Deck Builder 280), 1 Jan:** card batch 102, "for each" mana abilities fixed.
 - **Version 1.0.48 (build 177, Deck Builder 279), 1 Jan:** card batch 101, plan picture in Build a deck, Deadpool replays (UP.swapSac 1).
 - **Version 1.0.47 (build 176, Deck Builder 278), 1 Jan:** hotfix: Deadpool decks open again (hqwb41).
 - **Version 1.0.46 (build 175, Deck Builder 277), 31 Dec:** card batches 99-100 (049nky), worst-card upgrades (5solgq), multicolor lands (io0cop), no freeze on open (cfbc1x), owned cards in other decks (pamvs6), discard plans (p776rh).
