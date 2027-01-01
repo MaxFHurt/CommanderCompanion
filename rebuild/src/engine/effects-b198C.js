@@ -120,6 +120,7 @@ export function attackTaxB198C(game, card, defenderId, targetId = null) {
     }
   }
   for (const e of game.b198CTax || []) {
+    if (e.block) continue;   // b214B: War Cadence taxes blocks
     if (e.turnOnly != null && e.turnOnly !== game.turnNumber) continue;
     if (e.scope !== 'all' && !(e.owner === defenderId && (atPlayer || (e.scope === 'you-pw' && atWalker)))) continue;
     add(sum, { generic: e.generic, life: e.life }, e.name);
@@ -138,6 +139,7 @@ export function blockTaxB198C(game, card) {
     const def = nowDef(game, src);
     for (const l of lines(def)) { const m = l.match(NO_BLOCK_WHILE_ATTACKING); if (m) add(sum, costOf(m[1], 1), def.name); }
   }
+  for (const e of game.b198CTax || []) if (e.block && e.turnOnly === game.turnNumber) add(sum, { generic: e.generic }, e.name);   // b214B: War Cadence
   ownTaxes(game, card, sum, 'block');
   return sum;
 }
@@ -146,6 +148,7 @@ export function blockTaxB198C(game, card) {
 export function attackBanB198C(game, card, defenderId, targetId = null) {
   if (targetId) return null;
   const defender = alive(game).find(p => p.playerId === defenderId);
+  if ((game.b214Bban || []).some(e => e.turn === game.turnNumber && e.defender === defenderId && e.attacker === card?.controllerId)) return `Web of Inertia: those creatures can’t attack ${defender?.displayName} this turn.`;   // b214B
   for (const src of defender?.deck?.battlefield || []) {
     const def = nowDef(game, src);
     for (const l of lines(def)) {
