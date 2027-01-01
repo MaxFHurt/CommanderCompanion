@@ -168,18 +168,19 @@ function planMenuHtml(id, act, cat, on, role, count, picks) {
 function stratMenuHtml(id, act, cat, on, role, count, picks) {
   return cat
     .map(g => {
-      const rows = g.items.map(x => Object.assign({sel: on(x)}, x)),
+      // what a picked plan covers is no pick of its own (planHas)
+      const rows = g.items.map(x => Object.assign({sel: on(x)}, x)).filter(x => x.sel || !planHas(picks, x.k)),
         n = rows.filter(x => x.sel).length;
-      return (
+      return !rows.length ? '' : (
         '<details class="setgrp stratgrp" id="' + id + '-' + g.id + '"><summary><b>' + esc(g.label) + '</b>' + (n ? ' <span class="chip gold">' + n + ' picked</span>' : '') +
-        '<small class="note">' + esc(g.items.map(x => x.label.replace(/ \(.*/, '')).join(', ')) + '</small></summary><div class="stratlist">' +
+        '<small class="note">' + esc(rows.map(x => x.label.replace(/ \(.*/, '')).join(', ')) + '</small></summary><div class="stratlist">' +
         rows
           .map(x => {
             const does = sumRead(x.k, '').does,
               n = count ? count(x) : 0,
               pk = isPackAim(x.k),
               core = pk ? packCore(packId(x.k)) : x.k,
-              more = pk ? 'Brings: ' + packBrings(x.k).join('; ') + '.' : packCovers(picks, x.k) ? 'Already part of ' + aimLabel(packCovers(picks, x.k)).replace(/ \(.*/, '') + '. Add it for more of these cards.' : '',
+              more = pk ? 'Brings: ' + packBrings(x.k).join('; ') + '.' : '',
               also = [core].concat(stratTags(core), STRAT_ALSO[core] || []).join(' ').replace(/-/g, ' ');
             return (
               '<button class="stratopt' + (x.sel ? ' on' : '') + '" data-act="' + act + '" data-v="' + esc(x.sel || x.aim) + '" data-s="' + esc(also) + '" aria-pressed="' + !!x.sel + '"><b>' +
