@@ -47,6 +47,7 @@ import {
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
+import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
@@ -1940,6 +1941,7 @@ function runResolve(game, op, ask) {
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB212B(game, top, player, bindings, ask);   // b212B
+  gatherB212C(game, top, player, bindings, ask);   // b212C
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
