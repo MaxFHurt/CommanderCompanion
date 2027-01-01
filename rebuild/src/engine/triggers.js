@@ -43,6 +43,7 @@ import { b125cTriggerMatch, WORDING_B125C, PROBE_EVENTS_FAST_B125C, PROBE_VARIAN
 import { b124cTriggerMatch, WORDING_B124C, PROBE_EVENTS_FAST_B124C, PROBE_VARIANTS_B124C } from './effects-b124C.js';   // b124C
 import { b123cTriggerMatch, PROBE_EVENTS_B123C, normalizeTriggerB123C } from './effects-b123C.js';   // b123C
 import { b122cTriggerMatch, noteB122C, PROBE_EVENTS_B122C, PROBE_VARIANTS_B122C, WORDING_B122C, PROBE_EVENTS_FAST_B122C } from './effects-b122C.js';   // b122C
+import { highestRollB213B } from './effects-b213B.js';   // b213B
 import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C, PROBE_VARIANTS_B121C, WORDING_B121C, PROBE_EVENTS_FAST_B121C } from './effects-b121C.js';   // b121C
 import { noteB144A } from './effects-b144A.js';   // b144A
 import { noteB163C } from './effects-b163C.js';   // b163C
@@ -326,6 +327,7 @@ function generalMatch(game, row, t, event) {
   { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
   { const c = b166cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b166C: Soaring Lightbringer "Whenever you attack a player"
   { const c = b177bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b177B: No Quarter (lesser power), "Whenever you collect evidence"
+  if (/^Whenever you roll a die's highest natural result$/i.test(t)) return highestRollB213B(event, row.player.playerId);   // b213B: Netherese Puzzle-Ward
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
   { const c = b159cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b159C: Kaust (turned face up this turn)

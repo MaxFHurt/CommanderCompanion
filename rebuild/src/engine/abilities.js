@@ -281,7 +281,7 @@ export function analyzeDefinitionSupport(definition) {
     report.unsupported.push('Other: a companion whose other lines are not all read (batch 95 review: Lurrus, Zirda, Obosh, Kaheera, Jegantha)');
   if (definition?.name === 'Glorfindel, Dauntless Rescuer') report.unsupported.push('Other: the scry trigger\'s modes (must be blocked / one blocker) are not read');   // batch 95 review: compiled to nothing
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
-  if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */) {   // b118C: only tables that could not be folded
+  if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */ && definition?.name !== "Danse Macabre" /* b213B: effects-b213B.js reads its table */) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
     for (const t of report.triggers) if (t.supported && ROLL.test(t.effect || '')) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
     for (const a of report.activated) if (a.supported && ROLL.test(a.ability?.effect || a.ability?.text || '')) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
