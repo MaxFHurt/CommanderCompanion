@@ -1839,7 +1839,7 @@ function genConfirm(n) {
     '</div>' +
     '<div id="gc-strat"' + (st.themes.length ? '' : ' hidden') + '><span class="lab">Strategy it will follow</span><div class="row">' +
     st.themes
-      .map(k => '<span class="chip gold">' + (k === 'tribal' ? st.tribe + ' tribal' : THEMES[k].label) + '</span>')
+      .map(k => '<span class="chip gold">' + esc(aimLabel(k, st.tribe)) + '</span>')
       .join('') +
     '</div></div>' +
     '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="gen-pick-ok" data-n="' +
@@ -2251,7 +2251,7 @@ function openSeed() {
       (I.colors.length
         ? I.colors.map(k => '<i class="pip p' + k + '">' + k + '</i>').join('')
         : '<span class="chip">Colorless</span>') +
-      I.aims.map(k => '<span class="chip gold">' + THEMES[k].label + '</span>').join('') +
+      I.aims.map(k => '<span class="chip gold">' + esc(aimLabel(k)) + '</span>').join('') +
       '</div></div>' +
       ownToggle('seed') +
       '<div class="mscroll"><div class="grp"><span class="lab">Commanders that fit · pick one to build the deck</span>' +

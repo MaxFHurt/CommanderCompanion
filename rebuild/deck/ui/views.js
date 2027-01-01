@@ -774,7 +774,7 @@ function aimPanel(d, ctx) {
         '<div class="row">' +
         (ctx.cmdThemes.length
           ? ctx.cmdThemes
-              .map(k => '<span class="chip gold">' + (k === 'tribal' ? ctx.cmdTribe + ' tribal' : THEMES[k].label) + '</span>')
+              .map(k => '<span class="chip gold">' + esc(aimLabel(k, ctx.cmdTribe)) + '</span>')
               .join('')
           : '<span class="note">No built-in strategy detected. Your aims decide the direction.</span>') +
         '</div>';

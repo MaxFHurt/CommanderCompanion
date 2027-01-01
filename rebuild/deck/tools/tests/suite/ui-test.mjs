@@ -583,6 +583,18 @@ const lag = await page.evaluate(async () => { const out = {}; S.syncRecs = false
   out.sky = $('#sky').width; d.versions = [{at: 1, cards: d.cards}]; out.copy = 'versions' in deckCopy(d); out.kept = d.versions.length === 1; delete d.versions; return out; });
 T('UI-LAG-01', 'The page stays free: the reference builds and the swap measurements run on the background cores and give the same score, power and upgrades as the page alone; the hidden sky is not painted', lag.says && lag.page.ref === 0 && lag.page.str === 0 && lag.page.batch === 0 && lag.rows > 0 && lag.same && lag.alone && lag.sky === 0 && !lag.copy && lag.kept, JSON.stringify(lag));
 } catch (e) { QUIET = false; T('UI-LAG-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-SWAPCMD-01')) { try { if (SHARD) await RESET();
+// Owner, 1 Jan: "My maximum chaos deck won't open". Deadpool, Trading Card's own strategy (engine/textswap.js SWAP_THEMES) is a pick, not one of THEMES,
+// and the Build panel looked its name up in THEMES only: every deck he leads threw while it was drawn. Opened by its tile, each tab draws; so does the box that confirms him for a new deck.
+const sw = await page.evaluate(() => { const out = {tabs: {}}, N = 'Deadpool, Trading Card', d = newDeck({name: 'Swap test', commander: N, aims: ['reanimator', 'lifegained'], aimLocked: true, cards: [{n: 'Sol Ring', q: 1}, {n: 'Swamp', q: 20}, {n: 'Mountain', q: 15}]}, true);
+  out.bad = LIB.filter(c => canLead(c)).flatMap(c => detectStrategy(c).themes.filter(k => aimLabel(k, 'X') === k).map(k => c.n + ':' + k));
+  S.draft = null; S.profile.decks.unshift(d); S.view = 'decks'; S.open = false; render(); handleAct('open-deck', d.id);
+  out.panel = document.querySelector('.aimp').textContent.includes(aimLabel('reanimator'));
+  for (const t of ['list', 'stats', 'up', 'health', 'hist', 'buy', 'build']) { S.tab = t; render(); out.tabs[t] = document.querySelector('#main').innerText.length > 200; }
+  genConfirm(N); out.confirm = document.querySelector('#gc-strat').textContent.includes(aimLabel('reanimator')); $('#modal').hidden = true;
+  S.profile.decks = S.profile.decks.filter(x => x !== d); S.open = false; S.tab = null; render(); return out; });
+T('UI-SWAPCMD-01', 'A deck led by a commander that exchanges its text box (Deadpool, Trading Card) opens and every tab draws; every commander’s strategy has a name', sw.panel && sw.confirm && !sw.bad.length && Object.values(sw.tabs).every(Boolean), JSON.stringify(Object.assign({}, sw, {bad: sw.bad.slice(0, 5)})));
+} catch (e) { QUIET = false; T('UI-SWAPCMD-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-LOAD-01')) { try { if (SHARD) await RESET();
 // Owner, 31 Dec: "some lag when opening decks for the first time today and reloading upgrades ... it acts like the app crashed. Pop up loading messages when loading".
 // A deck opened before the cards are read is drawn without reading them all, says what it is doing in the loading box, which takes no tap, and lists its upgrades when done;
