@@ -15,6 +15,7 @@ import { noteB208B } from './effects-b208B.js';   // b208B
 import { entryCountersB195B, triggerMatchB195B, WORDING_B195B } from './effects-b195B.js';   // b195B
 import { triggerMatchB190C, WORDING_B190C, tallyB190C, dueB190C } from './effects-b190C.js';   // b190C
 import { tallyB181C } from './effects-b181C.js';   // b181C
+import { tallyB212B, alaniaB212B, attackTapB212B } from './effects-b212B.js';   // b212B
 import { partnerFitsB147B } from './effects-b147B.js';   // b147B
 import { castFitsB197A, partnerFitsB197A, delayFitsB197A, returnedB197A } from './effects-b197A.js';   // b197A
 import { castFitsB198A } from './effects-b198A.js';   // b198A
@@ -793,6 +794,7 @@ function triggerMatches(game, row, ability, event) {
     return true;
   }
   if (event.type === 'tapped') {
+    if (event.forMana && /tapped for mana/i.test(t)) return false;   // b212B: those have their own 'tapped-for-mana' event
     if (!/^(?:When|Whenever).*(?:becomes tapped|is tapped)/i.test(t))
       return false;
     if (/first time/i.test(t) && Number(event.tapNumberThisTurn || 0) !== 1)
@@ -867,6 +869,10 @@ export function collectTriggers(game, event) {
     for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? parseTriggeredAbilities(row.definition).filter(a => /^if this card is suspended, remove a time counter from it\.?$/i.test(String(a.effect || '').trim()) || /^if this card is suspended, that player may put a time counter on this card\.?$/i.test(String(a.effect || '').replace(/\s*\([^()]*\)/g, '').trim()) /* b200B: Pardic Dragon */) /* b193C: Deep-Sea Kraken's own line works while suspended */ : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
       if (!ability.builtin && !triggerMatches(game, row, ability, event))
         continue;
+      if (!ability.builtin && event.type === 'spell-cast' && alaniaB212B(game, ability.effect, event) === false)
+        continue;   // b212B: Alania's "if it's the first …"
+      if (!ability.builtin && attackTapB212B(ability.effect, event))
+        continue;   // b212B: Verity Circle "if it isn't being declared as an attacker"
       if (!ability.builtin && !row.card.suspended && /^if this card is suspended,/i.test(String(ability.effect || '').trim()))
         continue;   // b193C: an intervening "if this card is suspended" (Deep-Sea Kraken on the battlefield does not trigger)
       if (!ability.builtin && maxSpeedBlockedB155C(game, row, ability))
@@ -961,6 +967,7 @@ function tallyTurn(game, event) {
   tallyB138A(game, event);   // b138A: Ennis
   tallyB139A(game, event);   // b139A: Twilight Shepherd
   tallyB181C(game, event);   // b181C: Gollum, Obsessed Stalker
+  tallyB212B(game, event);   // b212B: Faramir, Alania
   tallyB190C(game, event);   // b190C: Urza's Miter
   if (!['dies', 'draw', 'discard', 'token-created', 'enters-battlefield', 'attacks', 'sacrificed', 'put-into-graveyard', 'counter-added', 'zone-change', 'mill', 'combat-damage-player', 'combat-damage-creature', 'damage-player', 'damage-permanent', 'spell-cast', 'leaves-battlefield'].includes(type)) return;
   if (type === 'zone-change' && !(event.to === 'exile' && event.from === 'battlefield')) return;
