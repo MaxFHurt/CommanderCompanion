@@ -2,6 +2,7 @@ import { excessB214A, DONAL_TRIGGER_B214A, donalFitsB214A, triggerB214A } from '
 import { effectiveToughness, cardHasKeyword } from './combat.js';   // b214A
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
 import { dueB214C } from './effects-b214C.js';   // b214C
+import { noteB215C, triggerMatchB215C, triggerKnownB215C } from './effects-b215C.js';   // b215C
 import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
 import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { noteB204C } from './cases-b204C.js';   // b204C
@@ -171,7 +172,7 @@ export function parseTriggeredAbilities(definition) {
   if (current)
     out.push(current);
   // The trigger ends at the first comma that does not continue a list ("Whenever you cast an Aura, Equipment, or Vehicle spell, …").
-  const triggerComma = line => { const pairs = line.indexOf(', or casts their second spell each turn,'); if (pairs >= 0) return pairs + ', or casts their second spell each turn'.length; let at = line.indexOf(','); /* b118A: a list of exclusions ("a noncreature, nonland card") does not end the trigger */ for (const nm of String(definition?.name || '').split(' // ')) { const ni = nm.includes(',') ? line.indexOf(nm) : -1; if (ni >= 0 && ni < at && ni + nm.length > at) at = line.indexOf(',', ni + nm.length); }   /* build 110: a comma inside the card's own name ("Whenever Cecily, Haunted Mage attacks") does not end the trigger */ while (at >= 0 && !/\b(?:spells?|enters|dies|attacks)$/i.test(line.slice(0, at)) && (/^\s*(?:(?:or|and|and\/or)\s|[A-Za-z-]+,)/.test(line.slice(at + 1)) || (/\bnon[a-z]+$/i.test(line.slice(0, at)) && /^\s*non-?[a-z]+ /i.test(line.slice(at + 1))) || (/\bmana value \d+(?:, \d+)*$/i.test(line.slice(0, at)) && /^\s*\d+(?:,|\s+or\b)/i.test(line.slice(at + 1))))) at = line.indexOf(',', at + 1); return at; };   /* b130B: "mana value 4, 5, or 6," is one list */
+  const triggerComma = line => { const pathB215C = ', double strike, vigilance, and/or haste,'; if (line.startsWith('Whenever you attack with at least two creatures that have first strike' + pathB215C)) return line.indexOf(pathB215C) + pathB215C.length - 1;   /* b215C: Path of Mettle's keyword list */ const pairs = line.indexOf(', or casts their second spell each turn,'); if (pairs >= 0) return pairs + ', or casts their second spell each turn'.length; let at = line.indexOf(','); /* b118A: a list of exclusions ("a noncreature, nonland card") does not end the trigger */ for (const nm of String(definition?.name || '').split(' // ')) { const ni = nm.includes(',') ? line.indexOf(nm) : -1; if (ni >= 0 && ni < at && ni + nm.length > at) at = line.indexOf(',', ni + nm.length); }   /* build 110: a comma inside the card's own name ("Whenever Cecily, Haunted Mage attacks") does not end the trigger */ while (at >= 0 && !/\b(?:spells?|enters|dies|attacks)$/i.test(line.slice(0, at)) && (/^\s*(?:(?:or|and|and\/or)\s|[A-Za-z-]+,)/.test(line.slice(at + 1)) || (/\bnon[a-z]+$/i.test(line.slice(0, at)) && /^\s*non-?[a-z]+ /i.test(line.slice(at + 1))) || (/\bmana value \d+(?:, \d+)*$/i.test(line.slice(0, at)) && /^\s*\d+(?:,|\s+or\b)/i.test(line.slice(at + 1))))) at = line.indexOf(',', at + 1); return at; };   /* b130B: "mana value 4, 5, or 6," is one list */
   return out.map((line, index) => { const comma = triggerComma(line); const trigger = comma >= 0 ? line.slice(0, comma).trim() : line; const rawEffect = comma >= 0 ? line.slice(comma + 1).trim() : ''; const oncePerTurn = /this ability triggers only once each turn/i.test(rawEffect) || (/do this only once each turn/i.test(rawEffect) && !/^look at the top card of your library\. you may cast that card without paying its mana cost\./i.test(rawEffect) && !/^you may discover X, where X is that creature's toughness\./i.test(rawEffect) /* b192B: Pantlaza too */ && !/^you may copy it, except the copy isn't legendary\./i.test(rawEffect) /* b204A: Iron Man counts the use itself */ && !/^you may copy it, except the copy is a 1\/1 Spirit/i.test(rawEffect) /* b214A: Donal too */ /* b192B: Planetarium may decline and use it later; effects-b192B.js counts the use */) || /for the first time each turn/i.test(trigger) /* b192B below */; const effect = rewriteTriggerEffectB139C(trigger, rewriteTriggerEffectB138C(trigger, rewriteTriggerEffectB137C(trigger, rawEffect.replace(/(?:^|\n)this ability triggers only once each turn\.?/ig, '').replace(/\s*Do this only once each turn\.?\s*$/i, '')    .trim())));  /* b139C */ /* b138C: Vrestin "each of them" */ /* b137C: "they" after "one or more creatures you control attack" */ const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim()); const uniquePerTurn = /choose one that (?:hasn[’']t|has not) been chosen this turn/i.test(effect); return { id: `trigger-${index}`, text: line, trigger, effect, modes, uniquePerTurn, oncePerTurn }; });
 }
 export function availableModalTriggerModes(card, trigger, turnNumber) {
@@ -340,6 +341,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB201B(game, row, t, event); if (c !== undefined) return c; }   // b201B: Infinite Authority
   { const c = triggerMatchB210B(game, row, t, event); if (c !== undefined) return c; }   // b210B: Search the City
   { const c = triggerMatchB214B(game, row, t, event); if (c !== undefined) return c; }   // b214B: Aegar, Captain Marvel
+  { const c = triggerMatchB215C(game, row, t, event); if (c !== undefined) return c; }   // b215C: Path of Mettle, Rhuk
   { const c = triggerMatchB189C(game, row, t, event); if (c !== undefined) return c; }   // b189C: Venom, Eye of Singularity, Circle of Confinement
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
@@ -1075,6 +1077,7 @@ export function queueTriggers(game, event) {
   noteB175C(game, event);   // b175C: creatures each source dealt damage to this turn (Touch of Moonglove)
   noteB190B(game, event);   // b190B: noncombat damage, blocks, The Fallen, Krovikan Vampire
   noteB200A(game, event);   // b200A: noncombat damage to permanents, lands to graveyards, upkeeps, Naya Soulbeast's counters
+  noteB215C(game, event);   // b215C: noncombat damage to players, this turn and last
   noteB163C(game, event);   // b163C: players dealt damage this turn, cards put into a graveyard from the battlefield (Antagonism, Fell Shepherd)
   noteB144A(game, event);   // b144A: which permanents dealt damage this turn (Restore the Peace)
   noteB121C(game, event);   // b121C: the owner of a spell cast
@@ -1188,6 +1191,7 @@ export function triggerCanFire(definition, ability) {
   if (/^Whenever you cast a spell that targets a creature you don['’]t control$/i.test(String(ability?.trigger || ''))) return true;   // b204B: matched in effects-b204B.js (played in tests/node/b387.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
+  if (triggerKnownB215C(ability?.trigger)) return true;   // b215C (played in tests/node/b419.mjs)
   if (triggerKnownB214B(ability?.trigger)) return true;   // b214B (played in tests/node/b415.mjs)
   if (triggerKnownB207A(ability?.trigger)) return true;   // b207A: matched in effects-b207A.js (played in tests/node/b394.mjs)
   if (triggerKnownB205B(ability?.trigger)) return true;   // b205B: matched in effects-b205B.js (played in tests/node/b390.mjs)

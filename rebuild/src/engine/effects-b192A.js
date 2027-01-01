@@ -8,6 +8,7 @@ import { goadersOf } from './rules.js';
 import { candidatesFor, protectedFrom } from '../game/requirements.js';
 import { attach, enchantTarget } from '../game/attachments.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
+import { poisonGainB215C } from './effects-b215C.js';   // b215C
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').replace(/\s*\([^()]*\)/g, '').replace(/[ \t]+/g, ' ').replace(/\u2019/g, "'").trim().replace(/\.$/, '');
@@ -485,7 +486,7 @@ export function applyB192A(game, controllerId, effect, bindings, notes, run, emi
     case 'b192A-double-player': {
       if (!me) return;
       let n = 0;
-      if (Number(me.poison || 0) > 0) { me.poison = Number(me.poison) * 2; n++; }
+      if (Number(me.poison || 0) > 0) { me.poison = Number(me.poison) + poisonGainB215C(game, me, Number(me.poison)); n++; }   /* b215C: Melira */
       // player.counters also holds the turn's tallies (cards drawn, lands played …): only the real counter kinds are doubled.
       for (const k of ['energy', 'experience', 'rad', 'ticket', 'poison']) { const v = Number(me.counters?.[k] || 0); if (v > 0) { me.counters[k] = v * 2; n++; } }
       notes.push(n ? 'Each kind of counter you have is doubled.' : 'You have no counters.');

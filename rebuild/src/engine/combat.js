@@ -39,6 +39,7 @@ import { combatPreventsB121A } from './effects-b121A.js';   // b121A
 import { redirectIdB177C } from './effects-b177C.js';   // b177C
 import { queueRedirectB179B, flushRedirectB179B } from './effects-b179B.js';   // b179B
 import { faceDownBonusB205B } from './effects-b205B.js';   // b205B
+import { poisonGainB215C } from './effects-b215C.js';   // b215C
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -617,7 +618,7 @@ function applyQueue(game, queue, events, onEvent) {
     if (hit.kind === 'player') {
       const target = hit.targetPlayer;
       if (amount > 0 && isInfect(source, sourceDef, game)) {
-        target.poison = Math.max(0, Number(target.poison || 0) + amount);
+        target.poison = Math.max(0, Number(target.poison || 0) + poisonGainB215C(game, target, amount));   // b215C: Melira
         events.push(`${target.displayName} gets ${amount} poison counter${amount === 1 ? '' : 's'} from ${sourceDef?.name || 'an attacker'}.`);
       }
       else if (amount > 0) {
@@ -631,7 +632,7 @@ function applyQueue(game, queue, events, onEvent) {
       if (ink) { try { applyEffects(game, ink.playerId, [{ ...ink.tokenPerDamage, amount: prevented }], { sourceId: null }); events.push(`${target.displayName} creates ${prevented} token${prevented === 1 ? '' : 's'}.`); } catch { /* the tokens are made by hand */ } }
       const tox = amount > 0 ? toxicValue(sourceDef) + grantedToxicB197A(source) : 0;   // b197A: granted toxic
       if (tox > 0) {
-        target.poison = Math.max(0, Number(target.poison || 0) + tox);
+        target.poison = Math.max(0, Number(target.poison || 0) + poisonGainB215C(game, target, tox));   // b215C: Melira
         events.push(`${target.displayName} gets ${tox} poison counter${tox === 1 ? '' : 's'} from toxic.`);
       }
       const cmd = commanderFor(sourcePlayer, source);

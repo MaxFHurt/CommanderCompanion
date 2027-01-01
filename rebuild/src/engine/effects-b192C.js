@@ -3,6 +3,7 @@
 // custom requirement kinds (b192C-…, gathered through effects-catalog.js); graveyard targets are b101-gy-cards with b192C.
 import { definitionFor, locateCardInGame, moveCard, isIndestructible, applyEffects } from './effects.js';
 import { effectivePower, effectiveToughness } from './combat.js';
+import { poisonGainB215C } from './effects-b215C.js';   // b215C
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/’/g, "'").replace(/ ([.,])/g, '$1').trim().replace(/\.$/, '');
@@ -526,7 +527,7 @@ export function applyB192C(game, controllerId, effect, bindings, notes, run, emi
     for (const ids of got || []) {
       for (const id of ids) {
         const pm = String(id).match(/^player\|(.+)\|poison$/);
-        if (pm) { const q = playerOf(game, pm[1]); if (q && Number(q.poison || 0) > 0) q.poison = Number(q.poison) + 1; continue; }
+        if (pm) { const q = playerOf(game, pm[1]); if (q && Number(q.poison || 0) > 0) q.poison = Number(q.poison) + poisonGainB215C(game, q, 1);   /* b215C: Melira */ continue; }
         const h = onField(game, id);
         for (const t of Object.keys(h?.card.counters || {})) if (Number(h.card.counters[t]) > 0) run([{ kind: 'counter', bind: 'b192Cx', counter: t, amount: 1 }], { b192Cx: id });
       }

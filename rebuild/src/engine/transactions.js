@@ -1102,6 +1102,7 @@ export function createTransactionEngine(game) {
         if (!hit || (hit.z !== 'hand' && !(hit.z === 'exile' && hit.card.playPermission?.playerId === player.playerId)))   // b198B: "you may play that card" for a land in exile threw here
           throw new Error('Land must be in hand');
         const [card] = hit.a.splice(hit.i, 1);
+        if (card.playPermission?.groupB181B) for (const q of game.players) for (const c of q.deck.exile || []) if (c.playPermission?.groupB181B === card.playPermission.groupB181B) delete c.playPermission;   // b215C: Unlucky Witness, one of them (a land counts too)
         delete card.playPermission; delete card.hiddenExile;   // b198B
         if (Number.isInteger(action.activeFaceIndex))
           card.activeFaceIndex = action.activeFaceIndex;
