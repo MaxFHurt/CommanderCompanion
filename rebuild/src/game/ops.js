@@ -50,6 +50,7 @@ import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
+import { gatherB213B, costB213B } from '../engine/effects-b213B.js';   // b213B
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
 import { gatherB209C } from '../engine/effects-b209C.js';   // b209C
 import { gatherB210A } from '../engine/effects-b210A.js';   // b210A
@@ -1871,6 +1872,7 @@ function runResolve(game, op, ask) {
     if (pay === 'pay' && can) { commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: [], lifeCost: n, label: `${payer.displayName} pays ${n} life.` }); bindings.unlessPaid = true; }
   } else if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
+    if (unless.b213Bdragon || unless.b213Bgraveyard) cost = costB213B(game, unless, bindings, top.controllerId || player.playerId);   // b213B: Dispelling Exhale, Swallowed by Leviathan
     if (unless.b187ChostMv) cost = hostCostB187C(game, bindings.sourceId);   // b187C: Soul Tithe
     if (unless.b190Bcounter) cost = `{${Number((game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId)?.counters?.[unless.b190Bcounter] || 0)}}`;   // b190B: Energy Vortex
     if (unless.b189Cscent) cost = `{${(bindings.revealedB189C || []).length}}`;   // b189C: Scent of Brine, Brine Seer
@@ -1941,6 +1943,7 @@ function runResolve(game, op, ask) {
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB212B(game, top, player, bindings, ask);   // b212B
+  gatherB213B(game, top, player, bindings, ask);   // b213B
   gatherB212C(game, top, player, bindings, ask);   // b212C
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
