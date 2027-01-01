@@ -1252,6 +1252,7 @@ function probeTrigger(definition, ability, types, events, variants) {
   const game = { players: [me, opp], activePlayerId: 'me', turnNumber: 3, phase: 'precombat-main', cardDefinitions, stack: [], combatState: { attackers: ['self', 'mine', 'theirs'].map(instanceId => ({ instanceId, playerId: 'me', defenderId: 'opp' })), blocks: {} } };   // b115C: "an attacking creature you control dies"
   for (const variant of variants) for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'command', ...(/command zone/i.test(`${ability?.trigger || ''} ${ability?.effect || ''}`) ? ['commandZone'] : [])] /* b123C: the real row zone of a commander (Oloro) */) for (const attached of [false, true]) for (const castCount of (/\b(?:third|fourth)\b/i.test(String(ability?.trigger || '')) ? [1, 2, 3, 4] : [1, 2])) {
     game.activePlayerId = variant.oppTurn ? 'opp' : 'me';
+    game.phase = /during the declare attackers step$/i.test(String(ability?.trigger || '')) ? 'declare-attackers' : 'precombat-main';   // b214A: Portal Mage
     // attached: this card is an Aura or Equipment on the probe card ("equipped creature", "enchanted land").
     const row = { card: { instanceId: 'self', definitionId: definition.definitionId || 'self-def', counters: {}, triggerFireLedger: {}, chosenCreatureType: 'Dragon', saddledTurn: 3, harnessed: true }, definition, player: me, zone };
     for (const type of events) for (const [sourceId, who] of [['self', me], ['mine', me], ['theirs', opp]]) for (let i = 0; i < types.length; i++) {

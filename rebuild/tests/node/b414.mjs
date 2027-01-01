@@ -6,6 +6,7 @@ import { applyEffects, compileEffectText, moveCard, definitionFor } from '../../
 import { queueTriggers } from '../../src/engine/triggers.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
+import { abilityRows } from '../../src/game/legal.js';
 import { gatherB214A } from '../../src/engine/effects-b214A.js';
 
 let uid = 0;
@@ -159,6 +160,31 @@ section('Chandra, Fire of Kaladesh');
     check('ultimate: 6 damage to the opponent only', t.P(1).life === life - 6 && t.P(0).life === mine);
     t.autoPass = true; t.end(0); answerAll(t);
     check("their upkeep: their emblem deals 3 to them", t.P(1).life === life - 9 && t.P(0).life === mine, `${t.P(1).life} ${t.P(0).life}`);
+  }
+}
+
+section('Chandra: the back face played through the game');
+{
+  const t = base(); t.autoPass = true;
+  const faces = [
+    { name: 'Chandra, Fire of Kaladesh', type_line: 'Legendary Creature — Human Shaman', mana_cost: '{1}{G}{G}', power: '2', toughness: '2', colors: ['G'], oracle_text: "Whenever you cast a red spell, untap Chandra.\n{T}: Chandra deals 1 damage to target player or planeswalker. If Chandra has dealt 3 or more damage this turn, exile her, then return her to the battlefield transformed under her owner's control." },
+    { name: 'Chandra, Roaring Flame', type_line: 'Legendary Planeswalker — Chandra', mana_cost: '', colors: ['G'], oracle_text: '+1: Chandra deals 2 damage to target player or planeswalker.\n−2: Chandra deals 2 damage to target creature.\n−7: Chandra deals 6 damage to each opponent. Each player dealt damage this way gets an emblem with "At the beginning of your upkeep, this emblem deals 3 damage to you."' }];
+  const c = mk(t, 0, 'battlefield', { ...card('Chandra, Fire of Kaladesh // Chandra, Roaring Flame', 'Legendary Creature — Human Shaman // Legendary Planeswalker — Chandra', '', '', { faces }), oracle_text: undefined, power: undefined });
+  const rows = () => abilityRows(t.game, t.P(0), find(t, c.instanceId));
+  const first = rows().find(r => /\{T\}/.test(r.ability.costText || r.ability.cost || r.ability.text || ''));
+  c.counters = {}; c.enteredTurn = 0;
+  queueTriggers(t.game, dealDamage(t, c, t.P(1), 2)[0]);
+  check('the front face offers its tap ability', !!first, JSON.stringify(rows().map(r => r.ability)));
+  const life = t.P(1).life;
+  if (first) { t.do(0, { type: 'activate', instanceId: c.instanceId, abilityId: first.ability.id }); answerAll(t, d => ((d.options || []).some(o => o.id === t.P(1).playerId) ? t.P(1).playerId : undefined)); }
+  const now = find(t, c.instanceId);
+  check('activated ping after 2 damage: 1 damage, then transformed', t.P(1).life === life - 1 && now.activeFaceIndex === 1 && now.counters.loyalty === 4, `${life} ${t.P(1).life} ${now.activeFaceIndex} ${JSON.stringify(now.counters)}`);
+  const plus = rows().find(r => /^\+1|\+1:/.test(r.ability.text || `${r.ability.costText || r.ability.cost}: ${r.ability.effect}`));
+  check('the planeswalker face offers +1', !!plus, JSON.stringify(rows().map(r => r.ability)));
+  if (plus) {
+    const l2 = t.P(1).life;
+    t.do(0, { type: 'activate', instanceId: c.instanceId, abilityId: plus.ability.id }); answerAll(t, d => ((d.options || []).some(o => o.id === t.P(1).playerId) ? t.P(1).playerId : undefined));
+    check('+1: loyalty 5 and 2 damage', find(t, c.instanceId).counters.loyalty === 5 && t.P(1).life === l2 - 2, `${find(t, c.instanceId).counters.loyalty} ${l2} ${t.P(1).life}`);
   }
 }
 
