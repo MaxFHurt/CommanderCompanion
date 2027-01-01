@@ -7,6 +7,7 @@
 
 import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { escapeB205A, costLessB205A } from '../engine/effects-b205A.js';   // b205A
+import { escapeB215A, revealHandModeB215A } from '../engine/effects-b215A.js';   // b215A
 import { emblemRetraceB203B, costLessB203B, costMoreB203B } from '../engine/effects-b203B.js';   // b203B
 import { anyTimesCostB201A } from '../engine/effects-b201A.js';   // b201A
 import { costLessB199B } from '../engine/effects-b199B.js';   // b199B
@@ -421,9 +422,10 @@ export function castModes(game, player, card, def, base = null) {
     // b117B: Mayhem {cost}: cast from the graveyard for the mayhem cost if you discarded it this turn (it goes to the graveyard again as usual).
     const mayhem = keywordCost(text, 'Mayhem');
     if (mayhem && game.turnTally?.turn === game.turnNumber && (game.turnTally.discardedIds || []).includes(card.instanceId) && card.ownerId === player.playerId) modes.push({ id: 'mayhem', cost: mayhem });
-    const esc = escapeCost(text) || escapeB205A(game, player, card);   // b205A: The Grim Captain's Locker
+    const esc = escapeCost(text) || escapeB205A(game, player, card) || escapeB215A(game, card, def);   // b215A: Confession Dial   // b205A: The Grim Captain's Locker
     if (esc && delveCards(player, card).length >= esc.exile) modes.push({ id: 'escape', cost: esc.cost, escapeExile: esc.exile, exileAfter: /Instant|Sorcery/i.test(def?.typeLine || '') });
   }
+  { const m215 = zone === 'hand' && revealHandModeB215A(game, player, card, def); if (m215) modes.push(m215); }   // b215A: Land Grant
   // Impulse draw: "You may play that card this turn." (and "… without paying its mana cost").
   const permit = zone === 'exile' ? exilePlayPermission(game, player, card) : null;
   // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti, Daxos): coloured symbols are paid as generic.

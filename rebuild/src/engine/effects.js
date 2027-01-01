@@ -460,6 +460,7 @@ function resetOnZoneChange(card) {
   dropTextBox(card);   // Deadpool's exchange ends for this permanent
   delete card.temporaryGrants;   // granted abilities end; grantedText stays for last-known information (dies triggers)
   delete card.exhaustedB128;   // batch 18 review: a new object may use its exhaust abilities again
+  delete card.escapeB215A; delete card.chosenModesB215A;   // b215A: Confession Dial, Three Bowls (a new object)
   delete card.solved;   // b204C: a new object is an unsolved Case
   delete card.resolvedB197A;   // b197A: Gimli counts its ability's resolutions per object
   delete card.renowned; delete card.echoDone; delete card.tributePaid; delete card.copyOf; delete card.copyDef; delete card.copyUntilTurn; delete card.gySeen;   // a new object

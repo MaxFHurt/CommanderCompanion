@@ -148,6 +148,9 @@ export function activatedAbilitySupport(definition, ability) {
   if (/search your library for any number of/i.test(ability.effect || '') && !searchSpecExact(ability.effect) /* b115X: b211A reads some */ && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
   if (definition?.name === 'Gnostro, Voice of the Crags' && ability.modes?.length && ability.modes.every(x => compileEffectText(x, { sourceName: definition.name }).supported)) return { supported: true, kind: 'effect', compiled: null, reasons: [] };   // b209A: ops.js asks the mode and compiles it
+  // b215A: Three Bowls of Porridge: a modal ability whose modes are each chosen once (ops.js offers the open ones).
+  if (definition?.name === 'Three Bowls of Porridge' && ability.modes?.length === 3 && ability.modes.every(m => compileEffectText(m, { sourceName: definition.name }).supported))
+    return { supported: true, kind: 'modal', compiled: null, reasons: [] };
   // b209C: Triassic Egg: a modal activated ability (ops.js asks for the mode); supported when both modes compile.
   if (definition?.name === 'Triassic Egg' && ability.modes?.length === 2 && ability.modes.every(m => compileEffectText(m, { sourceName: definition.name }).supported))
     return { supported: true, kind: 'modal', compiled: null, reasons: [] };
@@ -195,7 +198,7 @@ function staticLines(definition) {
   // b207B: a spell with a "Discard this card:" ability: its other lines are the spell, judged by spellSupport.
   const whole = oracle(definition), spellPart = stripHandAbilityB207B(whole);
   const spellLines = /Instant|Sorcery/.test(definition?.typeLine || '') && (spellPart !== whole.replace(/\n+$/, '') || /may blight \d/i.test(whole)) && spellSupport(definition).supported ? new Set(spellPart.split('\n').map(x => x.trim())) : new Set();
-  return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(definition?.name === 'Triassic Egg' && [...activated].some(a => a.split('\n').map(x => x.trim()).includes(line))) /* b209C: its mode lines */ && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line) && !spellLines.has(line));
+  return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(['Triassic Egg', 'Three Bowls of Porridge' /* b215A */].includes(definition?.name) && [...activated].some(a => a.split('\n').map(x => x.trim()).includes(line))) /* b209C: its mode lines */ && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line) && !spellLines.has(line));
 }
 export function staticAbilitySupport(definition) {
   const rows = [];

@@ -1,4 +1,4 @@
-import { withModalRiderB215A } from '../engine/effects-b215A.js';   // b215A
+import { withModalRiderB215A, revealXB215A, openModesB215A } from '../engine/effects-b215A.js';   // b215A
 import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { evidenceCostB209A } from '../engine/effects-b209A.js';   // b209A
 import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
@@ -745,10 +745,12 @@ function runPlay(game, op, ask) {
 
   const splicedB201B = [];   // b201B
   // Splice onto Arcane: reveal Arcane-splice cards from hand and pay their splice costs; their effects are added to this spell.
-  if (!permanent && !guided && /\bArcane\b/.test(castDef.typeLine || '') && card.zone === 'hand') {
-    const splicers = player.deck.hand.filter(c => c.instanceId !== card.instanceId).map(c => ({ c, m: String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '').match(/(?:^|\n)\s*Splice onto Arcane ((?:\{[^}]+\})+)/i) })).filter(x => x.m);
+  // b215A: "Splice onto instant or sorcery" (Fell Beast's Shriek) was never offered.
+  const arcaneB215A = /\bArcane\b/.test(castDef.typeLine || '');
+  if (!permanent && !guided && (arcaneB215A || /\b(?:Instant|Sorcery)\b/.test(castDef.typeLine || '')) && card.zone === 'hand') {
+    const splicers = player.deck.hand.filter(c => c.instanceId !== card.instanceId).map(c => ({ c, m: String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '').match(arcaneB215A ? /(?:^|\n)\s*Splice onto (?:Arcane|instant or sorcery) ((?:\{[^}]+\})+)/i : /(?:^|\n)\s*Splice onto instant or sorcery ((?:\{[^}]+\})+)/i) })).filter(x => x.m);
     if (splicers.length) {
-      const picked = [].concat(ask('splice', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — splice onto Arcane`, prompt: 'Reveal any number of cards with splice onto Arcane and pay their splice costs; their effects are added to this spell.',
+      const picked = [].concat(ask('splice', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — splice`, prompt: 'Reveal any number of cards with splice and pay their splice costs; their effects are added to this spell.',
         options: splicers.map(x => ({ id: x.c.instanceId, label: `${defOf(game, x.c)?.name} (${x.m[1]})`, sub: defOf(game, x.c)?.typeLine || '', instanceId: x.c.instanceId, definitionId: x.c.definitionId })), min: 0, max: splicers.length })) || []);
       for (const [n, id] of picked.entries()) {
         const x = splicers.find(y => y.c.instanceId === id);
@@ -1061,8 +1063,8 @@ function runActivate(game, op, ask) {
   // b175B: an activation is replayed from the start after each answer, and its "only once each turn" / "no more than N times" / exhaust marks (set below)
   // were already in place, so the replay refused its own activation ("Only once each turn.") whenever the ability asked anything (a target, a mode).
   // The marks are put back to what they were before this activation first set them; they are set again below.
-  if (op.b175BPrev) { for (const k of ['activatedTurn', 'activatedCount', 'exhaustedB128']) { if (op.b175BPrev[k] === undefined) delete card[k]; else card[k] = op.b175BPrev[k]; } }
-  else op.b175BPrev = { activatedTurn: card.activatedTurn, activatedCount: card.activatedCount, exhaustedB128: card.exhaustedB128 };
+  if (op.b175BPrev) { for (const k of ['activatedTurn', 'activatedCount', 'exhaustedB128', 'chosenModesB215A' /* b215A */]) { if (op.b175BPrev[k] === undefined) delete card[k]; else card[k] = op.b175BPrev[k]; } }
+  else op.b175BPrev = { activatedTurn: card.activatedTurn, activatedCount: card.activatedCount, exhaustedB128: card.exhaustedB128, chosenModesB215A: card.chosenModesB215A /* b215A */ };
   if (String(op.args.abilityId || '').startsWith('special:')) { if (anyPlayer) throw new GameError('That card is not yours to use.'); return runSpecialAction(game, op, ask, player, card, def, force); }
   const ability = parseActivatedAbilities(def).find(a => a.id === op.args.abilityId);
   if (!ability) throw new GameError('That ability is not available.');
@@ -1111,7 +1113,10 @@ function runActivate(game, op, ask) {
   if (ability.modes.length) {
     const max = ability.modeCount === 'two' ? 2 : ability.modeCount === 'three' ? 3 : ability.modeCount === 'one or more' ? ability.modes.length : 1;
     const min = ability.modeCount === 'one or more' ? 1 : max;
-    const picked = ask('modes', () => ({ ...base, kind: 'choose-many', title: `${def.name} — choose`, prompt: 'Choose the mode to use.', min, max, options: ability.modes.map((text, i) => ({ id: i, label: text })) }));
+    const open = openModesB215A(def, card, ability);   // b215A: Three Bowls of Porridge
+    if (open && !open.length && !force) throw new GameError('Every mode has already been chosen.');
+    const picked = ask('modes', () => ({ ...base, kind: 'choose-many', title: `${def.name} — choose`, prompt: 'Choose the mode to use.', min, max, options: ability.modes.map((text, i) => ({ id: i, label: text })).filter(o => !open || !open.length || open.includes(o.id)) }));
+    if (open) card.chosenModesB215A = [...(card.chosenModesB215A || []), ...picked];
     effectText = picked.map(i => ability.modes[i]).join('\n');
   }
   const bindings = { sourceId: card.instanceId };
@@ -1122,6 +1127,8 @@ function runActivate(game, op, ask) {
   if (/discards a card for each charge counter on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b164A: Shrine of Limitless Power (the artifact is sacrificed as a cost)
   if (/mana value equal to the number of charge counters on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b152C: Aether Vial (the hand-card requirement reads X)
   const xInCost = /\{X\}/i.test(ability.cost);
+  { const most = revealXB215A(game, player, def, ability);   // b215A: Martyr of Sands "Reveal X white cards from your hand"
+    if (most !== null) bindings.X = Math.max(0, Math.min(most, Number(ask('b215A:reveal-x', () => ({ ...base, kind: 'number', title: `${def.name} — reveal X white cards`, prompt: 'Choose X: you reveal that many white cards from your hand.', min: 0, max: most })))) || 0); }
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
   if (/Destroy up to X target lands, where X is the number of verse counters on this enchantment/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.verse || 0));   // b209C: Rumbling Crescendo (sacrificed as a cost)
@@ -1136,7 +1143,7 @@ function runActivate(game, op, ask) {
     const pid = opps.length === 1 ? opps[0].playerId : ask('b199C:x-hand', () => ({ ...base, kind: 'choose-one', title: `${def.name} — choose an opponent`, prompt: 'X is the number of cards in that opponent\u2019s hand.', options: opps.map(p => ({ id: p.playerId, label: p.displayName, sub: `${(p.deck.hand || []).length} card(s): you pay {${(p.deck.hand || []).length}}` })) }));
     bindings.X = (playerById(game, pid)?.deck.hand || []).length;
   }
-  else if (ability.hasX && !xIsSacrificed && !xIsDiscarded && !/X is the number of pin counters on this artifact/i.test(String(effectText || ''))) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
+  else if (ability.hasX && revealXB215A(game, player, def, ability) === null /* b215A: asked above */ && !xIsSacrificed && !xIsDiscarded && !/X is the number of pin counters on this artifact/i.test(String(effectText || ''))) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
 
   const costMoveIds = [];
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
