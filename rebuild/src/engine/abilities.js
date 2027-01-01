@@ -311,6 +311,8 @@ export function analyzeDefinitionSupport(definition) {
   if (['Shaun & Rebecca, Agents', 'Renowned Weaponsmith'].includes(definition?.name)) report.unsupported.push('Other: a line of this card\'s mana ability is not applied');
   // batch 101 review: Conduit of Ruin's cast trigger ("search …, then shuffle and put that card on top") compiles to no effects.
   if (definition?.name === 'Conduit of Ruin') report.unsupported.push('Other: the cast trigger\'s search is not read');
+  // batch 103 review: "can't be cast during your first, second, or third turns of the game" (Serra Avenger) is never enforced.
+  if (/can't be cast during your first, second, or third turns/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: the early-turn cast limit is not enforced');
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)
   { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot) && !flashKnownB204B(ot) /* b204B */) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
   if (parseActivatedAbilities(definition).some(a => /Activate (?:this ability )?only/i.test(a.text || '') && !activationOnlyB64R(a.text, definition?.name))) report.unsupported.push('Other: an "Activate only …" restriction the game does not check');   // batch 64 review (Desert, Ojer Axonil, Sceptre of Eternal Glory …)

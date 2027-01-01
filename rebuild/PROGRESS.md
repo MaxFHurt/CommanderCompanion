@@ -9,6 +9,26 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Contents: 049nky e6667168 (batch 101, 107 cards, "Sacrifice two other X" costs paid), e3ce9c 9457854e (plan picture on every Build a deck step, covered strategies folded, commander best-fit summary), wbp237 a1727ef0 (Deadpool card-window wording, UP.swapSac 1 per Aaron 1 Jan "Yes, count them").
 - Tests: full run passed: 294 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 221/223 (UI-V4-CART-01 and UI-CS-FREE-01 pass alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
+## Card rules long tail, Phase 14 batch 103, seventh pass (1 Jan, branch claude/project-thread-049nky)
+
+The next 360 by-hand cards by popularity (three agents). src/engine/effects-b213A-C.js, tests b411-b413: about 60 cards
+now read automatically, every one's compiled effects read. A (22): Narset of the Ancient Way, Chandra Chill of Compliance,
+Crystalline Giant, Jace Mirror Mage, The Sixth Doctor, Creeping Renaissance, Protection Racket, Feast of the Victorious
+Dead, Mob Verdict, Split Decision, Long River Lurker, Killian, Voracious Bibliophile, Yusri, Cone of Cold, Etrata, Vronos,
+Cacophony Unleashed, Tanuki Transplanter … LIVE fix: "this creature or equipped creature attacks" never fired for the
+equipped creature (Chainflail Centipede, Razorfield Ripper). B (19): Dispelling Exhale, Swallowed by Leviathan,
+Rejoin the Fight, Thorin, Círdan, Master of the Wild Hunt, Myojin of Cryptic Dreams, Azor's Gateway, Danse Macabre,
+Aurora Awakener … LIVE fix: Sanctum of the Sun made one mana. C (18): God-Pharaoh's Gift, Atemsis, Slimefoot and Squee,
+Wrath of the Skies, Saheeli Radiant Creator, Indoraptor, Ghouls' Night Out, Dead Man's Chest, Inside Information, Let's
+Play a Game … LIVE fix: Spree spells with a graveyard mode could not be cast with no card in the graveyard.
+Review LIVE fix: "Counter target spell unless its controller pays {1} for each …" (Spell Stutter, Rune Snag, Circular
+Logic, Rakshasa's Disdain …) worked the cost out before the count, asked {0} and never countered (ops.js, b412).
+Review: Serra Avenger and Spider-Man 2099 back to by hand ("can't be cast during your first, second, or third turns"
+is never enforced). b147 Under the Skin expectation updated. Every catalog line's compiled effects were compared with
+1.0.48: no changes outside the batch. Plan facts: 7 batch cards change, UI-B142-02 passes.
+Leads: "Surveil 2, then counter … unless pays" drops the payment clause; casting from the top of the library is not
+implemented; Super-Soldier Serum's keywords never applied; restricted mana ("Spend this mana only …") not enforced.
+
 ## Card rules long tail, Phase 14 batch 102, seventh pass (1 Jan, branch claude/project-thread-049nky)
 
 The rest of the popular by-hand search cards (A) and the next 240 by-hand cards (B, C). src/engine/effects-b212A-C.js,

@@ -36,6 +36,7 @@ import { entryBonusB185A } from '../engine/effects-b185A.js';   // b185A
 import { compileEffectText, parseCondition, checkCondition, conditionHolds, interveningIfFails } from '../engine/effects.js';
 import { copyableDef } from '../engine/effects.js';   // b181B
 import { applyEffects } from '../engine/effects.js';   // b202A
+import { resolveAmount as resolveAmountB103r } from '../engine/effects.js';   // batch 103 review
 import { exileGraveyardB160C } from '../engine/effects-b160C.js';   // b160C
 import { availableModalTriggerModes, recordModalTriggerModeChoice, queueTriggers } from '../engine/triggers.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -1880,7 +1881,11 @@ function runResolve(game, op, ask) {
     if (unless.b187ChostMv) cost = hostCostB187C(game, bindings.sourceId);   // b187C: Soul Tithe
     if (unless.b190Bcounter) cost = `{${Number((game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId)?.counters?.[unless.b190Bcounter] || 0)}}`;   // b190B: Energy Vortex
     if (unless.b189Cscent) cost = `{${(bindings.revealedB189C || []).length}}`;   // b189C: Scent of Brine, Brine Seer
-    if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
+    // batch 103 review: "unless its controller pays {1} for each …" (Spell Stutter, Rune Snag): the count is a set-x effect that runs
+    // only on resolution, after this payment is asked, so the cost read {0} and the spell was never countered. Count it now.
+    const setXB103r = unless.xFromPower ? (() => { const fx = top.effects || [], i = fx.indexOf(unless); return fx.slice(0, i < 0 ? 0 : i).reverse().find(e => e.kind === 'set-x'); })() : null;
+    if (setXB103r) { const n = Math.max(0, Number(resolveAmountB103r(game, top.controllerId || player.playerId, setXB103r.amount, bindings)) || 0); cost = `{${n}}`; bindings.X = n; }
+    else if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
     else if (unless.xFromPower) {
       const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId);
       cost = `{${Math.max(0, Number(src ? effectivePower(src, defOf(game, src), game) : 0))}}`;

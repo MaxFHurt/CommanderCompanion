@@ -655,4 +655,17 @@ section('Danse Macabre');
   cast(t, card(t, 'Danse Macabre'), d => want(theirs.instanceId, mine.instanceId)(d), log);
   check('toughness 20 puts the total over 15: both return to you', zone(t, mine) === 'battlefield' && zone(t, theirs) === 'battlefield' && where(t, theirs).card.controllerId === pid(t, 0), `${zone(t, mine)} ${zone(t, theirs)}`);
 }
+
+section('batch 103 review: "counter … unless its controller pays {1} for each …" asks the counted amount');
+for (const [pay, countered] of [['no', true], ['pay', false]]) {
+  const t = base(14);
+  for (const n of ['a', 'b', 'c']) gy(t, 0, `Stutter dead ${n}`);
+  const x = mk(t, 0, 'hand', SC('Test Stutter', 'Instant', 'Counter target spell unless its controller pays {1} for each card in your graveyard.', { cost: '{U}' }));
+  const victim = putSpell(t);
+  const log = [];
+  cast(t, x, d => (/pay \{/.test(d.title || '') ? pay : undefined), log);
+  const asked = log.find(d => /pay \{/.test(d.title || ''));
+  check(`3 cards in the graveyard: asks {3} (${pay})`, asked?.title.includes('{3}'), asked?.title);
+  check(countered ? 'not paid: the spell is countered' : 'paid: the spell resolves', countered ? zone(t, victim) === 'graveyard' && !onStack(t) : lifeOf(t, 1) > 40, `${zone(t, victim)} ${lifeOf(t, 1)}`);
+}
 done();

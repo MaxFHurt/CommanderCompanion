@@ -172,7 +172,7 @@ section('"you may return a <type> card from your graveyard …" after a mill (Ec
   check('Teval: the land returns to the battlefield tapped', !!back && back.tapped === true);
   check('a "permanent" to the battlefield stays by hand (an Aura would come back attached to nothing)', !comp('Mill three cards. Then you may return a permanent card from your graveyard to the battlefield tapped.').supported);
   check('after a surveil it stays by hand (the surveilled card is not a choice yet)', !comp('Surveil 1, then you may return a land card from your graveyard to the battlefield tapped.').supported);
-  check('after manifest dread it stays by hand', !comp('Manifest dread. You may return a permanent card from your graveyard to your hand.').supported);
+  check('after manifest dread: read since batch 103 (Under the Skin, the milled card can be returned)', comp('Manifest dread. You may return a permanent card from your graveyard to your hand.').supported);
   check('Eccentric Farmer, Grapple with the Past, Corpse Churn, Teval, Experimental Overload are automatic',
     auto('Eccentric Farmer', 'Creature — Human Peasant', 'When this creature enters, mill three cards, then you may return a land card from your graveyard to your hand.')
     && auto('Grapple with the Past', 'Instant', 'Mill three cards, then you may return a creature or land card from your graveyard to your hand.')
