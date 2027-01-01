@@ -1,6 +1,7 @@
 // Text box exchange (engine/textswap.js, UP.swap): Deadpool decks built with it off and on, read on both settings.
 // Usage (from proto/tests): node v4/swap.js ../candidate <mode auto|his|none> <budget> [commander name]   One JSON line.
 //   auto = the commander's own EDHREC themes; his = Reanimator + annoy + life gain picked (the owner's plans); none = no play data
+//   SWKEY=swapSac compares that setting off and on instead
 //   EDHX=<folder> adds EDHREC pages (h.js)
 const path = require('path'), fs = require('fs'), zlib = require('zlib'), cp = require('child_process'), os = require('os');
 const [, , dir, mode, bud, cmd = 'Deadpool, Trading Card'] = process.argv;
@@ -8,8 +9,8 @@ const H = require('../h.js')(path.resolve(dir || '../candidate')), X = H.ctx, ru
 X.__blob = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '../strength/strength.json.gz')))); X.__blob.cmd = {};
 run('useStrength(__blob)'); run(`EDH = {key: '', map: null, decks: 0, state: 'fail'}`);
 if (mode !== 'none') H.edh(cmd);
-Object.assign(X, {__n: cmd, __b: +bud, __m: mode});
-const build = sw => JSON.parse(run(`(() => { UP.swap = ${sw};
+Object.assign(X, {__k: process.env.SWKEY || 'swap', __n: cmd, __b: +bud, __m: mode});
+const build = sw => JSON.parse(run(`(() => { UP[__k] = ${sw};
   const d = {id: 'g', name: 'g', format: 'commander', commander: '', tier: 'apex', aims: [], tribe: '', colors: [], aimLocked: false, cards: [], dismissed: [], auto: 'commander', src: 'generated'};
   setCommander(d, __n);
   const ea = (EDH.key === d.commander && EDH.tags || []).slice(0, 3).map(t => 'edh:' + t.slug).filter(a => (EDH.tmap || {})[a.slice(4)]);
@@ -22,7 +23,7 @@ const build = sw => JSON.parse(run(`(() => { UP.swap = ${sw};
   genDeck(d, [], null, new Set(), 'apex');
   if (!__b && EDH.key === d.commander && EDH.state === 'ok' && EDH.decks > 0) genFinish(d, 'apex', new Set(), new Set());
   return JSON.stringify({d, themes: ctxOf(d).cmdThemes, aims: d.aims, roles: d.cards.map(e => [e.n].concat(swapRole(find(e.n)))).filter(x => x[1] >= 0.5)}); })()`));
-const read = (d, sw) => { X.__d = JSON.parse(JSON.stringify(d)); return JSON.parse(run(`(() => { UP.swap = ${sw}; const d = __d, A = analyze(d), e = evaluateDeck(d); return JSON.stringify({power: +goalPower(d).toFixed(1), score: +(e.total != null ? e.total : e.score).toFixed(1), bad: deckHealth(d, A, e).filter(y => y.s !== 'good').map(y => y.k + ' ' + y.t), cost: Math.round(deckCost(d, new Set()))}); })()`)); };
+const read = (d, sw) => { X.__d = JSON.parse(JSON.stringify(d)); return JSON.parse(run(`(() => { UP[__k] = ${sw}; const d = __d, A = analyze(d), e = evaluateDeck(d); return JSON.stringify({power: +goalPower(d).toFixed(1), score: +(e.total != null ? e.total : e.score).toFixed(1), bad: deckHealth(d, A, e).filter(y => y.s !== 'good').map(y => y.k + ' ' + y.t), cost: Math.round(deckCost(d, new Set()))}); })()`)); };
 // Each build and each reading runs in its own process: the engine keeps card values between readings
 if (process.env.STEP) { const [what, sw, f] = process.env.STEP.split('|'); fs.writeFileSync(process.env.OUT, JSON.stringify(what === 'build' ? build(+sw) : read(JSON.parse(fs.readFileSync(f)).d, +sw))); process.exit(0); }
 const step = (st, i) => new Promise((ok, no) => { const o = path.join(os.tmpdir(), 'swap-' + process.pid + '-' + i); cp.execFile(process.execPath, process.argv.slice(1), {env: Object.assign({}, process.env, {STEP: st, OUT: o})}, (e, out, err) => (e ? no(new Error(err)) : ok(o))); });

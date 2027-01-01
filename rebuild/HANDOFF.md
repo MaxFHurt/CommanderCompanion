@@ -8,7 +8,8 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.176 = version 1.0.47** (1 Jan): hotfix, Deadpool, Trading Card decks open again (hqwb41 23b0018, UI only).
+- Live build: **1.0.0-rebuild.177 = version 1.0.48** (1 Jan): card batch 101 (049nky e6667168), Build a deck plan picture (e3ce9c 9457854e), Deadpool replays and sacrifice outlets (wbp237 a1727ef0).
+- Previous: **1.0.0-rebuild.176 = version 1.0.47** (1 Jan): hotfix, Deadpool, Trading Card decks open again (hqwb41 23b0018, UI only).
 - Previous: **1.0.0-rebuild.175 = version 1.0.46** (31 Dec): card batches 99-100 + games server packing (049nky 67e08366), worst-card upgrades (5solgq), multicolor lands (io0cop), no freeze on open (cfbc1x 752e60c8), owned cards in other decks (pamvs6 d6e9753e), discard plans (p776rh d3beb487).
 - Previous: **1.0.0-rebuild.174 = version 1.0.45** (31 Dec): card batches 89-98 incl. library search fix and Deck Builder plan facts kept (049nky 5de3a8e9) + test tools follow the app (0g3ect cffdb32c).
 - Previous: **1.0.0-rebuild.173 = version 1.0.44** (31 Dec): hotfix, iPhone Build tab blank below an opened section (1b5lqx 8ab8adc3, CSS only).
