@@ -288,6 +288,7 @@ import { wholeB209C, applyB209C } from './effects-b209C.js';   // b209C
 import { wholeB210A, applyB210A, doomedB210A } from './effects-b210A.js';   // b210A
 import { wholeB211C, applyB211C, preventedB211C } from './effects-b211C.js';   // b211C
 import { wholeB212C, applyB212C } from './effects-b212C.js';   // b212C
+import { wholeB213C, applyB213C } from './effects-b213C.js';   // b213C
 import { wholeB210B, applyB210B, noteDamageB210B, preventedB210B, tickB210B } from './effects-b210B.js';   // b210B
 import { lateSacrificeB211A } from './effects-b211A.js';   // b115X: b211A
 import { wholeB211B, applyB211B } from './effects-b211B.js';   // b211B
@@ -1596,6 +1597,7 @@ function applyEffectsBody(game, controllerId, effects = [], bindings = {}) {
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b211C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB211C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b211C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b212B-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB212B(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? { ...bindings, ...extra } : bindings)), e => emit(bindings, e)); continue; }   // b212B
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b212C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB212C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b212C
+    if (typeof effect.kind === 'string' && effect.kind.startsWith('b213C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB213C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b213C
     if (effect.kind === 'b114-random-return') { applyRandomReturnB114(game, controllerId, effect, notes, e => emit(bindings, e)); continue; }
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b199C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB199C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b199C
     if (typeof effect.kind === 'string' && effect.kind.startsWith('b207C-')) { if (bindings.skipEffects > 0) bindings.skipEffects--; else applyB207C(game, controllerId, effect, bindings, notes, (fx, extra, who) => notes.push(...applyEffectsUnsafe(game, who || controllerId, fx, extra ? Object.assign(bindings, extra) : bindings)), e => emit(bindings, e)); continue; }   // b207C
@@ -4730,6 +4732,7 @@ function compileEffectTextB57R(text, opts = {}) {
   { const w10A = typeof text === 'string' ? wholeB210A(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w10A) return w10A; }   // b210A
   { const w09C = typeof text === 'string' ? wholeB209C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w09C) return w09C; }   // b209C
   { const w12C = typeof text === 'string' ? wholeB212C(text, t => compileEffectText(t, opts)) : null; if (w12C) return w12C; }   // b212C
+  { const w13C = typeof text === 'string' ? wholeB213C(text, t => compileEffectText(t, opts)) : null; if (w13C) return w13C; }   // b213C
   { const w11C = typeof text === 'string' ? wholeB211C(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w11C) return w11C; }   // b211C
   { const w10B = typeof text === 'string' ? wholeB210B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w10B) return w10B; }   // b210B
   { const w11B = typeof text === 'string' ? wholeB211B(text, (t, o) => compileEffectText(t, o), opts?.sourceName) : null; if (w11B) return w11B; }   // b211B

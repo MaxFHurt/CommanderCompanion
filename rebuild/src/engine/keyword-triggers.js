@@ -118,6 +118,7 @@ export function castTriggers(game, player, card, def) {
   const text = strip(def?.oracleText);
   const m = text.match(/(?:^|\n)\s*Cascade\b/gi) || [];
   if ((player?.temporaryPermissions || []).some(x => x?.kind === 'next-spell-keyword' && x.keyword === 'cascade' && !x.types && !x.allTypes && !(x.noncreature && /\bCreature\b/.test(def?.typeLine || ''))) || (game?.stack || []).some(x => x?.kind === 'spell' && x.card === card && x.grantedCascadeB159B)) m.push('Cascade');   // Dark Apostle; b159B: a grant used up by this spell is remembered on it (typed grants too)
+  for (let i = 0; i < Number((game?.stack || []).find(x => x?.kind === 'spell' && x.card === card)?.cascadeHandB213C || 0); i++) m.push('Cascade');   // b213C: Yidris, Maelstrom Wielder
   for (let i = 0; i < (m?.length || 0); i++) out.push({ special: 'cascade', label: 'Cascade', text: 'Cascade — exile cards from the top of your library until you exile a nonland card with lesser mana value. You may cast it without paying its mana cost.' });
   const rip = text.match(/(?:^|\n)\s*Ripple (\d+)\b/i);   // b191C: Surging cards
   if (rip) out.push({ special: 'ripple', amount: Number(rip[1]), label: `Ripple ${rip[1]}`, text: `Ripple ${rip[1]} — you may reveal the top ${rip[1]} cards of your library and cast cards with the same name free; the rest go to the bottom.` });
