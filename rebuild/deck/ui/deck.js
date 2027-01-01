@@ -1600,6 +1600,7 @@ async function regenBuild(d) {
       aims: d.aims.slice(),
       win: d.win,
       aimMain: d.aimMain,
+      goal: d.goal ? JSON.parse(JSON.stringify(d.goal)) : undefined,
       tribe: d.tribe || '',
       colors: (d.colors || []).slice(),
       types: (d.types || []).slice(),
@@ -1908,6 +1909,7 @@ function genStratSoon(c) {
 function openGenerate() {
   genPrefetchSoon();
   S.gen = Object.assign(genDefaults(), S.gen);
+  flowFold(S.gen);
   if (!TIERS[S.gen.tier]) S.gen.tier = 'mid';
   if (!S.setList && !S.setErr)
     ensureSets().then(() => {
@@ -1962,6 +1964,7 @@ function openGenerate() {
     '</div></details></div>';
   setModal(h);
   $('#modal').hidden = false;
+  flowPicSettle(c, g.partner);
   genStratSoon(c);
 }
 // How to build it: Best overall, Theme first and a mechanic focus are switches. Theme first and mechanics combine; Best overall

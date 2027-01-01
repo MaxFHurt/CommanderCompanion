@@ -60,8 +60,9 @@ function openGamePlan(fresh) {
   const d = cur();
   if (!d) return;
   // single mechanics picked before come up as the plans they are the heart of; the deck changes only with Use this game plan
-  if (fresh || !gpDeck()) S.gp = {id: d.id, mech: packGroup(d.aims), tribe: d.tribe || '', win: d.win || '', aimMain: d.aimMain || 1, step: 1};
+  if (fresh || !gpDeck()) S.gp = {id: d.id, mech: packGroup(d.aims), tribe: d.tribe || '', win: d.win || '', aimMain: d.aimMain || 1, goal: d.goal || null, step: 1};
   S.modalCard = null;
+  flowFold(S.gp, fresh);
   const body = $('#gameplan .mbody'), top = !fresh && body ? body.scrollTop : 0, open = fresh ? [] : [...document.querySelectorAll('#gameplan details[open]')].map(x => x.id),
     g = S.gp,
     c = find(d.commander),
@@ -83,17 +84,17 @@ function openGamePlan(fresh) {
     // what a picked plan brings, with how many of the deck's cards do each part
     cs = d.cards.map(e => find(e.n)).filter(Boolean),
     parts = a => '<div class="gpown"><b>' + esc(flowShort(gpLabel(a, tribe))) + '</b><ul class="gpsub">' + packBrings(a).map((p, i) => '<li><span>' + esc(p) + '</span><b>' + cs.filter(x => packDoes(x, a).includes(i)).length + '</b></li>').join('') + '</ul></div>',
-    folded = d.aims.filter(a => !has(a) && !(packOf(a) && has(packOf(a))) && packCovers(M, a)),
+    folded = d.aims.filter(a => !has(a) && !(packOf(a) && has(packOf(a))) && planHas(M, a)),
     say = flowSay(v, tribe),
     step = flowAt(v),
     side = '<aside class="fl-side' + (step === 3 ? ' show' : '') + '" aria-label="Your deck"><h3 class="fl-h">Your deck</h3>' + (say ? '<p class="fl-say">' + say + '</p>' : '<p class="note">Nothing picked yet.</p>') +
-      (folded.length ? '<p class="note" id="gp-folded" style="margin:0">' + folded.map(a => esc(flowShort(gpLabel(a))) + ' is now part of ' + esc(flowShort(gpLabel(packCovers(M, a))))).join('. ') + '.</p>' : '') +
+      (folded.length ? '<p class="note" id="gp-folded" style="margin:0">' + folded.map(a => esc(flowShort(gpLabel(a))) + ' is now part of ' + esc(flowShort(gpLabel(planHas(M, a))))).join('. ') + '.</p>' : '') +
       (M.some(isPackAim) ? '<div id="gp-parts"><b>Cards you have for it</b>' + M.filter(isPackAim).map(parts).join('') + '</div>' : '') + flowFit(c, v, null) + '</aside>',
     one = (id, label, L) => (L.length ? '<h3 class="fl-h">' + label + '</h3><div class="fl-grid" id="' + id + '" role="group" aria-label="' + label + '">' + L.join('') + '</div>' : '');
   setModal(
     '<div class="panel" id="gameplan" role="dialog" aria-label="Game plan"><div class="ph"><h2>Game plan</h2><button class="ico" data-act="close" aria-label="Close">×</button></div><div class="mbody">' +
     '<div class="fl-hero sm"><img alt="" src="' + artFor(c) + '"><div><b>' + esc(c.n) + '</b><span class="row">Your cards stay. Upgrades and rebuilds follow the plan.</span></div></div>' +
-    flowNav(v, tribe) + '<div class="fl-body"><div class="fl-main stratall" id="gp-all">' +
+    flowTop(c, v, tribe) + '<div class="fl-body"><div class="fl-main stratall" id="gp-all">' +
     flowPane(v, 1, one('gp-found', 'What your cards do', (lead ? [tile(M[0], gpLabel(M[0], tribe), gpCards(d, M[0], tribe).length)] : []).concat(found.map(x => tile(x.k, x.label, x.n)), chains.map(a => tile(a, aimLabel(a))))) +
       one('gp-pop', 'Popular with ' + esc(c.n.split(',')[0]), pop.map(t => tile(t.a, t.label))) +
       flowPlans(a => is(a), 'gp-main', k => said(gpCards(d, 'pack:' + k, tribe).length, 'pack:' + k))) +
@@ -103,6 +104,7 @@ function openGamePlan(fresh) {
     '<button class="btn' + (step === 3 ? ' pri' : '') + '" data-act="gp-go">Use this plan</button>' + (step < 3 ? '<button class="btn pri" data-act="fl-step" data-v="' + (step + 1) + '">Next</button>' : '') + '</div></div></div>');
   open.forEach(id => { const x = id && document.getElementById(id); if (x) x.open = true; });
   $('#modal').hidden = false;
+  flowPicSettle(c, d.partner);
   if (top) $('#gameplan .mbody').scrollTop = top;
 }
 // The window's buttons; true when the act was one of them
@@ -124,9 +126,20 @@ function gamePlanAct(act, v) {
     }
     $('#modal').hidden = true;
     const main = Math.min(g.mech.length, g.aimMain || 1) || 1,
-      same = JSON.stringify([g.mech, g.tribe, g.win, main]) === JSON.stringify([d.aims, d.tribe || '', d.win || '', d.aimMain || 1]);
+      same = JSON.stringify([g.mech, g.tribe, g.win, main]) === JSON.stringify([d.aims, d.tribe || '', d.win || '', d.aimMain || 1]),
+      asWas = JSON.stringify([g.mech, g.tribe, g.win, main]) === JSON.stringify([packGroup(d.aims), d.tribe || '', d.win || '', d.aimMain || 1]),
+      goal = JSON.stringify(g.goal || null) !== JSON.stringify(d.goal || null);
     S.gp = null;
-    if (same) return true;
+    // the commander's goal, once the player said yes to it (engine/cmdgoal.js)
+    if (goal) g.goal ? (d.goal = g.goal) : delete d.goal;
+    // only the goal was touched: plans shown grouped (packGroup) go back on the deck as they were
+    if (goal && (same || asWas)) {
+      aimsChanged(d);
+      touch();
+      render();
+      toast(d.goal ? 'Goal: ' + cgSay(d.goal.k, find(d.commander)) + '.' : 'Goal cleared.');
+    }
+    if (same || (goal && asWas)) return true;
     aimsChanged(d);
     // a plan the player picked: the commander's popular themes no longer replace it, on a locked deck too (this window is the ask)
     d.aims = g.mech.slice();
@@ -169,6 +182,9 @@ function stratFind(box) {
   // a word that only a single mechanic answers to: that is the third step (ui/planflow.js)
   const o = all.querySelector('.fl-else'), there = o && !!q && [...all.closest('.stratall').querySelectorAll('.fl-step[data-step="3"] .stratopt')].filter(b => !isPackAim(b.dataset.v)).some(hit);
   if (o) o.hidden = !there;
+  // a word for something the picked plan already does is not in the list any more: say where it is
+  const inn = !n && q && [...all.querySelectorAll('.fl-in > span')].find(hit);
+  e.textContent = inn ? inn.textContent + ' is already in your plan.' : 'Nothing by that name. Try another word.';
   e.hidden = !!n || !!there;
 }
 // One line on the Decklist tab of a phone, where the Build panel is a tab of its own

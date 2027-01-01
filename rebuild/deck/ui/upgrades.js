@@ -2222,6 +2222,7 @@ function planDeck(cmdName, extraAims, partner, opts) {
   }
   if (opts && opts.win) nd.win = opts.win; // how it wins, and how many of the first plans are main ones (ui/planflow.js)
   if (opts && opts.aimMain > 1) nd.aimMain = opts.aimMain;
+  if (opts && opts.goal && opts.goal.c === c.n) nd.goal = JSON.parse(JSON.stringify(opts.goal)); // the goal the player said yes to (engine/cmdgoal.js)
   if (opts && opts.themeFirst) nd.themeFirst = true;
   if (opts && opts.tribe) {
     nd.tribe = opts.tribe;
@@ -2256,6 +2257,7 @@ function genOptsOf(g, aims) {
       mechChosen: !!g.mech.length,
       win: g.mech.length ? g.win || '' : '',
       aimMain: g.aimMain || 1,
+      goal: g.goal || null,
       player: g.player || '',
       budget: genBudget(!!g.cmdOwned)
     },

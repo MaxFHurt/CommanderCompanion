@@ -323,6 +323,8 @@ const CU_CLASH = [
 // The card shuts off the plan for its own side too, and enough of the deck's cards run on it. A spell that lasts one turn (a fog,
 // Teferi's Protection) or lets you choose is used when it suits you, so it is no conflict.
 function cardClash(c, d) {
+  const gb = d.goal && cgBad(c, d); // the goal the player confirmed (engine/cmdgoal.js)
+  if (gb) return {aim: (d.aims || [])[0] || '', hits: 1, goal: true, say: 'It works against your goal: it ' + gb + '.'};
   const o = String(c.o || '').split(' // ')[0].replace(/\([^)]*\)/g, '');
   if (/\bchoose (?:one|two|up to)\b/i.test(o)) return null;
   const once = /^(?:Instant|Sorcery)/.test(frontType(c));
@@ -354,7 +356,7 @@ function cardClash(c, d) {
 // {list: [{n, why: 'need' | 'cost' | 'color' | 'clash', rate: share of games it did nothing in, say, body}], open: spells the games can't
 // judge, hold: spells held on purpose, read: spells judged, games}. Kept for the last decks read.
 const CU_M = new Map();
-const cuKey = d => [d.commander, d.partner || '', (d.aims || []).join(), d.tribe || '', CU.games, CU.idle].concat(d.cards.map(e => e.n + '×' + e.q).sort()).join('|');
+const cuKey = d => [d.commander, d.partner || '', (d.aims || []).join(), d.tribe || '', CU.games, CU.idle].concat(cgKey(d) || []).concat(d.cards.map(e => e.n + '×' + e.q).sort()).join('|');
 function cardUse(d) {
   const key = cuKey(d),
     hit = CU_M.get(key);

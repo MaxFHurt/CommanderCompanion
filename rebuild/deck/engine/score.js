@@ -73,6 +73,7 @@ function apexKey(d) {
     d.keysMust,
     d.sets || [],
     d.setsMust,
+    ...(cgKey(d) ? [cgKey(d)] : []),
     EDH.key,
     EDH.state,
     Object.keys(EDH.tmap || {}).length,
@@ -187,7 +188,7 @@ function apexRef0(d) {
   ['dismissed', 'lean', 'planTier', '_fill', 'stratKeep', 'healthFin'].forEach(k => delete nd[k]);
   // the Apex build is always the Apex build (owner, 12 Dec): the deck's price level, total budget, Theme first, upgrade settings
   // and its Architect contract's budget never shape it (its hard rules, such as owned-only or left-out cards, still do)
-  ['themeFirst', 'budget', 'stick', 'upSet', 'archLast', 'recipe', 'goal'].forEach(k => delete nd[k]);
+  ['themeFirst', 'budget', 'stick', 'upSet', 'archLast', 'recipe'].forEach(k => delete nd[k]); // the confirmed goal stays, as the plans do: it is in the key
   if (nd.contract && nd.contract.budget) nd.contract.budget = Object.assign({}, nd.contract.budget, {limit: 'unlimited'});
   delete nd.plan;
   nd.recP = {};
@@ -347,6 +348,7 @@ function evaluateDeck0(d, opt) {
     aimL.forEach((a, i) => {
       if (matchAim(c, a, ctx.tribe) >= 0.7) f = Math.max(f, aimAt(AWv, i));
     });
+    if (d.goal && cgFit(c, d) >= 0.5 * UP.cmdGoal) f = Math.max(f, 0.85);   // engine/cmdgoal.js
     if (hasE && swapFit(c, d) >= 0.5) f = Math.max(f, 0.7);   // engine/textswap.js
     if (!f && ctx.cmdThemes.some(a => matchAim(c, a, ctx.cmdTribe) >= 1)) f = 0.7;
     // UP.s2Syn (idea scoresubject, 7 Dec): without play data, a card in the class the commander's own text names (Auras for

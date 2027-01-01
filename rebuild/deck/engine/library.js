@@ -861,7 +861,9 @@ function targetsOf(d, ctx) {
         removal: 8,
         wipe: a.includes('control') ? 4 : 3
       };
-    return gpTargets(d, N ? Object.assign(base, N) : base); // V4 Phase 05 (UP.gPrio): the Architect's sliders move the counts
+    const T = gpTargets(d, N ? Object.assign(base, N) : base);
+    if (cgNo(d, 'wipe')) T.wipe = 0; // the goal says no board wipes (engine/cmdgoal.js)
+    return T; // V4 Phase 05 (UP.gPrio): the Architect's sliders move the counts
   }
   return {
     size: 60,
@@ -1202,6 +1204,7 @@ function themeLockCtx(d) {
   return (themeLockCtx.v = {fam: T.fam, types, tribe: tr || ''});
 }
 function mustOk(c, d) {
+  if (d.goal && cgBad(c, d)) return false; // it works against the goal the player confirmed
   if (!themeLockOk(c, d)) return false;
   if (d.setsMust && (d.sets || []).length && !isBasic(c.n) && !inSets(c, d)) return false;
   if (d.typesMust && d.types && d.types.length && /\bCreature\b/.test(frontType(c)) && !d.types.some(t => hasCType(c, t)))
@@ -1228,7 +1231,7 @@ function leanOf(d) {
 }
 function leanKey(d) {
   const L = leanOf(d);
-  return L ? JSON.stringify(L) : '';
+  return (L ? JSON.stringify(L) : '') + cgKey(d); // + the confirmed goal (engine/cmdgoal.js)
 }
 // Card-type lean of one card: the average step of its types (an artifact creature counts half each), times LEAN_TW
 function typeLeanOf(c, d) {

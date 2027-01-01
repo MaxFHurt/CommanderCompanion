@@ -141,6 +141,7 @@ function onPlan(c, d) {
     strFit(c, d) >= UP.planFit ||
     paysCmd(c, d) ||
     swapFit(c, d) >= 0.5 ||
+    (!!d.goal && cgFit(c, d) >= 0.5 * UP.cmdGoal) ||
     (d.aims || []).some(a => matchAim(c, a, cx.tribe || d.tribe) >= 0.7) ||
     cx.cmdThemes.some(a => matchAim(c, a, cx.cmdTribe) >= 1) ||
     askedFor(c, d)
@@ -159,7 +160,7 @@ function askedFor(c, d) {
 // onPlan, each card read once per deck plan
 function onPlanFn(d) {
   const V = strCtx(d).plan || (strCtx(d).plan = new Map()),
-    key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|' + (d.types || []).join(',') + '|' + (d.keys || []).join(',') + '|' + (leanOf(d) ? leanKey(d) : '') + '|';
+    key = (d.aims || []).join(',') + '|' + (d.tribe || '') + '|' + strTm(d) + '|' + strAimW(d) + '|' + (d.types || []).join(',') + '|' + (d.keys || []).join(',') + '|' + leanKey(d) + '|';
   return c => {
     let v = V.get(key + c._n);
     if (v === undefined) V.set(key + c._n, (v = onPlan(c, d)));
@@ -243,7 +244,7 @@ function strFit(c, d, lean) {
     // (score.js incOf); without this every precon card read as a perfect fit and the cards players add on purpose did not
     PD = UP.strPre && E ? preDeflate(E) : null,
     off = PD && PD.preK.has(c._k) ? UP.strPre * PD.u : 0,
-    f0 = Math.max(x ? Math.max(0, Math.min(1, 3 * (x.syn - off))) : 0, colourFit(c, d), payFit(c, d), swapFit(c, d));
+    f0 = Math.max(x ? Math.max(0, Math.min(1, 3 * (x.syn - off))) : 0, colourFit(c, d), payFit(c, d), swapFit(c, d), cgFit(c, d));
   const w = strAimW(d);
   if (!w || !(d.aims || []).length) return f0;
   let f = f0;
@@ -359,7 +360,7 @@ function strValue(c, d, casual, raw, sc) {
   if (!c || isBasic(c.n)) return 0;
   const V = strCtx(d).vals,
     W = sc && upSetOf(d) ? STR_REF_W() : strW(d), // the score's reading never follows the deck's own settings
-    k = c._n + (casual ? '|c' : '') + '|' + W.fit + '|' + UP.strExp + '|' + UP.strLand + '|' + W.inc + '|' + W.pop + '|' + strAimW(d) + '|' + (strAimW(d) ? (d.aims || []).join(',') + ':' + strTm(d) : '') + (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt) ? '|' + UP.sPow + ':' + UP.sSpd + ':' + UP.sInt : '') + (!sc && leanOf(d) ? '|L' + leanKey(d) : '');
+    k = c._n + (casual ? '|c' : '') + '|' + W.fit + '|' + UP.strExp + '|' + UP.strLand + '|' + W.inc + '|' + W.pop + '|' + strAimW(d) + '|' + (strAimW(d) ? (d.aims || []).join(',') + ':' + strTm(d) : '') + (!casual && (sc || UP.sPick) && (UP.sPow || UP.sSpd || UP.sInt) ? '|' + UP.sPow + ':' + UP.sSpd + ':' + UP.sInt : '') + (!sc && leanOf(d) ? '|L' + leanKey(d) : '') + (d.goal ? '|G' + cgKey(d) : '');
   let v = V.get(k);
   if (v === undefined) {
     const w = W.fit;
@@ -389,6 +390,7 @@ function strValue(c, d, casual, raw, sc) {
       b3 = Math.max(0, b3);
     }
     v = Math.pow(b3, UP.strExp) * (tags(c).land ? UP.strLand : 1);
+    if (d.goal && cgBad(c, d)) v *= 0.3; // works against the confirmed goal (engine/cmdgoal.js)
     if (!sc && leanOf(d)) {
       v *= leanStrMul(c, d); // aiming filters steer the picks only; the score's reading is unchanged
       if (leanSig(d, c)) v = Math.max(v, 1); // a signature card rates as the strongest card, even one strong decks never play

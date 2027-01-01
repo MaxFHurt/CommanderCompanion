@@ -5,6 +5,12 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## On a branch, not live: the commander's goal (1 Jan, claude/project-thread-rx751o)
+
+Aaron 1 Jan 04:53Z: "Goal reader needs built"; "Don't build the chat entry or the ai yet." The app reads what the commander's text rewards, offers it in one line, and only after Yes do upgrades, cuts, Health and builds follow it. Includes wbp237 and e3ce9c. Waits for Aaron's yes on the before and after lists.
+- Generated deck power without / with the goal: Deadpool 97.2/97.0, Krenko 97.9/93.2, Isshin 81.5/86.0, Chatterfang 93.1/91.4, Peter Parker 92.0/93.3, Edgar 96.8/95.5, Nekusar 93.1/94.1, Syr Konrad 88.4/91.2. Smaller weights did not help Krenko (92.6 to 95.0).
+- Tests: v4/cmdgoal.js, strats, carduse, swap; UI-GOAL-01, UI-FLOW-01, UI-PACK-01, UI-PLANPIC-01, UI-PLANPICK-01, UI-USE-01, UI-SWAPCMD-01. Full run not done (one per batch). Three decks without a goal: same power, Health and upgrades as before.
+
 ## Version 1.0.47 live (1 Jan, build 1.0.0-rebuild.176, Deck Builder 278), hotfix
 
 Aaron 1 Jan 00:26Z: "My maximum chaos deck won't open". Since 1.0.41 any deck led by Deadpool, Trading Card threw while drawn: the Build panel looked up the strategy name "reanimator" in THEMES, but it is a pick. Fix (claude/project-thread-hqwb41 23b0018): names from aimLabel in ui/views.js and ui/deck.js. Shipped alone on quick checks.

@@ -760,6 +760,12 @@ function evalFit(d, c, sw) {
           '.'
       );
     }
+    if (d.goal) {
+      // the goal the player confirmed (engine/cmdgoal.js)
+      const bad = cgBad(c, d), w = cgWhy(c, d);
+      if (bad) (pts -= 3), cons.push('It works against your goal: it ' + bad + '.');
+      else if (w && !swapWhy(c, d)) (pts += 1), pros.push('For your goal, it ' + w + '.');
+    }
     if (ctx.edh) {
       const x = edhOf(ctx.edh.map, c);
       if (x) {

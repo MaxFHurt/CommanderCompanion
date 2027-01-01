@@ -283,6 +283,17 @@ function baseScoreRaw(c, d, ctx, CARDS) {
       why.push('It ' + r[1]);
     }
   }
+  // the goal the player confirmed (engine/cmdgoal.js)
+  if (d.goal) {
+    const r = cgRead(c, d);
+    if (r && r.bad) s -= 6, why.push('Works against your goal: it ' + r.bad);
+    else if (r && r.v >= 0.3) {
+      s += 2 * gCS * UP.cmdGoal * r.v;
+      hit = true;
+      const w = cgWhy(c, d);
+      if (!why.some(x => x.endsWith(w))) why.push('It ' + w);
+    }
+  }
   // the commander's engine (Build 139): shown as the reason only (adding it to the value, UP.kwB, did not pass the benchmark;
   // removed with the other switched-off experiments in 0.9.3, numbers in ROADMAP)
   if (ctx.engine) {
@@ -2355,6 +2366,7 @@ const UP = {
   lvMin: 0.1, // the least power a cheaper level's card (Budget, Mid) adds on a row that has an Apex pick (strengthPaths); 0 = no such cards
   lvK: 10, // cards measured on the bar for each such level
   upMin: 0.5, // the least power a swap adds to be offered on the Upgrades tab (strength.js upMinOf); with nothing above it the deck reads optimized
+  cmdGoal: 0.6, // how much a card's part in it counts as fit, next to what the commander's players run (1 Jan 2027, owner: "Goal reader needs built"; 0 = off) the commander's goal the player confirmed (d.goal) steers card fit, picks and Health (engine/cmdgoal.js); a deck without one reads as before
   multiC: 1.5, // a deck that needs several colours at once (its commander's repeated action, or a third of its spells) prefers lands and ramp making two or more of its colours over basics (generator.js multiNeed; owner, 31 Dec); 0 = as before
   multiMin: 0.1, // the least power such a land adds to take a spare basic's place on the Upgrades tab (less than upMin: the power number says little about colours)
   multiR: 3, // the same for ramp, in card points
