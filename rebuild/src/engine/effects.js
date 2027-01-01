@@ -555,6 +555,9 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
     card.tapped = !!tapped;
     entryBonusB177B(game, card, definition);   // b177B: Venser, Visionary Traveler "enters with two additional +1/+1 counters"
     entryBonusB185A(game, card);   // b185A: Gluttonous Hellkite
+    // batch 104 review: a planeswalker that enters other than by being cast (a flip-walker returning transformed, Jace,
+    // Vryn's Prodigy; a reanimated one) had no loyalty counters and died at once. It enters with its printed loyalty.
+    { const d = definitionFor(game, card); if (/\bPlaneswalker\b/.test(d?.typeLine || '') && card.counters?.loyalty === undefined && d?.loyalty != null && /^\d+$/.test(String(d.loyalty))) card.counters = { ...(card.counters || {}), loyalty: Number(d.loyalty) }; }
   }
   else {
     card.controllerId = owner.playerId;

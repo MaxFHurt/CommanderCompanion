@@ -13,6 +13,26 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Contents: 049nky e6667168 (batch 101, 107 cards, "Sacrifice two other X" costs paid), e3ce9c 9457854e (plan picture on every Build a deck step, covered strategies folded, commander best-fit summary), wbp237 a1727ef0 (Deadpool card-window wording, UP.swapSac 1 per Aaron 1 Jan "Yes, count them").
 - Tests: full run passed: 294 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 221/223 (UI-V4-CART-01 and UI-CS-FREE-01 pass alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
+## Card rules long tail, Phase 14 batch 104, seventh pass (1 Jan, branch claude/project-thread-049nky)
+
+The next 360 by-hand cards by popularity (three agents). src/engine/effects-b214A-C.js, tests b414-b416: 50 cards now
+read automatically, every one's compiled effects read. A (15): Chandra Fire of Kaladesh, Mizzix Replica Rider, Donal,
+Mindleecher, Alchemist's Gambit, Depala, Maarika, Tolsimir Midnight's Light, Willie Lumpkin, Saving Grace, Mythos of
+Brokkos, Avacyn's Judgment, Portal Mage … LIVE fixes: Maarika's "indestructible as long as it's your turn" and Depala's
+Vehicle bonus were never applied. B (17): Overclocked Electromancer, Aegar, Captain Marvel, Blim, Fumble, The Master,
+The Beamtown Bullies, Liege of the Tangle, War Cadence, Chaotic Transformation, Kellan Planar Trailblazer, Rowan …
+(excess damage is now tracked per permanent each turn; "Cast this spell only during an opponent's turn" is enforced).
+C (18): The Elderspell, Embiggen, Lifeline, Herald of the Forgotten, Sister of Silence, Jailbreak, Boneyard Parley,
+Deliver Unto Evil, Scout for Survivors, Tatsunari, Cheering Crowd, Kinzu, Xira …
+Review LIVE fix: a planeswalker that entered without being cast had no loyalty counters and died at once: flip-walkers
+returning transformed (Jace Vryn's Prodigy, Nissa Vastwood Seer, Liliana Heretical Healer, Chandra Fire of Kaladesh,
+Kytheon, Gideon) and reanimated planeswalkers. card-api.js card faces now keep loyalty and defense; moveCard gives an
+entering planeswalker its printed loyalty when it has none (b316).
+Every catalog line's compiled effects were compared with batch 103: no changes outside the batch. Plan facts: 8 cards
+change (6 in the batch; Portal Manipulator, Windshaper Planetar only change their fact source), UI-B142-02 passes.
+Leads: the excess-damage tally in triggers.js (Rith) ignores pumps; "noncommander" targets are not filtered (Shield
+Broker); "loses all abilities" keeps activated abilities.
+
 ## Card rules long tail, Phase 14 batch 103, seventh pass (1 Jan, branch claude/project-thread-049nky)
 
 The next 360 by-hand cards by popularity (three agents). src/engine/effects-b213A-C.js, tests b411-b413: about 60 cards
