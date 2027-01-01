@@ -38,7 +38,7 @@ const SW_ANY = "(?:(?:another |up to one (?:other )?|any number of (?:other )?)?
       o => /\breturn (?:up to one )?(?:another )?target (?:commander|creature|permanent)(?: you (?:control|own))[^.\n]* to (?:its owner['’]s|your) hand|\bput your commander into your hand|\breturn (?:a|another) creature you control to (?:its owner['’]s|your) hand/i.test(o)],
     [0.55, 'can bring your commander back from the graveyard, with its own text again, for a new exchange',
       o => /\b(?:return|put) (?:up to one )?target (?:creature|permanent)(?: or \w+)? cards? [^.\n]*from (?:your|a) graveyard[^.\n]*\b(?:to|onto) the battlefield|\breturn enchanted creature card to the battlefield|\bcopy of (?:target|a) creature card (?:in|from) your graveyard/i.test(o) && !/\bnonlegendary\b|mana value [0-3] or less|\bpower [0-4] or less/i.test(o)],
-    // off until the owner has seen decks before and after (UP.swapSac; 1 Jan 2027)
+    // sacrificed, he can be played again (UP.swapSac; owner, 1 Jan 2027: "Yes, count them")
     [0.5, 'can sacrifice your commander, so you can play it again: it loses the text it took and can make a new exchange', o => !!UP.swapSac && SW_SAC.test(o)],
     [0.7, 'gives an opponent the creature with your commander’s drawback', o => /\btarget opponent gains control of (?:target|another target) (?:creature|permanent) you control/i.test(o)]
   ];
