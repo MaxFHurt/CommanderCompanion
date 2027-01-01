@@ -78,7 +78,31 @@ export function wholeB215B(text, compileFn, sourceName = '') {
     return ok(a) && a.effects.length === 1 && a.requirements.length === 1
       ? done([{ kind: 'b215B-counterlash', bind: a.effects[0].bind || a.requirements[0].bind, castBind: 'castB215B', counter: a.effects[0] }], a.requirements) : null;
   }
+  if (me === 'Storm of Forms' && s === "when you cast this spell, copy it for each kind of counter among permanents you control. you may choose new targets for the copies. return target nonland permanent to its owner's hand") {
+    const a = c("Return target nonland permanent to its owner's hand.");
+    return ok(a) ? done(a.effects, a.requirements) : null;
+  }
+
+  if (me === 'Draconic Intervention' && s === 'draconic intervention deals x damage to each non-dragon creature, where x is the exiled card\'s mana value. if a creature dealt damage this way would die this turn, exile it instead. exile draconic intervention') {
+    const a = c('Draconic Intervention deals 1 damage to each non-Dragon creature. If a creature dealt damage this way would die this turn, exile it instead.');
+    return ok(a) && a.effects.length === 1 && a.effects[0].kind === 'damage-each' && a.effects[0].exileIfDies
+      ? done([{ ...a.effects[0], amount: 'X', sourceName: me }, { kind: 'exile-self' }]) : null;
+  }
+
+  // The trigger line on its own (the copies are made by keyword-triggers.js, castCopyB215B; this is never resolved).
+  if (me === 'Storm of Forms' && s === 'copy it for each kind of counter among permanents you control. you may choose new targets for the copies')
+    return done([{ kind: 'b215B-storm-marker' }]);
+
+  if (me === 'Nihilith' && /^if this card is suspended, (?:you may )?remove a time counter from this card$/.test(s))
+    return done([{ kind: 'b215B-nihilith' }]);
   return null;
+}
+
+/** keyword-triggers.js: Storm of Forms copies itself once for each kind of counter among permanents you control. */
+export function castCopyB215B(game, player, def, text) {
+  if (def?.name !== 'Storm of Forms' || !/When you cast this spell, copy it for each kind of counter among permanents you control\./i.test(text)) return null;
+  const kinds = new Set(fieldOf(game, player.playerId).flatMap(c => Object.entries(c.counters || {}).filter(([, n]) => Number(n) > 0).map(([k]) => k.toLowerCase())));
+  return { special: 'storm', stormCount: kinds.size, label: 'Copy', text: 'Copy this spell for each kind of counter among permanents you control. You may choose new targets for the copies.' };
 }
 
 // --- Choices made as it resolves ----------------------------------------------------------------------------------------
@@ -124,6 +148,11 @@ export function gatherB215B(game, top, you, bindings, ask) {
       const hand = you.deck.hand || [], need = Math.min(toughnessBackB215B(game, e.cardId), hand.length);
       bindings.discardB215B = !need ? [] : need === hand.length ? hand.map(c => c.instanceId)
         : [].concat(ask('b215B:vanish', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-many', private: true, source, title: source, prompt: `${nameOf(game, h.card)} returns: discard ${need} card${need === 1 ? '' : 's'}.`, min: need, max: need, options: hand.map(opt) })) || []);
+    }
+    if (e.kind === 'b215B-nihilith') {
+      const h = locateCardInGame(game, top.sourceId);
+      if (h?.zone !== 'exile' || !h.card.suspended || !(Number(h.card.counters?.time || 0) > 0)) continue;
+      bindings.nihilithB215B = choose('nihilith', 'Remove a time counter from Nihilith?', [{ id: 'yes', label: 'Remove one' }, { id: 'no', label: 'Don\u2019t' }], { private: false });
     }
     if (e.kind === 'b215B-warcrafting') {
       const needs = needsB215B(game, bindings[e.bind]);
@@ -284,6 +313,10 @@ export function applyB215B(game, controllerId, effect, bindings, notes, run, emi
     const t = game.b114Tally?.turn === Number(game.turnNumber || 0) ? game.b114Tally : {};
     const n = Object.entries(t.combatB184C || {}).filter(([, v]) => Number(v) > 0).length;
     if (n) run([{ kind: 'draw', scope: 'you', amount: n }]); else notes.push('No player was dealt combat damage this turn.');
+    return;
+  }
+  if (k === 'b215B-nihilith') {
+    if (bindings.nihilithB215B !== 'no') run([{ kind: 'b193C-suspend-tick' }]);
     return;
   }
   if (k === 'b215B-counterlash') {

@@ -648,6 +648,15 @@ function runPlay(game, op, ask) {
     const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Sacrifice any number of ${subB215B ? `${subB215B}s` : 'creatures'} to cast it.`, options: rows, min: 0, max: rows.length }))).filter(Boolean) : [];
     sacCountB210A = picked.length;
     for (const id of picked) altPayOps.push({ op: 'sacrifice', id });
+  } else if (addCost?.kind === 'exile-gy-b215B') {   // b215B: Draconic Intervention (X is the exiled card's mana value)
+    const rows = (player.deck.graveyard || []).filter(c => c.instanceId !== card.instanceId && /\b(?:Instant|Sorcery)\b/.test(defOf(game, c)?.typeLine || ''));
+    if (!rows.length && !force) throw new GameError('You need an instant or sorcery card in your graveyard to exile.');
+    if (rows.length) {
+      const picked = ask('cost:exile-gy', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — additional cost`, prompt: 'Exile an instant or sorcery card from your graveyard.', options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', instanceId: c.instanceId, definitionId: c.definitionId })) }));
+      const row = rows.find(c => c.instanceId === picked) || rows[0];
+      altPayX = Number(defOf(game, row)?.manaValue ?? defOf(game, row)?.cmc ?? 0);
+      altPayOps.push({ op: 'exile', id: row.instanceId });
+    }
   } else if (addCost?.kind === 'choose-power') {
     // The creature chosen (or the creature card revealed) stays where it is; its power is what the spell uses.
     const rows = choosePowerRows(game, player, card, addCost);
