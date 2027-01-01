@@ -48,6 +48,7 @@ import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirem
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
+import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
 import { gatherB209C } from '../engine/effects-b209C.js';   // b209C
 import { gatherB210A } from '../engine/effects-b210A.js';   // b210A
@@ -1001,6 +1002,7 @@ function wardCosts(game, player, ids) {
       if (m) out.push({ id, name: defOf(game, c)?.name || 'It', cost: m[1] });
       else if (granted) out.push({ id, name: defOf(game, c)?.name || 'It', cost: granted[2] });
       else if (life) out.push({ id, name: defOf(game, c)?.name || 'It', cost: '', life: Number(life[1]) });
+      { const both = c && text.match(/(?:^|\n|,\s*)Ward\s*[—-]\s*(?:\{[^}]+\})+, Pay (\d+) life/i); if (m && both) out.push({ id, name: defOf(game, c)?.name || 'It', cost: '', life: Number(both[1]) }); }   // b212B: "Ward—{2}, Pay 2 life" (Captain Howler) never charged the life
     }
   }
   return out;
@@ -1937,6 +1939,7 @@ function runResolve(game, op, ask) {
 
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
+  gatherB212B(game, top, player, bindings, ask);   // b212B
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves

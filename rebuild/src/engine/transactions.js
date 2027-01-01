@@ -192,6 +192,7 @@ export function payMana(game, player, payment) {   // b190C: also paid from an e
   const tapSource = (src, color, capacity = true) => {
     src.tapped = true;
     tapEvent(src, color);
+    emit(game, { type: 'tapped', sourceId: src.instanceId, definitionId: src.definitionId, controllerId: player.playerId, forMana: true });   // b212B: tapping for mana is becoming tapped (Verity Circle)
     const b = Math.max(1, Number(src.manaCapacityAmount || 1)), ex = manaExtras(game, src, color, b);
     if (capacity) player.mana.available[color] = Math.max(0, Number(player.mana.available[color] || 0) - b);
     addMana(player, color, ex.amount);
@@ -256,6 +257,7 @@ export function payMana(game, player, payment) {   // b190C: also paid from an e
     if (card && !card.tapped) {
       card.tapped = true;
       tapEvent(card, a.color || null);
+      emit(game, { type: 'tapped', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, forMana: true });   // b212B
       // Fixed extra mana on a flexible source (Wild Growth on a dual land) goes to the pool.
       if (a.color) { const ex = manaExtras(game, card, a.color, 1); if (ex.amount > 1) addMana(player, a.color, ex.amount - 1); for (const c of ex.fixed) addMana(player, c, 1); }
     }
@@ -1169,7 +1171,7 @@ export function createTransactionEngine(game) {
         if (action.tapped !== false && card.tapped)
           throw new Error('This permanent is already tapped.');
         setTappedWithCapacity(game, player, card, action.tapped !== false);
-        emit(game, { type: card.tapped ? 'tapped' : 'untapped', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: card.controllerId || player.playerId });
+        emit(game, { type: card.tapped ? 'tapped' : 'untapped', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: card.controllerId || player.playerId, ...(action.attackingB212B ? { attacking: true } : {}) });
       }
       else if (action.type === 'activate-mana') {
         const hit = locate(deck, action.instanceId);
