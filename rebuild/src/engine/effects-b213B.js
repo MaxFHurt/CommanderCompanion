@@ -2,9 +2,12 @@
 // Every reader matches its whole wording, so none can take over another card's line. Choices made as the spell or ability resolves
 // are asked by gatherB213B (hooked in ops.js).
 //  Dispelling Exhale, Swallowed by Leviathan, Burning Curiosity, Confounding Conundrum, Aurora Awakener,
-//  Rejoin the Fight, Grave Endeavor, Thorin, Kellan Joins Up, Eumidian Wastewaker.
-import { definitionFor, locateCardInGame, moveCard } from './effects.js';
+//  Rejoin the Fight, Grave Endeavor, Thorin, Kellan Joins Up, Eumidian Wastewaker, Círdan the Shipwright, Trap the Trespassers,
+//  Master of the Wild Hunt, Myojin of Cryptic Dreams, Azor's Gateway, Ebony Fly, Contact Other Plane, Netherese Puzzle-Ward,
+//  Danse Macabre.
+import { definitionFor, locateCardInGame, moveCard, exiledWith } from './effects.js';
 import { attach } from '../game/attachments.js';
+import { effectivePower, effectiveToughness } from './combat.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').replace(/\s*\([^()]*\)/g, '').replace(/[ \t]+/g, ' ').replace(/\u2019/g, "'").trim().replace(/\.$/, '').toLowerCase();
@@ -87,6 +90,45 @@ export function wholeB213B(text, compileFn, sourceName = '') {
   if (s === 'you and defending player each discard a card or sacrifice a permanent. you draw a card for each land card put into a graveyard this way')
     return done([{ kind: 'b213B-waste', bind: 'pickB213B' }]);
 
+  // --- Círdan the Shipwright
+  if (s === 'each player secretly votes for a player, then those votes are revealed. each player draws a card for each vote they received. each player who received no votes may put a permanent card from their hand onto the battlefield' && me === 'C\u00edrdan the Shipwright')
+    return done([{ kind: 'b213B-council', bind: 'voteB213B' }]);
+
+  // --- Trap the Trespassers
+  const trap = "each player secretly votes for a creature you don't control, then those votes are revealed. for each creature with one or more votes, put that many stun counters on it, then tap it";
+  if (s === trap || s === `secret council \u2014 ${trap}`) return done([{ kind: 'b213B-trap', bind: 'voteB213B' }]);
+
+  // --- Master of the Wild Hunt
+  if (s === 'tap all untapped wolf creatures you control. each wolf tapped this way deals damage equal to its power to target creature. that creature deals damage equal to its power divided as its controller chooses among any number of those wolves')
+    return done([{ kind: 'b213B-hunt', bind: 'target0', split: 'splitB213B' }], [{ kind: 'target', bind: 'target0', scope: 'target creature', label: 'target creature' }]);
+
+  // --- Myojin of Cryptic Dreams
+  if (s === 'copy target permanent spell you control three times') {
+    const copy = { kind: 'copy-stack', bind: 'stack0', retarget: false };
+    return done([copy, { ...copy }, { ...copy }], [{ kind: 'stack-target', bind: 'stack0', scope: 'spell', label: 'target permanent spell you control', spellFilter: 'artifact|creature|enchantment|planeswalker|battle', yours: true, notYours: false }]);
+  }
+
+  // --- Azor's Gateway
+  if (s === "draw a card, then exile a card from your hand. if cards with five or more different mana values are exiled with azor's gateway, you gain 5 life, untap azor's gateway, and transform it" && me.startsWith("Azor's Gateway"))
+    return done([{ kind: 'draw', scope: 'you', amount: 1 }, { kind: 'b213B-gateway', bind: 'pickB213B' }]);
+
+  // --- Ebony Fly
+  if (s === 'roll a d6. until end of turn, you may have this artifact become an x/x insect artifact creature with flying, where x is the result') {
+    const a = c('This artifact becomes a 3/3 Insect artifact creature with flying until end of turn.');
+    return ok(a) && a.effects[0].kind === 'animate' ? done([{ kind: 'b213B-fly', bind: 'rollB213B', become: a.effects[0] }]) : null;
+  }
+
+  // --- Contact Other Plane (the d20 table)
+  if (s === 'roll a d20.\u00a61-9\u00a6draw two cards.\u00a610-19\u00a6scry 2, then draw two cards.\u00a620-20\u00a6scry 3, then draw three cards')
+    return done([{ kind: 'b213B-contact', bind: 'scryB213B' }]);
+
+  // --- Netherese Puzzle-Ward
+  if (s === 'roll a d4. scry x, where x is the result') return done([{ kind: 'b213B-focus', bind: 'scryB213B' }]);
+
+  // --- Danse Macabre
+  if (s === 'each player sacrifices a nontoken creature of their choice. roll a d20 and add the toughness of the creature you sacrificed this way.\n1\u201414 | return a creature card put into a graveyard this way to the battlefield under your control.\n15+ | return up to two creature cards put into graveyards this way to the battlefield under your control')
+    return done([{ kind: 'b213B-danse', bind: 'danseB213B' }]);
+
   return null;
 }
 
@@ -107,6 +149,11 @@ export function costB213B(game, unless, bindings, controllerId) {
 }
 
 // ---- choices made as it resolves (ops.js) ----
+const isCreature = (game, c) => isType(definitionFor(game, c), 'Creature');
+const creaturesOf = (game, id) => permanentsOf(game, id).filter(c => isCreature(game, c));
+const powerOf = (game, c) => Math.max(0, Number(effectivePower(c, definitionFor(game, c), game)) || 0);
+const untappedWolves = (game, id) => creaturesOf(game, id).filter(c => { const d = definitionFor(game, c); return !c.tapped && (/\bWolf\b/.test(String(d?.typeLine || '').split('//')[0].split('\u2014')[1] || '') || /(?:^|\n)\s*Changeling\b/.test(String(d?.oracleText || ''))); });
+const isAura = (game, c) => /\bAura\b/.test(definitionFor(game, c)?.typeLine || '');
 const landsOf = (game, id) => (game.players || []).flatMap(p => p.deck.battlefield || []).filter(c => {
   const h = onField(game, c.instanceId);
   return h && ctrlOf(h) === id && !c.phasedOut && isType(definitionFor(game, c), 'Land');
@@ -124,12 +171,12 @@ function revealB213B(game, you) {
   return { x: colors.size, shown, found };
 }
 // The dice are not Math.random: the choices replay this step, so the rolls are taken from the stack object's own id.
-function rollB213B(game, top, salt) {
+function rollB213B(game, top, salt, sides = 10) {
   const s = `${salt}|${top.id || ''}|${top.card?.instanceId || ''}|${game.turnNumber}`;
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
-  return 1 + ((h >>> 0) % 10);
+  return 1 + ((h >>> 0) % sides);
 }
 
 export function gatherB213B(game, top, you, bindings, ask) {
@@ -175,6 +222,68 @@ export function gatherB213B(game, top, you, bindings, ask) {
         picks[p.playerId] = rows.length > 1 ? choose(`waste:${p.playerId}`, p, `${p.displayName}: discard a card or sacrifice a permanent.`, rows, { private: true }) : rows[0]?.id || null;
       }
       bindings[e.bind] = picks;
+    } else if (e.kind === 'b213B-council') {
+      const players = inOrder(game, me, true), votes = {};
+      for (const p of players) votes[p.playerId] = choose(`vote:${p.playerId}`, p, `${p.displayName}: secretly vote for a player.`, players.map(q => ({ id: q.playerId, label: q.displayName })), { private: true });
+      const puts = {};
+      for (const p of players.filter(q => !Object.values(votes).includes(q.playerId))) {
+        const rows = (p.deck.hand || []).filter(c => isPermanentCard(definitionFor(game, c)) && !isAura(game, c)).map(c => opt(c, 'Your hand'));
+        puts[p.playerId] = rows.length ? choose(`put:${p.playerId}`, p, `${p.displayName}: you received no votes. You may put a permanent card from your hand onto the battlefield.`, rows, { private: true, allowNone: true, noneLabel: 'None' }) : null;
+      }
+      bindings[e.bind] = { votes, puts };
+    } else if (e.kind === 'b213B-trap') {
+      const players = inOrder(game, me, true), votes = {};
+      const rows = players.filter(p => p.playerId !== me).flatMap(p => creaturesOf(game, p.playerId).map(c => opt(c, p.displayName)));
+      if (rows.length) for (const p of players) votes[p.playerId] = choose(`vote:${p.playerId}`, p, `${p.displayName}: secretly vote for a creature ${you.displayName} doesn't control.`, rows, { private: true });
+      bindings[e.bind] = votes;
+    } else if (e.kind === 'b213B-hunt') {
+      const target = onField(game, bindings[e.bind]);
+      const wolves = untappedWolves(game, me);
+      const split = {};
+      if (target && wolves.length) {
+        const who = playerOf(game, ctrlOf(target));
+        let left = powerOf(game, target.card);
+        for (const [i, w] of wolves.entries()) {
+          if (i === wolves.length - 1) { split[w.instanceId] = left; break; }
+          const n = left ? Number(ask(`b213B:split:${w.instanceId}`, () => ({ playerId: who.playerId, cancellable: false, kind: 'number', source, title: source, prompt: `${who.displayName}: ${nameOf(game, target.card)} has ${left} damage left to divide. How much to ${nameOf(game, w)} (${i + 1} of ${wolves.length})?`, min: 0, max: left }))) || 0 : 0;
+          split[w.instanceId] = Math.max(0, Math.min(left, n)); left -= split[w.instanceId];
+        }
+      }
+      bindings[e.split] = split;
+    } else if (e.kind === 'b213B-gateway') {
+      // The card about to be drawn can be the one exiled.
+      const coming = (you.deck.remainingLibrary || []).slice(0, 1);
+      const rows = [...(you.deck.hand || []), ...coming].map(c => opt(c, coming.includes(c) ? 'You draw this' : 'Your hand'));
+      bindings[e.bind] = rows.length > 1 ? choose('gateway', you, 'Exile a card from your hand.', rows, { private: true }) : rows[0]?.id || null;
+    } else if (e.kind === 'b213B-fly') {
+      const n = rollB213B(game, top, 'fly', 6);
+      const yes = ask('b213B:fly', () => ({ playerId: me, cancellable: false, kind: 'confirm', source, title: source, prompt: `You rolled ${n}. Have ${source} become a ${n}/${n} Insect artifact creature with flying until end of turn?`, yesLabel: 'Yes', noLabel: 'No' }));
+      bindings[e.bind] = { roll: n, yes: !!yes };
+    } else if (e.kind === 'b213B-contact' || e.kind === 'b213B-focus') {
+      const sides = e.kind === 'b213B-contact' ? 20 : 4, n = rollB213B(game, top, 'scry', sides);
+      const amount = e.kind === 'b213B-focus' ? n : n === 20 ? 3 : n >= 10 ? 2 : 0;
+      const cards = (you.deck.remainingLibrary || []).slice(0, amount);
+      const answer = cards.length ? ask('b213B:scry', () => ({ playerId: me, cancellable: false, kind: 'arrange', private: true, source, title: `${source} \u2014 Scry ${amount}`, prompt: `You rolled ${n}. Look at the top ${amount === 1 ? 'card' : `${amount} cards`} of your library. Keep cards on top in the order shown, or send them to the bottom.`, cards: cards.map(c => opt(c, 'Top of library')), otherLabel: 'Bottom of library' })) : null;
+      bindings[e.bind] = { roll: n, amount, top: answer?.top || [], bottom: answer?.other || [] };
+    } else if (e.kind === 'b213B-danse') {
+      const gone = [];
+      for (const p of inOrder(game, me, true)) {
+        const rows = creaturesOf(game, p.playerId).filter(c => !c.token).map(c => opt(c));
+        const id = rows.length > 1 ? choose(`sac:${p.playerId}`, p, `${p.displayName}: sacrifice a nontoken creature.`, rows) : rows[0]?.id || null;
+        if (id) gone.push({ pid: p.playerId, id });
+      }
+      const mine = gone.find(g => g.pid === me), card = mine && onField(game, mine.id)?.card;
+      const tough = card ? Math.max(0, Number(effectiveToughness(card, definitionFor(game, card), game)) || 0) : 0;
+      const roll = rollB213B(game, top, 'danse', 20), total = roll + tough, count = total >= 15 ? 2 : 1;
+      let rows = gone.map(g => opt(onField(game, g.id).card, 'Sacrificed this way'));
+      const picks = [];
+      for (let i = 0; i < count && rows.length; i++) {
+        const extra = i === 0 ? {} : { allowNone: true, noneLabel: 'None' };
+        const id = rows.length > 1 || i > 0 ? choose(`return:${i}`, you, `You rolled ${roll} + ${tough} = ${total}. Return ${count === 2 ? 'up to two creature cards' : 'a creature card'} to the battlefield under your control.`, rows, extra) : rows[0].id;
+        if (!id || !rows.some(r => r.id === id)) break;
+        picks.push(id); rows = rows.filter(r => r.id !== id);
+      }
+      bindings[e.bind] = { roll, sacrifices: gone, picks };
     }
   }
 }
@@ -282,5 +391,103 @@ export function applyB213B(game, controllerId, effect, bindings, notes, run, emi
       if (land && inZone(id, 'graveyard')) lands++;
     }
     if (lands) run([{ kind: 'draw', scope: 'you', amount: lands }]);
+    return;
+  }
+
+  const draw = (pid, n) => run([{ kind: 'draw', scope: 'you', amount: n }], undefined, pid);
+  const nameIt = id => nameOf(game, locateCardInGame(game, id).card);
+
+  if (k === 'b213B-council') {
+    const { votes = {}, puts = {} } = bindings[effect.bind] || {};
+    const label = id => playerOf(game, id)?.displayName || 'a player';
+    for (const [voter, who] of Object.entries(votes)) notes.push(`${label(voter)} votes for ${label(who)}.`);
+    for (const p of inOrder(game, controllerId, true)) { const n = Object.values(votes).filter(v => v === p.playerId).length; if (n) draw(p.playerId, n); }
+    for (const [pid, id] of Object.entries(puts)) {
+      if (!id || !playerOf(game, pid)?.deck.hand.some(c => c.instanceId === id)) continue;
+      const n = nameIt(id);
+      moveCard(game, id, 'battlefield', { controllerId: pid, ...opts });
+      notes.push(`${label(pid)} puts ${n} onto the battlefield.`);
+    }
+    return;
+  }
+
+  if (k === 'b213B-trap') {
+    const count = {};
+    for (const id of Object.values(bindings[effect.bind] || {})) if (id) count[id] = (count[id] || 0) + 1;
+    for (const [id, n] of Object.entries(count)) {
+      const h = onField(game, id);
+      if (!h || ctrlOf(h) === controllerId) continue;
+      run([{ kind: 'counter', bind: 'votedB213B', counter: 'stun', amount: n }, { kind: 'tap', bind: 'votedB213B' }], { votedB213B: id });
+    }
+    return;
+  }
+
+  if (k === 'b213B-hunt') {
+    // "Tap all untapped Wolf creatures you control" happens whether or not the target is still there (the target is the only one,
+    // so with an illegal target the whole ability does nothing).
+    const target = bindings[effect.bind];
+    if (!onField(game, target)) { notes.push('The target is gone.'); return; }
+    const wolves = untappedWolves(game, controllerId).map(c => c.instanceId);
+    if (!wolves.length) { notes.push('No untapped Wolves.'); return; }
+    run(wolves.map((id, i) => ({ kind: 'tap', bind: `wolf${i}B213B` })), Object.fromEntries(wolves.map((id, i) => [`wolf${i}B213B`, id])));
+    // A creature dies as soon as it has lethal damage here, but both halves happen: the damage keeps its source (last known).
+    const powers = wolves.map(id => { const w = onField(game, id); return w ? powerOf(game, w.card) : 0; });
+    wolves.forEach((id, i) => { if (powers[i] && onField(game, target)) run([{ kind: 'damage', amount: powers[i], bind: 'toB213B' }], { sourceId: id, toB213B: target }); });
+    const split = bindings[effect.split] || {};
+    for (const id of wolves) if (split[id] > 0 && onField(game, id)) run([{ kind: 'damage', amount: split[id], bind: 'toB213B' }], { sourceId: target, toB213B: id });
+    return;
+  }
+
+  if (k === 'b213B-gateway') {
+    const id = bindings[effect.bind];
+    if (id && me.deck.hand.some(c => c.instanceId === id)) { const n = nameIt(id); moveCard(game, id, 'exile', opts); notes.push(`${n} is exiled.`); }
+    const values = new Set(exiledWith(game, bindings.sourceId).map(c => mvOf(definitionFor(game, c))));
+    if (values.size >= 5) run([{ kind: 'life', scope: 'you', amount: 5, deltaSign: 1 }, { kind: 'untap', bind: 'sourceId' }, { kind: 'transform', bind: 'sourceId' }]);
+    return;
+  }
+
+  if (k === 'b213B-fly') {
+    const pick = bindings[effect.bind];
+    if (!pick) return;
+    emitFx({ type: 'die-rolled', playerId: controllerId, controllerId, result: pick.roll, amount: pick.roll, sides: 6 });
+    notes.push(`${me.displayName} rolls ${pick.roll}.`);
+    if (pick.yes && onField(game, bindings.sourceId)) run([{ ...effect.become, power: String(pick.roll), toughness: String(pick.roll) }]);
+    return;
+  }
+
+  if (k === 'b213B-contact' || k === 'b213B-focus') {
+    const pick = bindings[effect.bind];
+    if (!pick) return;
+    const sides = k === 'b213B-contact' ? 20 : 4;
+    emitFx({ type: 'die-rolled', playerId: controllerId, controllerId, result: pick.roll, amount: pick.roll, sides });
+    notes.push(`${me.displayName} rolls ${pick.roll}.`);
+    if (pick.amount) run([{ kind: 'scry', scope: 'you', amount: pick.amount, bind: 'lookB213B' }], { lookB213B: { top: pick.top, bottom: pick.bottom } });
+    if (k === 'b213B-contact') draw(controllerId, pick.roll === 20 ? 3 : 2);
+    return;
+  }
+
+  if (k === 'b213B-danse') {
+    const pick = bindings[effect.bind];
+    if (!pick) return;
+    const went = [];
+    for (const g of pick.sacrifices) {
+      const h = onField(game, g.id);
+      if (!h || ctrlOf(h) !== g.pid) continue;
+      const n = nameOf(game, h.card);
+      moveCard(game, g.id, 'graveyard', { moveReason: 'sacrifice', ...opts });
+      notes.push(`${playerOf(game, g.pid).displayName} sacrifices ${n}.`);
+      if (inZone(g.id, 'graveyard')) went.push(g.id);
+    }
+    emitFx({ type: 'die-rolled', playerId: controllerId, controllerId, result: pick.roll, amount: pick.roll, sides: 20 });
+    for (const id of pick.picks) {
+      if (!went.includes(id) || !inZone(id, 'graveyard')) continue;
+      const n = nameIt(id);
+      moveCard(game, id, 'battlefield', { controllerId, ...opts });
+      notes.push(`${n} returns to the battlefield under your control.`);
+    }
+    return;
   }
 }
+
+/** triggers.js: "Whenever you roll a die's highest natural result" (Netherese Puzzle-Ward). */
+export const highestRollB213B = (event, controllerId) => event?.type === 'die-rolled' && event.playerId === controllerId && Number(event.sides) > 0 && Number(event.result) === Number(event.sides);

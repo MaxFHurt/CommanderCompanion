@@ -576,6 +576,8 @@ export function canCopyB192C(game, player, playCheck) {
   const top = (game.stack || [])[(game.stack || []).length - 1];
   if (!player || top?.kind !== 'spell' || !top.card) return false;
   const line = head(definitionFor(game, top.card)).toLowerCase();
+  // b213B: Myojin of Cryptic Dreams with an indestructible counter answers its controller's own permanent spell.
+  if (top.controllerId === player.playerId && /\b(?:artifact|creature|enchantment|planeswalker|battle)\b/.test(line) && (player.deck?.battlefield || []).some(c => !c.phasedOut && Number(c.counters?.indestructible || 0) > 0 && definitionFor(game, c)?.name === 'Myojin of Cryptic Dreams')) return true;
   // b211B: an untapped Lithoform Engine answers its controller's own spell (without this the caster never holds priority).
   if (top.controllerId === player.playerId && (player.deck?.battlefield || []).some(c => !c.tapped && !c.phasedOut && definitionFor(game, c)?.name === 'Lithoform Engine')) return true;
   return (player.deck?.hand || []).some(c => {

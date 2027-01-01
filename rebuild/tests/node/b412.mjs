@@ -158,6 +158,178 @@ const CARDS = {
   "keywords": [],
   "cmc": 7,
   "layout": "normal"
+ },
+ "Ebony Fly": {
+  "name": "Ebony Fly",
+  "mana_cost": "{2}",
+  "type_line": "Artifact",
+  "oracle_text": "This artifact enters tapped.\n{T}: Add {C}.\n{4}: Roll a d6. Until end of turn, you may have this artifact become an X/X Insect artifact creature with flying, where X is the result.\nWhenever this artifact attacks, another target attacking creature gains flying until end of turn.",
+  "colors": [],
+  "keywords": [],
+  "cmc": 2,
+  "layout": "normal"
+ },
+ "Círdan the Shipwright": {
+  "name": "Círdan the Shipwright",
+  "mana_cost": "{3}{G}{U}",
+  "type_line": "Legendary Creature — Elf Noble",
+  "oracle_text": "Vigilance\nSecret council — Whenever Círdan enters or attacks, each player secretly votes for a player, then those votes are revealed. Each player draws a card for each vote they received. Each player who received no votes may put a permanent card from their hand onto the battlefield.",
+  "colors": [
+   "G",
+   "U"
+  ],
+  "keywords": [
+   "Vigilance",
+   "Secret council"
+  ],
+  "cmc": 5,
+  "layout": "normal",
+  "power": "3",
+  "toughness": "4"
+ },
+ "Trap the Trespassers": {
+  "name": "Trap the Trespassers",
+  "mana_cost": "{2}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Secret council — Each player secretly votes for a creature you don't control, then those votes are revealed. For each creature with one or more votes, put that many stun counters on it, then tap it. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+  "colors": [
+   "U"
+  ],
+  "keywords": [
+   "Secret council"
+  ],
+  "cmc": 3,
+  "layout": "normal"
+ },
+ "Master of the Wild Hunt": {
+  "name": "Master of the Wild Hunt",
+  "mana_cost": "{2}{G}{G}",
+  "type_line": "Creature — Human Shaman",
+  "oracle_text": "At the beginning of your upkeep, create a 2/2 green Wolf creature token.\n{T}: Tap all untapped Wolf creatures you control. Each Wolf tapped this way deals damage equal to its power to target creature. That creature deals damage equal to its power divided as its controller chooses among any number of those Wolves.",
+  "colors": [
+   "G"
+  ],
+  "keywords": [],
+  "cmc": 4,
+  "layout": "normal",
+  "power": "3",
+  "toughness": "3"
+ },
+ "Danse Macabre": {
+  "name": "Danse Macabre",
+  "mana_cost": "{3}{B}{B}",
+  "type_line": "Sorcery",
+  "oracle_text": "Each player sacrifices a nontoken creature of their choice. Roll a d20 and add the toughness of the creature you sacrificed this way.\n1—14 | Return a creature card put into a graveyard this way to the battlefield under your control.\n15+ | Return up to two creature cards put into graveyards this way to the battlefield under your control.",
+  "colors": [
+   "B"
+  ],
+  "keywords": [],
+  "cmc": 5,
+  "layout": "normal"
+ },
+ "Myojin of Cryptic Dreams": {
+  "name": "Myojin of Cryptic Dreams",
+  "mana_cost": "{5}{U}{U}{U}",
+  "type_line": "Legendary Creature — Spirit",
+  "oracle_text": "Myojin of Cryptic Dreams enters with an indestructible counter on it if you cast it from your hand.\nRemove an indestructible counter from Myojin of Cryptic Dreams: Copy target permanent spell you control three times. (The copies become tokens.)",
+  "colors": [
+   "U"
+  ],
+  "keywords": [],
+  "cmc": 8,
+  "layout": "normal",
+  "power": "3",
+  "toughness": "3"
+ },
+ "Azor's Gateway // Sanctum of the Sun": {
+  "name": "Azor's Gateway // Sanctum of the Sun",
+  "type_line": "Legendary Artifact // Legendary Land",
+  "card_faces": [
+   {
+    "object": "card_face",
+    "name": "Azor's Gateway",
+    "mana_cost": "{2}",
+    "type_line": "Legendary Artifact",
+    "oracle_text": "{1}, {T}: Draw a card, then exile a card from your hand. If cards with five or more different mana values are exiled with Azor's Gateway, you gain 5 life, untap Azor's Gateway, and transform it.",
+    "colors": [],
+    "artist": "Yeong-Hao Han",
+    "artist_id": "f8e7f8d6-6dde-4059-973c-30f1fd1bbe4e",
+    "illustration_id": "6204e81b-e7af-4ac8-a16a-9c7f0598d67f",
+    "image_uris": {
+     "small": "https://cards.scryfall.io/small/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "normal": "https://cards.scryfall.io/normal/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "large": "https://cards.scryfall.io/large/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "png": "https://cards.scryfall.io/png/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.png?1783935273",
+     "art_crop": "https://cards.scryfall.io/art_crop/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "border_crop": "https://cards.scryfall.io/border_crop/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "thumb": "https://cards.scryfall.io/thumb/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "grid": "https://cards.scryfall.io/grid/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "display": "https://cards.scryfall.io/display/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "art": "https://cards.scryfall.io/art/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "crop": "https://cards.scryfall.io/crop/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "jpeg": "https://cards.scryfall.io/normal/front/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273"
+    }
+   },
+   {
+    "object": "card_face",
+    "name": "Sanctum of the Sun",
+    "mana_cost": "",
+    "type_line": "Legendary Land",
+    "oracle_text": "(Transforms from Azor's Gateway.)\n{T}: Add X mana of any one color, where X is your life total.",
+    "colors": [],
+    "flavor_text": "As soon as Jace laid eyes on the great sphinx's chamber, the shards of memory began sliding into place.",
+    "artist": "Yeong-Hao Han",
+    "artist_id": "f8e7f8d6-6dde-4059-973c-30f1fd1bbe4e",
+    "illustration_id": "d7dcf0e5-86a8-4ab7-9dd0-2b9eb7eee6c2",
+    "image_uris": {
+     "small": "https://cards.scryfall.io/small/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "normal": "https://cards.scryfall.io/normal/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "large": "https://cards.scryfall.io/large/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "png": "https://cards.scryfall.io/png/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.png?1783935273",
+     "art_crop": "https://cards.scryfall.io/art_crop/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "border_crop": "https://cards.scryfall.io/border_crop/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273",
+     "thumb": "https://cards.scryfall.io/thumb/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "grid": "https://cards.scryfall.io/grid/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "display": "https://cards.scryfall.io/display/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "art": "https://cards.scryfall.io/art/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "crop": "https://cards.scryfall.io/crop/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.webp?1783935273",
+     "jpeg": "https://cards.scryfall.io/normal/back/3/0/303d51ab-b9c4-4647-950f-291daabe7b81.jpg?1783935273"
+    }
+   }
+  ],
+  "keywords": [
+   "Transform"
+  ],
+  "cmc": 2,
+  "layout": "transform"
+ },
+ "Contact Other Plane": {
+  "name": "Contact Other Plane",
+  "mana_cost": "{3}{U}",
+  "type_line": "Instant",
+  "oracle_text": "Roll a d20.\n1—9 | Draw two cards.\n10—19 | Scry 2, then draw two cards.\n20 | Scry 3, then draw three cards.",
+  "colors": [
+   "U"
+  ],
+  "keywords": [
+   "Scry"
+  ],
+  "cmc": 4,
+  "layout": "normal"
+ },
+ "Netherese Puzzle-Ward": {
+  "name": "Netherese Puzzle-Ward",
+  "mana_cost": "{3}{U}",
+  "type_line": "Enchantment",
+  "oracle_text": "Focus Beam — At the beginning of your upkeep, roll a d4. Scry X, where X is the result.\nPerfect Illumination — Whenever you roll a die's highest natural result, draw a card.",
+  "colors": [
+   "U"
+  ],
+  "keywords": [
+   "Scry"
+  ],
+  "cmc": 4,
+  "layout": "normal"
  }
 };
 let uid = 0;
@@ -362,5 +534,125 @@ section('Eumidian Wastewaker');
   settle(t, want(mine.instanceId, theirs.instanceId), log);
   check('you sacrificed the land, they discarded', zone(t, mine) === 'graveyard' && zone(t, theirs) === 'graveyard', `${zone(t, mine)} ${zone(t, theirs)}`);
   check('one land card: you draw one', t.P(0).deck.hand.length === h0 + 1, `${h0} ${t.P(0).deck.hand.length}`);
+}
+const attacks = (t, c) => ev(t, { type: 'attacks', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: pid(t, 0), defenderId: pid(t, 1) });
+const hand = (t, i) => t.P(i).deck.hand.length;
+
+section('Círdan');
+{
+  const t = base(); const c = card(t, 'Círdan the Shipwright', 'battlefield');
+  settle(t, d => (/vote/.test(d.prompt || '') ? pid(t, 0) : undefined));
+  const mine = mk(t, 1, 'hand', SC('Their Bear', 'Creature — Bear', '', { p: '2', t: '2' }));
+  const [h0, h1] = [hand(t, 0), hand(t, 1)], log = [];
+  attacks(t, c);
+  settle(t, d => (/secretly vote/.test(d.prompt || '') ? pid(t, 0) : want(mine.instanceId)(d)), log);
+  check('both vote for P1: P1 draws two', hand(t, 0) === h0 + 2, `${hand(t, 0) - h0}`);
+  check('P2, with no votes, draws nothing and puts a permanent card in', zone(t, mine) === 'battlefield' && hand(t, 1) === h1 - 1, `${zone(t, mine)} ${hand(t, 1) - h1}`);
+}
+
+section('Trap the Trespassers');
+{
+  const t = base(); const a = bear(t, 1, 'A'), b = bear(t, 1, 'B'), own = bear(t, 0, 'Own');
+  const log = [];
+  cast(t, card(t, 'Trap the Trespassers'), d => (/secretly vote/.test(d.prompt || '') ? a.instanceId : undefined), log);
+  check('your creatures are not offered', log.filter(d => /secretly vote/.test(d.prompt || '')).every(d => !d.options.some(o => o.id === own.instanceId)));
+  check('two votes: two stun counters, tapped', counters(t, a, 'stun') === 2 && now(t, a).tapped === true && !counters(t, b, 'stun') && !now(t, b).tapped, `${counters(t, a, 'stun')} ${now(t, a).tapped}`);
+}
+
+section('Master of the Wild Hunt');
+{
+  const t = base(); const m = card(t, 'Master of the Wild Hunt', 'battlefield');
+  const w1 = bear(t, 0, 'W1', 2, 2, { type: 'Creature — Wolf' }), w2 = bear(t, 0, 'W2', 2, 2, { type: 'Creature — Wolf' });
+  const foe = bear(t, 1, 'Foe', 3, 4), log = [];
+  const err = activate(t, m, 0, d => (d.kind === 'number' ? 2 : want(foe.instanceId)(d)), log);
+  check('activates', err === '', err);
+  check('the Wolves deal 4: the creature dies', zone(t, foe) === 'graveyard', `${zone(t, foe)} ${now(t, foe)?.damageMarked}`);
+  check('its controller divides 3: 2 and 1 (the first Wolf dies)', zone(t, w1) === 'graveyard' && zone(t, w2) === 'battlefield' && now(t, w2).damageMarked === 1 && now(t, w2).tapped, `${zone(t, w1)} ${zone(t, w2)} ${now(t, w2)?.damageMarked}`);
+  check('the opponent was asked', log.some(d => d.kind === 'number' && d.playerId === pid(t, 1)));
+}
+
+section('Myojin of Cryptic Dreams');
+{
+  const t = base(); const m = card(t, 'Myojin of Cryptic Dreams', 'battlefield');
+  const pet = mk(t, 0, 'hand', SC('Pet', 'Creature — Bear', '', { p: '1', t: '1', cost: '{1}', mv: 1 }));
+  now(t, m).counters = { indestructible: 1 };
+  mk(t, 0, 'hand', SC('Held', 'Instant', 'You gain 1 life.', { cost: '{1}', mv: 1 }));
+  t.ctl.dispatch({ type: 'play', instanceId: pet.instanceId }, t.as(0));
+  check('the creature spell waits', t.game.stack.length === 1);
+  const err = activate(t, m, 0, want(t.game.stack[0]?.id));
+  check('activates', err === '', err);
+  const pets = t.P(0).deck.battlefield.filter(c => def(t, c)?.name === 'Pet');
+  check('the spell and three token copies', pets.length === 4 && pets.filter(c => c.token).length === 3, `${pets.length}`);
+  check('the counter was paid', !counters(t, m, 'indestructible'));
+}
+
+{
+  const t = base(20); const m = card(t, 'Myojin of Cryptic Dreams');
+  cast(t, m);
+  check('cast from hand: enters with an indestructible counter', zone(t, m) === 'battlefield' && counters(t, m, 'indestructible') === 1, `${zone(t, m)} ${counters(t, m, 'indestructible')}`);
+  const t2 = base(); const m2 = card(t2, 'Myojin of Cryptic Dreams', 'battlefield');
+  check('put onto the battlefield otherwise: none', !counters(t2, m2, 'indestructible'));
+}
+
+section("Azor's Gateway");
+{
+  const t = base(); const g = card(t, "Azor's Gateway // Sanctum of the Sun", 'battlefield');
+  const life = lifeOf(t, 0);
+  for (const mv of [0, 1, 2, 3, 4]) {
+    const c = mk(t, 0, 'hand', SC(`V${mv}`, mv ? 'Sorcery' : 'Land', '', { mv }));
+    now(t, g).tapped = false;
+    const err = activate(t, g, 0, want(c.instanceId));
+    if (err) check(`activation ${mv}`, false, err);
+    if (mv === 3) check('four mana values: not yet', def(t, now(t, g)).name !== 'Sanctum of the Sun' && lifeOf(t, 0) === life && now(t, g).tapped);
+  }
+  check('five: 5 life, untapped, transformed', lifeOf(t, 0) === life + 5 && !now(t, g).tapped && def(t, now(t, g)).name === 'Sanctum of the Sun', `${lifeOf(t, 0) - life} ${now(t, g).tapped} ${def(t, now(t, g)).name}`);
+  const want2 = lifeOf(t, 0);
+  t.ctl.dispatch({ type: 'activate', instanceId: g.instanceId, abilityId: parseActivatedAbilities(def(t, now(t, g)))[0].id }, t.as(0));
+  flow(t, d => (d.options?.find(o => /green/i.test(o.label)) || {}).id);
+  check('the back face taps for as much mana as your life total', t.game.log.some(l => l.text.includes(`Sanctum of the Sun for ${want2} green mana`)), JSON.stringify(t.game.log.slice(0, 2).map(l => l.text)));
+}
+
+section('Ebony Fly');
+for (const yes of [true, false]) {
+  const t = base(); const f = card(t, 'Ebony Fly', 'battlefield'); now(t, f).tapped = false;
+  const log = [];
+  activate(t, f, parseActivatedAbilities(def(t, f)).findIndex(a => /d6/.test(a.effect)), d => (d.kind === 'confirm' ? yes : undefined), log);
+  const n = Number((log.find(d => d.kind === 'confirm')?.prompt.match(/rolled (\d)/) || [])[1]);
+  check(`rolled ${n}; ${yes ? 'becomes that size, with flying' : 'declined: stays an artifact'}`, n >= 1 && n <= 6 && (yes ? effectivePower(now(t, f), def(t, f), t.game) === n && cardHasKeyword(now(t, f), def(t, f), 'flying', t.game) : !/Creature/.test(def(t, f).typeLine)), `${effectivePower(now(t, f), def(t, f), t.game)}`);
+}
+
+for (const [name, kind] of [['Contact Other Plane', 'contact'], ['Netherese Puzzle-Ward', 'focus']]) {
+  section(name);
+  const t = base(); libTop(t, 0, ...[1, 2, 3, 4, 5, 6, 7, 8].map(i => SC(`L${i}`, 'Sorcery', '')));
+  const log = [], h = hand(t, 0), top3 = t.P(0).deck.remainingLibrary.slice(0, 4).map(c => c.instanceId);
+  const pick = d => (d.kind === 'arrange' ? { top: [], other: d.cards.map(c => c.id) } : undefined);
+  if (kind === 'contact') cast(t, card(t, name), pick, log);
+  else { card(t, name, 'battlefield'); ev(t, { type: 'upkeep', playerId: pid(t, 0), activePlayerId: pid(t, 0) }); settle(t, pick, log); }
+  const look = log.find(d => d.kind === 'arrange');
+  const n = Number((look?.prompt.match(/rolled (\d+)/) || [])[1]);
+  if (kind === 'contact') {
+    const want2 = n === 20 ? 3 : 2;
+    check(`draws ${look ? want2 : 2}; a low roll asks no scry`, hand(t, 0) === h + (look ? want2 : 2), `${hand(t, 0) - h}`);
+    if (look) check('the scryed cards went to the bottom before the draw', !t.P(0).deck.hand.some(c => top3.slice(0, look.cards.length).includes(c.instanceId)));
+  } else {
+    check(`scry ${n} (d4)`, n >= 1 && n <= 4 && look.cards.length === n, `${n} ${look?.cards.length}`);
+    check('drawn only on a natural 4', hand(t, 0) === h + (n === 4 ? 1 : 0), `${n} ${hand(t, 0) - h}`);
+  }
+}
+{
+  const t = base(); card(t, 'Netherese Puzzle-Ward', 'battlefield'); const h = hand(t, 0);
+  ev(t, { type: 'die-rolled', playerId: pid(t, 0), controllerId: pid(t, 0), result: 20, sides: 20 }); settle(t);
+  check('a natural 20 on a d20 draws', hand(t, 0) === h + 1);
+  ev(t, { type: 'die-rolled', playerId: pid(t, 0), controllerId: pid(t, 0), result: 6, sides: 20 }); settle(t);
+  ev(t, { type: 'die-rolled', playerId: pid(t, 1), controllerId: pid(t, 1), result: 20, sides: 20 }); settle(t);
+  check('a 6, or an opponent\'s 20, does not', hand(t, 0) === h + 1);
+}
+
+section('Danse Macabre');
+{
+  const t = base(); const mine = bear(t, 0, 'Mine', 2, 20), theirs = bear(t, 1, 'Theirs');
+  const log = [];
+  cast(t, card(t, 'Danse Macabre'), d => want(theirs.instanceId, mine.instanceId)(d), log);
+  check('toughness 20 puts the total over 15: both return to you', zone(t, mine) === 'battlefield' && zone(t, theirs) === 'battlefield' && where(t, theirs).card.controllerId === pid(t, 0), `${zone(t, mine)} ${zone(t, theirs)}`);
 }
 done();

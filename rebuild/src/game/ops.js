@@ -1349,7 +1349,7 @@ function runActivate(game, op, ask) {
     if (!options.length) throw new GameError('This ability cannot make any mana right now.');
     let color = op.args.color && options.includes(op.args.color) ? op.args.color : null;
     if (!color) color = options.length === 1 ? options[0] : ask('mana', () => ({ ...base, kind: 'choose-one', title: `${def.name} — mana`, prompt: 'Choose the mana to add.', options: options.map(c => ({ id: c, label: COLOR_NAMES[c], mana: c })) }));
-    const baseAmount = manaAmountForAbility(ability, { game, player, card, color });
+    const baseAmount = /^Add X mana of any one color, where X is your life total\.?$/i.test(String(ability.effect || '')) ? Math.max(0, Number(player.life || 0)) : manaAmountForAbility(ability, { game, player, card, color });   // b213B: Sanctum of the Sun (it made one mana)
     const ex = ability.requiresTap ? manaExtras(game, card, color, baseAmount) : { amount: baseAmount, fixed: [], any: 0 };   // Mana Reflection, Wild Growth …
     const amount = ex.amount;
     if (ex.fixed.length || ex.any) {
