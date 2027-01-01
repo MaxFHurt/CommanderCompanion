@@ -1,12 +1,14 @@
 // Card rules batch 101 (agent C): by-hand cards from the popularity list (tests/node/b407.mjs).
 // Atraxa, Retether, Resurgent Belief, Primevals' Glorious Rebirth, Lathiel, Lost Monarch of Ifnir, Hope of Ghirapur,
-// Comeuppance, Inventory Management, Chain of Smog, Titan's Presence, Reckless Endeavor, Rose Room Treasurer, Fraying Sanity.
+// Comeuppance, Inventory Management, Chain of Smog, Titan's Presence, Reckless Endeavor, Rose Room Treasurer,
+// Songbirds' Blessing, Rottenmouth Viper.
 // Every reader matches its whole wording, so none can take over another card's line. Choices made as the spell or ability
 // resolves are asked by gatherB211C (hooked in ops.js).
 import { definitionFor, locateCardInGame, moveCard, preventDamage } from './effects.js';
 import { effectivePower } from './combat.js';
 import { askHosts, enterAll, canAttach, auraHosts } from './effects-b192A.js';
 import { attach } from '../game/attachments.js';
+import { counterCount } from './replacements.js';
 import { candidatesFor } from '../game/requirements.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
@@ -123,8 +125,10 @@ export function wholeB211C(text, compileFn, sourceName = 'This card') {
     const t = c('Create a Treasure token.');
     return ok(t) && t.effects.length === 1 && t.effects[0].kind === 'create-token' ? done([{ kind: 'b211C-treasurer', bind: 'pay211C', token: t.effects[0], sourceName: me }]) : null;
   }
-  if (/^enchanted player mills X cards, where X is the number of cards put into their graveyard from anywhere this turn$/i.test(s))
-    return done([{ kind: 'b211C-sanity' }]);
+  if (/^reveal cards from the top of your library until you reveal an Aura card\. you may put that card onto the battlefield\. if you don't, put it into your hand\. put the rest on the bottom of your library in a random order$/i.test(s))
+    return done([{ kind: 'b211C-songbirds', bind: 'songs211C' }]);
+  if (/^put a blight counter on it\. then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card$/i.test(s))
+    return done([{ kind: 'b211C-viper', bind: 'viper211C' }]);
   return null;
 }
 
@@ -231,6 +235,33 @@ export function gatherB211C(game, top, you, bindings, ask, pay) {
         if (!rows.some(r => r.id === target)) break;
         pay.commit(you, pay.plan(you, `{${x}}`), `${you.displayName} pays {${x}} (${source}).`);
         bindings[e.bind] = { x, target };
+        break;
+      }
+      case 'b211C-songbirds': {
+        const aura = (you.deck.remainingLibrary || []).find(c => isAura(definitionFor(game, c)));
+        if (!aura) break;
+        const rows = auraHosts(game, aura, you.playerId);
+        if (!rows.length) break;
+        const n = nameOf(game, aura);
+        const got = choose('songbirds', you, `You reveal ${n}. Put it onto the battlefield attached to one of these, or put it into your hand.`, rows, { allowNone: true, noneLabel: 'Into my hand', private: false });
+        if (rows.some(r => r.id === got)) bindings[e.bind] = { card: aura.instanceId, host: got };
+        break;
+      }
+      case 'b211C-viper': {
+        const h = onField(game, bindings.sourceId), gone = locateCardInGame(game, bindings.sourceId)?.card;
+        const times = h ? Number(h.card.counters?.blight || 0) + counterCount(game, h.card.controllerId || h.player.playerId, 'blight', 1, { creature: true }) : Number(gone?.lkiBlightB211C || 0);
+        const order = game.players || [], from = Math.max(0, order.findIndex(p => p.playerId === game.activePlayerId));
+        const opps = [...order.slice(from), ...order.slice(0, from)].filter(p => p.playerId !== you.playerId && !p.eliminated);
+        const used = new Set(), plan = [];
+        for (let i = 0; i < times; i++) for (const p of opps) {
+          const perms = (game.players || []).flatMap(q => (q.deck?.battlefield || []).filter(c => (c.controllerId || q.playerId) === p.playerId && !c.phasedOut && !isType(definitionFor(game, c), 'Land') && !used.has(c.instanceId)));
+          const hand = (p.deck?.hand || []).filter(c => !used.has(c.instanceId));
+          const rows = [{ id: 'life', label: 'Lose 4 life' }, ...perms.map(c => ({ ...opt(c), label: `Sacrifice ${nameOf(game, c)}` })), ...hand.map(c => ({ ...opt(c), label: `Discard ${nameOf(game, c)}` }))];
+          const got = rows.length > 1 ? choose(`viper:${i}:${p.playerId}`, p, `${p.displayName}: lose 4 life, unless you sacrifice a nonland permanent or discard a card (${i + 1} of ${times}).`, rows) : 'life';
+          if (got !== 'life') used.add(got);
+          plan.push({ playerId: p.playerId, pick: got });
+        }
+        bindings[e.bind] = plan;
         break;
       }
       default: break;
@@ -349,13 +380,37 @@ export function applyB211C(game, controllerId, effect, bindings, notes, run, emi
       if (paid?.x) run([{ kind: 'damage', amount: paid.x, bind: 'any211C', sourceName: effect.sourceName }], { any211C: paid.target });
       return true;
     }
-    case 'b211C-sanity': {
-      const host = locateCardInGame(game, bindings.sourceId)?.card?.attachedTo, who = playerOf(game, host);
-      if (!who) return true;
-      // Cards (not tokens) put into that player's graveyard from anywhere this turn, even ones that have left it since.
-      const t = game.b114Tally?.turn === game.turnNumber ? game.b114Tally : null;
-      const n = (t?.toGraveyard || []).filter(r => r.ownerId === who.playerId && !r.token).length;
-      if (n) run([{ kind: 'mill', scope: 'you', amount: n }], null, who.playerId);
+    case 'b211C-songbirds': {
+      const lib = me.deck.remainingLibrary || [], at = lib.findIndex(c => isAura(definitionFor(game, c)));
+      const shown = (at < 0 ? lib : lib.slice(0, at + 1)).map(c => c.instanceId);
+      if (!shown.length) return true;
+      notes.push(`${me.displayName} reveals ${shown.map(id => nameOf(game, locateCardInGame(game, id).card)).join(', ')}.`);
+      const aura = at < 0 ? null : shown[at], pick = bindings[effect.bind];
+      if (aura) {
+        const n = nameOf(game, locateCardInGame(game, aura).card);
+        if (pick?.card === aura && (onField(game, pick.host) || playerOf(game, pick.host))) { moveCard(game, aura, 'battlefield', { controllerId, ...events }); attach(game, aura, pick.host); notes.push(`${n} enters the battlefield.`); }
+        else { moveCard(game, aura, 'hand', events); notes.push(`${n} goes to ${me.displayName}'s hand.`); }
+      }
+      const rest = shown.filter(id => id !== aura);
+      for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+      for (const id of rest) moveCard(game, id, 'library', { ...events, position: 'bottom' });
+      return true;
+    }
+    case 'b211C-viper': {
+      if (onField(game, bindings.sourceId)) run([{ kind: 'counter', bind: 'sourceId', counter: 'blight', amount: 1 }]);
+      for (const row of bindings[effect.bind] || []) {
+        const who = playerOf(game, row.playerId);
+        if (!who || who.eliminated) continue;
+        const h = row.pick === 'life' ? null : locateCardInGame(game, row.pick);
+        if (row.pick === 'life') run([{ kind: 'life', scope: 'you', amount: 4, deltaSign: -1 }], null, who.playerId);
+        else if (h?.zone === 'battlefield') { notes.push(`${who.displayName} sacrifices ${nameOf(game, h.card)}.`); moveCard(game, row.pick, 'graveyard', { ...events, moveReason: 'sacrifice' }); }
+        else if (h?.zone === 'hand') {
+          const c = h.card;
+          notes.push(`${who.displayName} discards ${nameOf(game, c)}.`);
+          moveCard(game, c.instanceId, 'graveyard', events);
+          emit({ type: 'discard', playerId: who.playerId, sourceId: c.instanceId, definitionId: c.definitionId, typeLine: definitionFor(game, c)?.typeLine || '' });
+        }
+      }
       return true;
     }
     default: return false;

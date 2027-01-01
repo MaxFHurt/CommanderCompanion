@@ -12,6 +12,8 @@ import { castText } from '../../src/game/ops.js';
 
 
 const CARDS = {
+  "Songbirds' Blessing": {"name": "Songbirds' Blessing", "mana_cost": "{3}{W}", "type_line": "Enchantment — Aura", "oracle_text": "Enchant creature\nWhenever enchanted creature attacks, reveal cards from the top of your library until you reveal an Aura card. You may put that card onto the battlefield. If you don't, put it into your hand. Put the rest on the bottom of your library in a random order.", "colors": ["W"], "keywords": ["Enchant"], "cmc": 4.0, "layout": "normal"},
+  "Rottenmouth Viper": {"name": "Rottenmouth Viper", "mana_cost": "{5}{B}", "type_line": "Creature — Elemental Snake", "oracle_text": "As an additional cost to cast this spell, you may sacrifice any number of nonland permanents. This spell costs {1} less to cast for each permanent sacrificed this way.\nWhenever this creature enters or attacks, put a blight counter on it. Then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card.", "colors": ["B"], "keywords": [], "cmc": 6.0, "layout": "normal", "power": "6", "toughness": "6"},
   "Atraxa, Grand Unifier": {"name": "Atraxa, Grand Unifier", "mana_cost": "{3}{G}{W}{U}{B}", "type_line": "Legendary Creature — Phyrexian Angel", "oracle_text": "Flying, vigilance, deathtouch, lifelink\nWhen Atraxa enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, battle, creature, enchantment, instant, land, planeswalker, and sorcery are card types.)", "colors": ["B", "G", "U", "W"], "keywords": ["Deathtouch", "Flying", "Lifelink", "Vigilance"], "cmc": 7.0, "layout": "normal", "power": "7", "toughness": "7"},
   "Retether": {"name": "Retether", "mana_cost": "{3}{W}", "type_line": "Sorcery", "oracle_text": "Return each Aura card from your graveyard to the battlefield. Only creatures can be enchanted this way. (Aura cards that can't enchant a creature on the battlefield remain in your graveyard.)", "colors": ["W"], "keywords": [], "cmc": 4.0, "layout": "normal"},
   "Resurgent Belief": {"name": "Resurgent Belief", "mana_cost": "", "type_line": "Sorcery", "oracle_text": "Suspend 2—{1}{W} (Rather than cast this card from your hand, pay {1}{W} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)\nReturn all enchantment cards from your graveyard to the battlefield. (Auras with nothing to enchant remain in your graveyard.)", "colors": ["W"], "keywords": ["Suspend"], "cmc": 0.0, "layout": "normal"},
@@ -24,8 +26,7 @@ const CARDS = {
   "Chain of Smog": {"name": "Chain of Smog", "mana_cost": "{1}{B}", "type_line": "Sorcery", "oracle_text": "Target player discards two cards. That player may copy this spell and may choose a new target for that copy.", "colors": ["B"], "keywords": [], "cmc": 2.0, "layout": "normal"},
   "Titan's Presence": {"name": "Titan's Presence", "mana_cost": "{3}", "type_line": "Instant", "oracle_text": "As an additional cost to cast this spell, reveal a colorless creature card from your hand.\nExile target creature if its power is less than or equal to the revealed card's power.", "colors": [], "keywords": [], "cmc": 3.0, "layout": "normal"},
   "Reckless Endeavor": {"name": "Reckless Endeavor", "mana_cost": "{5}{R}{R}", "type_line": "Sorcery", "oracle_text": "Roll two d12 and choose one result. Reckless Endeavor deals damage equal to that result to each creature. Then create a number of Treasure tokens equal to the other result.", "colors": ["R"], "keywords": ["Treasure"], "cmc": 7.0, "layout": "normal"},
-  "Rose Room Treasurer": {"name": "Rose Room Treasurer", "mana_cost": "{3}{R}", "type_line": "Creature — Ogre Warrior", "oracle_text": "Alliance — Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. When you do, this creature deals X damage to any target.", "colors": ["R"], "keywords": ["Alliance", "Treasure"], "cmc": 4.0, "layout": "normal", "power": "4", "toughness": "3"},
-  "Fraying Sanity": {"name": "Fraying Sanity", "mana_cost": "{2}{U}", "type_line": "Enchantment — Aura Curse", "oracle_text": "Enchant player\nAt the beginning of each end step, enchanted player mills X cards, where X is the number of cards put into their graveyard from anywhere this turn.", "colors": ["U"], "keywords": ["Enchant", "Mill"], "cmc": 3.0, "layout": "normal"}
+  "Rose Room Treasurer": {"name": "Rose Room Treasurer", "mana_cost": "{3}{R}", "type_line": "Creature — Ogre Warrior", "oracle_text": "Alliance — Whenever another creature you control enters, create a Treasure token if this is the first or second time this ability has resolved this turn. Otherwise, you may pay {X}. When you do, this creature deals X damage to any target.", "colors": ["R"], "keywords": ["Alliance", "Treasure"], "cmc": 4.0, "layout": "normal", "power": "4", "toughness": "3"}
 };
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -270,14 +271,32 @@ section('Rose Room Treasurer');
   check('third: pay X=3, 3 damage, no Treasure', count() === 2 && life(t, 1) === before - 3, `${count()} ${before} -> ${life(t, 1)}`);
 }
 
-section('Fraying Sanity');
+section("Songbirds' Blessing");
+for (const put of [true, false]) {
+  const t = base(), s = card(t, "Songbirds' Blessing", 'battlefield'), host = bear(t, 0, 'Host'), other = bear(t, 0, 'Other');
+  now(t, s).attachedTo = host.instanceId;
+  const [x1, x2, au, x3] = libTop(t, 0, [['N1', 'Instant'], ['N2', 'Land'], ['Wings', 'Enchantment — Aura'], ['Deep', 'Instant']]);
+  emit(t, { type: 'attacks', sourceId: host.instanceId, definitionId: host.definitionId, controllerId: pid(t, 0), defenderId: pid(t, 1) });
+  flow(t, d => (d.options?.some(o => o.id === other.instanceId) ? (put ? other.instanceId : null) : undefined));
+  if (put) check('the Aura enters attached where chosen', zone(t, au) === 'battlefield' && now(t, au).attachedTo === other.instanceId, `${zone(t, au)} ${now(t, au).attachedTo}`);
+  else check('declined: it goes to your hand', zone(t, au) === 'hand', zone(t, au));
+  const lib = t.P(0).deck.remainingLibrary;
+  check('the other revealed cards go to the bottom', zone(t, x1) === 'library' && lib[0].instanceId === x3.instanceId && lib.slice(-2).every(c => [x1.instanceId, x2.instanceId].includes(c.instanceId)), def(t, lib[0]).name);
+}
+
+section('Rottenmouth Viper');
 {
-  const t = base(), f = card(t, 'Fraying Sanity', 'battlefield');
-  now(t, f).attachedTo = pid(t, 1);
-  const two = [1, 2].map(n => mk(t, 1, 'hand', SC(`H${n}`, 'Instant')));
-  for (const c of two) moveCard(t.game, c.instanceId, 'graveyard', { onEvent: e => queueTriggers(t.game, e) });
-  const size = () => t.P(1).deck.graveyard.length;
-  emit(t, { type: 'end-step', playerId: pid(t, 0) }); flow(t);
-  check('two cards went to their graveyard: they mill two', size() === 4, String(size()));
+  const t = base(), v = card(t, 'Rottenmouth Viper', 'hand');
+  const rock = mk(t, 1, 'battlefield', SC('Rock', 'Artifact')), junk = mk(t, 1, 'hand', SC('Junk', 'Instant')), forest = mk(t, 1, 'battlefield', SC('Wood', 'Land'));
+  const before = life(t, 1), mine = life(t, 0);
+  now(t, v); t.edit({ kind: 'move', instanceId: v.instanceId, to: 'battlefield' });
+  const log = [];
+  flow(t, d => (d.options?.find(o => o.id === rock.instanceId)?.id), log);
+  check('one counter: they sacrifice the artifact instead of losing life', Number(now(t, v).counters?.blight) === 1 && zone(t, rock) === 'graveyard' && life(t, 1) === before && life(t, 0) === mine, `${now(t, v).counters?.blight} ${zone(t, rock)} ${life(t, 1)} ${log.map(d => d.prompt)}`);
+  check('lands are not offered', !log.some(d => (d.options || []).some(o => o.id === forest.instanceId)));
+  emit(t, { type: 'attacks', sourceId: v.instanceId, definitionId: v.definitionId, controllerId: pid(t, 0), defenderId: pid(t, 1) });
+  let n = 0;
+  flow(t, d => (d.options?.some(o => o.id === 'life') ? (n++ ? 'life' : junk.instanceId) : undefined));
+  check('two counters: discard once, lose 4 once', Number(now(t, v).counters?.blight) === 2 && zone(t, junk) === 'graveyard' && life(t, 1) === before - 4, `${now(t, v).counters?.blight} ${zone(t, junk)} ${before - life(t, 1)}`);
 }
 done();

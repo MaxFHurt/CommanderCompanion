@@ -499,6 +499,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   const fromController = hit.card.controllerId || hit.player?.playerId;
   const wasTapped = !!hit.card.tapped;
   const [card] = hit.array.splice(hit.index, 1);
+  if (from === 'battlefield') card.lkiBlightB211C = card.counters?.blight || 0;   // b211C: Rottenmouth Viper's count after it left
   if (from === 'battlefield' && card.castX !== undefined) delete card.castX;
   if (from === 'battlefield' && card.mirageB189C) delete card.mirageB189C;   // b189C
   if (from === 'battlefield') delete card.textB209A;   // b209A
