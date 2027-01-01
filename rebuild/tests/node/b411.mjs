@@ -679,4 +679,22 @@ for (const kicked of [true, false]) {
   if (kicked) check('kicked: a non-legendary copy with loyalty 1, both stay', all.length === 2 && all.some(c => c.token && c.counters?.loyalty === 1 && !/Legendary/.test(def(t, c).typeLine)), JSON.stringify([r, all.map(c => [c.token, c.counters, def(t, c).typeLine])]));
   else check('not kicked: no copy', all.length === 1, all.length);
 }
+section('Cone of Cold cast, and an equipped attacker for Tanuki');
+{
+  const seen = new Set();
+  for (let k = 0; k < 60 && seen.size < 2; k++) {
+    const t = base(); const foe = bear(t, 1, 'Foe'); cast(t, card(t, 'Cone of Cold'));
+    const skip = (now(t, foe).temporaryEffects || []).some(e => e.kind === 'skip-next-untap'), later = !!t.game.enterTappedB213A?.length;
+    check(`roll ${k}: their creature is tapped; "enter tapped" only with the untap lock`, now(t, foe).tapped && (!later || skip));
+    seen.add(skip ? 'lock' : 'tap');
+    if (k > 8 && seen.size === 2) break;
+  }
+  check('both a plain row and a lock row were rolled', seen.size === 2);
+}
+{
+  const t = base(0); const y = card(t, 'Tanuki Transplanter', 'battlefield'), host = bear(t, 0, 'Host', 5, 5);
+  y.attachedTo = host.instanceId;
+  ev(t, { type: 'attacks', sourceId: host.instanceId, controllerId: pid(t, 0), defenderId: pid(t, 1) }); flow(t);
+  check("the equipped creature attacks: mana equal to that creature's power", Number(t.P(0).mana?.floating?.G || 0) === 5, JSON.stringify(t.P(0).mana?.floating));
+}
 done();

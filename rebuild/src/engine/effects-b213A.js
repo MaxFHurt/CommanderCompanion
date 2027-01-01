@@ -174,6 +174,9 @@ export function triggerB213A(game, row, ability, event) {
   const t = String(ability?.trigger || '');
   if (/^Whenever you cast a spell with one or more targets$/i.test(t))
     return event.type === 'spell-targeted' && event.controllerId === row.player.playerId && (!event.targetIds || event.targetIds.length > 0);   // (the audit's probe event has no targetIds)
+  // Reconfigure (Tanuki Transplanter): "equipped creature" is the one this is attached to; only the card's own attack used to fire.
+  if (/^Whenever this creature or equipped creature attacks$/i.test(t))
+    return event.type === 'attacks' && (event.sourceId === row.card.instanceId || (!!row.card.attachedTo && row.card.attachedTo === event.sourceId));
   if (/^Whenever one or more creatures that are enchanted by an Aura you control attack$/i.test(t)) {
     if (event.type !== 'attackers-declared') return false;
     const auras = fieldOf(game).filter(x => ctrl(x) === row.player.playerId && /\bAura\b/.test(defOfB(game, x.c)?.typeLine || ''));
