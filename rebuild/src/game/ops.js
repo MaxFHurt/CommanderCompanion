@@ -762,6 +762,7 @@ function runPlay(game, op, ask) {
       if (picked.length && !affordable(extraCost)) throw new GameError('You can’t pay all of those splice costs.');
     }
   }
+  if (def.name === "Avacyn's Judgment" && mode.id !== 'madness') altPayX = 2;   // b214A: 2 damage, unless the madness cost (with its own X) was paid
   const bindings = addCost?.kind === 'life-x' ? { X: lifeForCost } : altPayX != null ? { X: altPayX } : {};
   if (blightB207B) bindings.blightedB207B = true;
   if (splicedB201B.length) bindings.splicedB201B = splicedB201B;   // b201B

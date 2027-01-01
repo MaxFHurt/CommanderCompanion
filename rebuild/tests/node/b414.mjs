@@ -266,4 +266,46 @@ for (const cleaved of [false, true]) {
   check(cleaved ? 'cleaved: I do not lose' : "at that turn's end step I lose", !!t.P(0).eliminated === !cleaved);
 }
 
+section("Avacyn's Judgment");
+{
+  const text = "Avacyn's Judgment deals 2 damage divided as you choose among any number of targets. If this spell's madness cost was paid, it deals X damage divided as you choose among those permanents and/or players instead.";
+  const t = base(); t.autoPass = true;
+  const spell = mk(t, 0, 'hand', { ...card("Avacyn's Judgment", 'Sorcery', '{1}{G}', `Madness {X}{G} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)\n${text}`, { colors: ['G'], keywords: ['Madness'] }), cmc: 2 });
+  for (let n = 0; n < 4; n++) mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest', '({T}: Add {G}.)'));
+  const life = t.P(1).life; const prompts = [];
+  t.do(0, { type: 'play', instanceId: spell.instanceId });
+  answerAll(t, d => { prompts.push(`${d.kind}:${d.prompt || d.title}`); if (d.kind === 'choose-many') return [t.P(1).playerId]; if (d.kind === 'divide' || d.kind === 'distribute') return { [t.P(1).playerId]: 2 }; return undefined; });
+  check('cast normally: 2 damage, no X asked', t.P(1).life === life - 2 && !prompts.some(p => /Choose X/.test(p)), `${life} ${t.P(1).life} ${prompts}`);
+}
+
+section('Mindleecher');
+{
+  const t = base(); const me = t.P(0), them = t.P(1);
+  const top = them.deck.remainingLibrary[0].instanceId;
+  const r = comp("exile the top card of each opponent's library face down. You may look at and play those cards for as long as they remain exiled.", 'Mindleecher');
+  applyEffects(t.game, me.playerId, r.effects, { sourceId: null });
+  const c = me.deck.exile.find(x => x.instanceId === top);
+  check('their top card is face down with my exiled cards, playable by me', !!c && c.hiddenExile && c.playPermission.playerId === me.playerId && c.ownerId === them.playerId);
+  const seen = i => JSON.stringify(t.view(i)).includes(`"id":"${top}","def":"`) && !JSON.stringify(t.view(i)).includes('"name":"Face-down card"');
+  check('the other player sees only a face-down card', JSON.stringify(t.view(1)).includes('Face-down card') && !JSON.stringify(t.view(0)).includes('Face-down card'));
+}
+
+section('Portal Mage');
+for (const move of [true, false]) {
+  const t = base(); t.autoPass = true;
+  const mage = mk(t, 0, 'hand', { ...card('Portal Mage', 'Creature — Human Wizard', '{2}{G}', 'Flash\nWhen this creature enters during the declare attackers step, you may reselect which player or permanent target attacking creature is attacking. (It can\'t attack its controller or their permanents.)', { p: '2', t: '2', keywords: ['Flash'], colors: ['G'] }), cmc: 3 });
+  for (let n = 0; n < 3; n++) mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest', '({T}: Add {G}.)'));
+  const bear = creature(t, 0, 'Bear', 3, 3);
+  const walker = mk(t, 1, 'battlefield', SC('Their Walker', 'Legendary Planeswalker — Jace')); walker.counters = { loyalty: 5 };
+  toCombat(t);
+  creature(t, 1, 'Their Guy', 1, 1);
+  t.autoPass = false;
+  t.do(0, { type: 'attack', attacks: [{ instanceId: bear.instanceId, defenderId: t.P(1).playerId }] });
+  const step = t.game.phase;
+  t.do(0, { type: 'play', instanceId: mage.instanceId }); t.autoPass = true;
+  answerAll(t, d => ((d.options || []).some(o => String(o.id).includes('|')) ? (move ? d.options.find(o => o.id.endsWith(walker.instanceId)).id : null) : (d.options || []).some(o => o.id === bear.instanceId) ? bear.instanceId : undefined));
+  const a = t.game.combatState?.attackers?.find(x => x.instanceId === bear.instanceId);
+  check(move ? 'reselected: the Bear attacks the planeswalker' : 'declined: it still attacks the player', move ? a?.targetId === walker.instanceId || find(t, walker.instanceId).counters.loyalty === 2 : !a || (!a.targetId && find(t, walker.instanceId).counters.loyalty === 5), `${step} ${JSON.stringify(a)} ${find(t, walker.instanceId).counters.loyalty} ${t.game.log.slice(0, 6).map(e => e.text).join(' / ')}`);
+}
+
 done();

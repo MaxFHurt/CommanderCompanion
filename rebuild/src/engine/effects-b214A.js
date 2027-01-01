@@ -9,7 +9,8 @@
 //  - Saving Grace: all damage to you and your permanents is dealt to the enchanted creature instead.
 //  - Impulsive Maneuvers: the next combat damage of the attacker is doubled or prevented.
 //  - Depala: pay {X}, reveal X, all Dwarf and Vehicle cards to hand.
-import { applyEffects, conditionHolds, definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { conditionHolds, definitionFor, locateCardInGame, moveCard } from './effects.js';
+import { attackablePermanents } from '../game/helpers.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const ok = r => !!r && r.supported && !(r.unsupported || []).length && (r.effects || []).length > 0;
@@ -96,7 +97,25 @@ export function wholeB214A(text, compileFn, sourceName) {
     return ok(a) && ok(x) && !x.requirements.length ? done([...a.effects, { kind: 'b214A-no-prevention' }, ...x.effects], a.requirements) : null;
   }
 
+  if (is("Avacyn's Judgment", "Avacyn's Judgment deals 2 damage divided as you choose among any number of targets. If this spell's madness cost was paid, it deals X damage divided as you choose among those permanents and/or players instead")) {
+    const a = compileFn('Test Card deals X damage divided as you choose among any number of targets.', { sourceName: 'Test Card' });
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'distribute') return null;
+    return done([{ ...a.effects[0], sourceName }], a.requirements.filter(r => r.kind !== 'number'));   // X: 2, or the madness X (ops.js)
+  }
+
+  if (is('Mindleecher', "exile the top card of each opponent's library face down. You may look at and play those cards for as long as they remain exiled"))
+    return done([{ kind: 'b214A-leech' }]);
+
+  if (is('Portal Mage', 'you may reselect which player or permanent target attacking creature is attacking'))
+    return done([{ kind: 'b214A-reselect', bind: 'target0', toBind: 'b214Ato' }], [{ kind: 'target', bind: 'target0', scope: 'target attacking creature', label: 'target attacking creature' }, { kind: 'b181C-pick', bind: 'b214Ato', mode: 'b214A-portal', target: 'target0' }]);
+
   return null;
+}
+
+/** triggers.js: Portal Mage's "When this creature enters during the declare attackers step". */
+export function triggerB214A(game, row, ability, event) {
+  if (event?.type !== 'enters-battlefield' || !/^When this creature enters during the declare attackers step$/i.test(String(ability?.trigger || ''))) return undefined;
+  return event.sourceId === row.card.instanceId && game.phase === 'declare-attackers';
 }
 
 /** triggers.js: Donal's "Whenever you cast a nonlegendary creature spell with flying". */
@@ -109,6 +128,7 @@ export function donalFitsB214A(def, event) {
 
 /** effects-b181C.js gatherB181C: Mythos of Brokkos' picks, asked as it resolves. */
 export function gatherB214A(game, ctx, req, bindings, ask, key, title, base, util) {
+  if (req.mode === 'b214A-portal') return gatherPortal(game, ctx, req, bindings, ask, key, base);
   const { player } = ctx, name = ctx.sourceName || 'Mythos of Brokkos';
   const option = (c, where) => util.cardOption(game, c, player, where);
   const pick = { search: null, back: [] };
@@ -130,6 +150,23 @@ function copyStackB214A(game, bindings, run) {
   run([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, times: 1 }]);
   const made = (game.stack || []).length > before ? game.stack.at(-1) : null;
   return made?.card ? made : null;
+}
+
+/** Portal Mage: whom the chosen attacker attacks now (a player, planeswalker or battle; never its controller or theirs). */
+function gatherPortal(game, ctx, req, bindings, ask, key, base) {
+  const a = (game.combatState?.attackers || []).find(x => x.instanceId === bindings[req.target]);
+  bindings[req.bind] = null;
+  if (!a) return true;
+  const options = [];
+  for (const q of (game.players || []).filter(p => !p.eliminated && p.playerId !== a.playerId)) {
+    if (a.targetId || a.defenderId !== q.playerId) options.push({ id: `${q.playerId}|`, label: q.displayName });
+    for (const t of attackablePermanents(game, q)) {
+      const owner = t.controller.playerId;
+      if (owner !== a.playerId && t.card.instanceId !== a.targetId && t.card.instanceId !== a.instanceId) options.push({ id: `${q.playerId}|${t.card.instanceId}`, label: `${definitionFor(game, t.card)?.name || t.kind} (${t.controller.displayName}'s ${t.kind})` });
+    }
+  }
+  if (options.length) bindings[req.bind] = ask(key, () => ({ ...base, cancellable: false, kind: 'choose-one', title: ctx.sourceName || 'Portal Mage', prompt: 'You may reselect what that attacking creature is attacking.', options, allowNone: true, noneLabel: 'Leave it' }));
+  return true;
 }
 
 const dealtBy = (game, id) => (game.turnTally?.turn === Number(game.turnNumber || 0) ? Object.entries(game.turnTally.damagePairs || {}) : [])
@@ -259,6 +296,34 @@ export function applyB214A(game, controllerId, effect, bindings, notes, run, emi
       if (/\b(?:Instant|Sorcery)\b/.test(String(def?.typeLine || ''))) return;
       made.card.copyDef = { ...def, keywords: [...new Set([...(def.keywords || []), 'Haste'])], oracleText: `${def.oracleText || ''}\nHaste\nAt the beginning of your end step, sacrifice this permanent.` };
       notes.push('The copy has haste and is sacrificed at the beginning of your end step.');
+      return;
+    }
+    case 'b214A-leech': {
+      const ids = [];
+      for (const p of (game.players || []).filter(q => !q.eliminated && q.playerId !== controllerId)) {
+        const top = p.deck.remainingLibrary?.[0];
+        if (!top) continue;
+        moveCard(game, top.instanceId, 'exile', { onEvent: emit });
+        const hit = locateCardInGame(game, top.instanceId);
+        if (hit?.zone !== 'exile') continue;
+        // Kept with your exiled cards (it still belongs to its owner), face down: only you may look at it.
+        hit.player.deck.exile.splice(hit.player.deck.exile.indexOf(hit.card), 1);
+        me.deck.exile.push(hit.card);
+        hit.card.hiddenExile = true;
+        hit.card.playPermission = { playerId: controllerId, until: 'forever', grantedTurn: game.turnNumber, castOnly: false, free: false, anyMana: false };
+        ids.push(top.instanceId);
+      }
+      notes.push(ids.length ? `The top card of each opponent's library is exiled face down; ${me.displayName} may look at and play ${ids.length === 1 ? 'it' : 'them'}.` : 'No cards are exiled.');
+      return;
+    }
+    case 'b214A-reselect': {
+      const a = (game.combatState?.attackers || []).find(x => x.instanceId === bindings[effect.bind]), pick = bindings[effect.toBind];
+      if (!a || !pick) { notes.push('What it attacks does not change.'); return; }
+      const [defenderId, targetId] = String(pick).split('|');
+      if (!playerOf(game, defenderId) || defenderId === a.playerId) return;
+      a.defenderId = defenderId; a.targetId = targetId || null;
+      const hit = locateCardInGame(game, a.instanceId);
+      notes.push(`${hit ? nameOf(game, hit.card) : 'The creature'} now attacks ${targetId ? nameOf(game, locateCardInGame(game, targetId)?.card) : playerOf(game, defenderId).displayName}.`);
       return;
     }
     case 'b214A-no-prevention':

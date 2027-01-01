@@ -1,4 +1,4 @@
-import { excessB214A, DONAL_TRIGGER_B214A, donalFitsB214A } from './effects-b214A.js';   // b214A
+import { excessB214A, DONAL_TRIGGER_B214A, donalFitsB214A, triggerB214A } from './effects-b214A.js';   // b214A
 import { effectiveToughness, cardHasKeyword } from './combat.js';   // b214A
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
 import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
@@ -494,6 +494,7 @@ function generalMatch(game, row, t, event) {
 }
 function triggerMatches(game, row, ability, event) {
   { const h = triggerB213A(game, row, ability, event); if (h !== undefined) return h; }   // b213A
+  { const h = triggerB214A(game, row, ability, event); if (h !== undefined) return h; }   // b214A: Portal Mage
   // b174A: Cathedral Membrane "When this creature dies during combat": only while a combat phase is going on.
   if (event?.type === 'dies' && /\bdies during combat\b/i.test(String(ability?.trigger || '')) && game?.flow && !(game.combatState && ['combat', 'begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase))) return false;   // (the audit's probe game has no flow)
   // b127B: "Whenever this creature attacks and isn't blocked, …" fires once the blockers are declared (an 'unblocked' event from flow.js), never as attackers are declared.
