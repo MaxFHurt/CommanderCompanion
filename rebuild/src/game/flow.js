@@ -1,3 +1,4 @@
+import { turnStartB214A } from '../engine/effects-b214A.js';   // b214A
 import { noteCorrection } from './corrections.js';
 // The game's "what happens next" loop. After every player input the controller calls settle(),
 // which keeps moving the game forward until a person has to decide something.
@@ -149,6 +150,7 @@ export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   const p = activePlayer(game);
   turnStartB198C(game);   // b198C: "until your next turn" attack taxes end
   turnStartB190B(game, game.activePlayerId);   // b190B: Conjurer's Ban ends
+  turnStartB214A(game);   // b214A: Willie Lumpkin's attack lock
   game.handAtTurnStartB162B = { turn: game.turnNumber, sizes: Object.fromEntries((game.players || []).map(q => [q.playerId, (q.deck?.hand || []).length])) };   // b162B: Mindstorm Crown "cards in hand at the beginning of this turn"
   noteTurnStartB185A(game);   // b185A: Myojin of Grim Betrayal
   renewHexproofB197C(game);   // b197C: Blossoming Calm's hexproof until your next turn

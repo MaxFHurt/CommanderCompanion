@@ -115,6 +115,7 @@ export function shieldFitsB127A(game, shield, targetId, sourceId, combat) {
   const x = shield.b127A;
   if (!x) return true;
   if (x.combatOnly && !combat) return false;
+  if (x.exceptId && targetId === x.exceptId) return false;   // b214A: Saving Grace: damage to the enchanted creature itself stays
   if (x.ownerId && targetId !== x.ownerId) {   // "you and permanents you control"
     const hit = locateCardInGame(game, targetId);
     if (!hit || hit.zone !== 'battlefield' || (hit.card.controllerId || hit.player?.playerId) !== x.ownerId) return false;

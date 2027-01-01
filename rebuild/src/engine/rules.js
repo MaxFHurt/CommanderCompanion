@@ -1,3 +1,4 @@
+import { attackLockedB214A } from './effects-b214A.js';   // b214A
 import { abilityTextB204A, powerBlockLinesB204A } from './effects-b204A.js';   // b204A
 import { redSpellHitB210B } from './effects-b210B.js';   // b210B
 import { noncreatureBlockedB209A, gnostroB209A } from './effects-b209A.js';   // b209A
@@ -544,6 +545,7 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
     reasons.push('An eliminated player cannot be attacked.');
   if (instance?.tapped)
     reasons.push('A tapped creature cannot attack.');
+  if (attackLockedB214A(game, attackerId, defenderId)) reasons.push("This player can't attack that player this turn.");   // b214A: Willie Lumpkin
   if (combatRestriction(instance, 'cant-attack-or-block') || combatRestriction(instance, 'cant-attack'))
     reasons.push('This creature cannot attack right now.');
   if (game?.b174CNoAttack && game.b174CNoAttack[attackerId] === game.turnNumber)   // b174C: Peace in Our Time: "they can't attack this turn" (a whole player)

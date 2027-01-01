@@ -1,3 +1,5 @@
+import { excessB214A } from './effects-b214A.js';   // b214A
+import { effectiveToughness, cardHasKeyword } from './combat.js';   // b214A
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
 import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
 import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
@@ -1010,6 +1012,11 @@ function tallyTurn(game, event) {
       const toughness = Number(td.toughness || 0) + Number(tc.counters?.['+1/+1'] || 0) - Number(tc.counters?.['-1/-1'] || 0), before = Math.max(0, Number(tc.damageMarked || 0) - Number(event.amount));
       if (Number(event.amount) > Math.max(0, toughness - before)) { t.excess = t.excess || []; t.excess.push({ controllerId: tc.controllerId || holder.playerId }); }
     }
+  }
+  if (['combat-damage-creature', 'damage-permanent'].includes(type) && Number(event.amount) > 0 && event.targetId) {   // b214A: Maarika: which creatures were dealt excess damage
+    const c = (game.players || []).flatMap(p => p.deck?.battlefield || []).find(x => x.instanceId === event.targetId), d = c && defFor(game, c);
+    const src = event.sourceId && (game.players || []).flatMap(p => p.deck?.battlefield || []).find(x => x.instanceId === event.sourceId);
+    if (c && /\bCreature\b/.test(d?.typeLine || '')) excessB214A(game, t, event, c, Number(c.damageMarked || 0), effectiveToughness(c, d, game), !!src && cardHasKeyword(src, defFor(game, src), 'deathtouch', game));
   }
   // Estinien Varlineau: "your opponents who were dealt combat damage by this creature or a Dragon this turn" (who hit whom, and what the source was).
   if (type === 'combat-damage-player' && Number(event.amount) > 0) {
