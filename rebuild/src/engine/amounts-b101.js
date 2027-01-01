@@ -216,6 +216,8 @@ export function parseAmountB101(phrase) {
   const p = String(phrase || '').toLowerCase().trim().replace(/\.$/, '').replace(/\s+/g, ' ');
   let m;
   if (lit(p) != null) return lit(p);
+  // b215A: Moira Brown's Book: the quest counters on the permanents you control, added up (exact phrase only).
+  if (p === 'the number of quest counter among permanents you control') return { kind: 'b101-n', who: 'you', zone: 'battlefield', alts: [{ types: [], subs: [], permanent: true }], adj: [], sumCounter: 'quest' };
   // What an activation cost exiled, sacrificed or removed (rules.js writes "this way" as "as a cost"; ops.js counts it).
   if (/^(?:the )?(?:total )?number of [a-z+\-\/0-9 ]+? (?:exiled|sacrificed|removed) as a cost$/.test(p)) return { kind: 'binding', bind: 'costCount' };
   if ((m = p.match(/^(twice|two times|three times|four times|five times|ten times) (.+)$/))) { const a = parseAmountB101(m[2]); return a == null ? null : { kind: 'b101-math', op: 'times', a, b: { twice: 2, 'two times': 2, 'three times': 3, 'four times': 4, 'five times': 5, 'ten times': 10 }[m[1]] }; }
@@ -343,6 +345,7 @@ export function evalAmountB101(game, controllerId, expr, bindings, H) {
     case 'b101-n': {
       const cards = listCardsB101(game, controllerId, expr, bindings, H);
       if (expr.distinctNames) return new Set(cards.map(c => String(H.definitionFor(game, c)?.name || c.name || c.instanceId))).size;
+      if (expr.sumCounter) return cards.reduce((n, c) => n + Number(c.counters?.[expr.sumCounter] || 0), 0);   // b215A
       if (!expr.greatest) return cards.length;
       const stat = c => { const d = H.definitionFor(game, c); return expr.greatest === 'power' ? Number(H.effectivePower(c, d, game) || 0) : expr.greatest === 'toughness' ? Number(H.effectiveToughness(c, d, game) || 0) : Number(d?.manaValue ?? d?.cmc ?? 0); };
       return cards.reduce((n, c) => Math.max(n, stat(c)), 0);

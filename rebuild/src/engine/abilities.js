@@ -1,3 +1,4 @@
+import { staticB215A } from './effects-b215A.js';   // b215A
 import { searchSpecExact } from '../game/library-search.js';   // b202S
 import { DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { stripHandAbilityB207B } from './effects-b207B.js';   // b207B
@@ -90,6 +91,11 @@ export function modalSpellSpec(definition) {
   if (/^Choose one\. If this spell was blighted, choose both instead\./i.test(paidB207B) || (paidB207B !== text && /^Choose one\. If this spell's additional cost was paid, choose both instead\./i.test(paidB207B))) {
     const modes = [...paidB207B.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
     return modes.length === 2 ? { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, bothIfPaidB207B: true, modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) } : null;
+  }
+  // b215A: Wail of the Forgotten: "Descend 8 — Choose one. If there are eight or more permanent cards …, choose one or more instead."
+  if (definition?.name === 'Wail of the Forgotten' && /^Descend 8 — Choose one\. If there are eight or more permanent cards in your graveyard as you cast this spell, choose one or more instead\.\s*\n/.test(text)) {
+    const modes = [...text.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
+    return { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, moreCondB213C: 'there are eight or more permanent cards in your graveyard', modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition.name)) };
   }
   // b213C: Let's Play a Game: "Delirium — Choose one. If there are four or more card types …, choose one or more instead."
   if (/^Delirium — Choose one\. If there are four or more card types among cards in your graveyard, choose one or more instead\.\s*\n/i.test(text)) {
@@ -225,6 +231,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });
       continue;
     }
+    if (staticB215A(definition, line)) { rows.push({ text: line, supported: true, family: 'b215A-static' }); continue; }   // b215A
     if (staticB205B(line)) { rows.push({ text: line, supported: true, family: 'b205B-static' }); continue; }   // b205B
     if (staticB198C(line)) { rows.push({ text: line, supported: true, family: 'attack-tax' }); continue; }   // b198C: effects-b198C.js
     if (DISCARD_LINE_B209A.test(line) || (definition?.name === 'Nullhide Ferox' && line === "You can't cast noncreature spells.")) { rows.push({ text: line, supported: true, family: 'b209A-static' }); continue; }   // b209A
@@ -284,7 +291,6 @@ export function analyzeDefinitionSupport(definition) {
   if (anchorLinesB180B(definition) && !anchorAllTriggersB180B(definition)) report.unsupported.push('Other: a line under the chosen word is not tracked (a static line, or "it" read as this card)');   // b180B (Monastery, Windcrag, Frostcliff, Frontier Siege)
   if (/(?:^|\n)Companion \u2014/.test(String(definition?.oracleText || '')) && ((report.statics || []).some(x => x && x.supported === false) || /can't be spent to pay generic/i.test(String(definition?.oracleText || ''))))
     report.unsupported.push('Other: a companion whose other lines are not all read (batch 95 review: Lurrus, Zirda, Obosh, Kaheera, Jegantha)');
-  if (definition?.name === 'Glorfindel, Dauntless Rescuer') report.unsupported.push('Other: the scry trigger\'s modes (must be blocked / one blocker) are not read');   // batch 95 review: compiled to nothing
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
   if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */ && definition?.name !== "Danse Macabre" /* b213B: effects-b213B.js reads its table */) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
@@ -303,7 +309,7 @@ export function analyzeDefinitionSupport(definition) {
   // batch 55 review: a static line about "the chosen player" is not applied (only "At the beginning of the chosen player's …" triggers
   // read card.chosenPlayerId): True-Name Nemesis (protection), Sawhorn Nemesis / Bitter Feud (double damage), Nyxathid, Entropic Specter,
   // Lost Order of Jarkeld, Skyshroud War Beast, Pallimud, Haunting Apparition (P/T), Cursed Rack (hand size). By hand.
-  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^This creature has protection from the chosen player\.$/i.test(l) /* b205B: True-Name Nemesis */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
+  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !staticB215A(definition, l) /* b215A: Triarch Stalker */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^This creature has protection from the chosen player\.$/i.test(l) /* b205B: True-Name Nemesis */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   // b115X: b211A: their searches are read now; these other lines of theirs are still not applied, so they stay by hand.
   if (['The World Tree', 'Yasharn, Implacable Earth', 'Sanctum of All'].includes(definition?.name)) report.unsupported.push('Other: a static line of this card is not applied');

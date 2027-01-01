@@ -1,3 +1,4 @@
+import { withModalRiderB215A } from '../engine/effects-b215A.js';   // b215A
 import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { evidenceCostB209A } from '../engine/effects-b209A.js';   // b209A
 import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
@@ -1684,7 +1685,7 @@ function runTrigger(game, op, ask) {
     text = trigger.modal.modes[modeIndex];
     queueTriggers(game, { type: 'dilemma', controllerId: player.playerId, sourceId: trigger.sourceId || null });   // b115C: "Whenever you face a dilemma"
     const result = compileFor(text, name);
-    compiled = result.compiled; optional = result.optional;
+    compiled = withModalRiderB215A(name, trigger, result.compiled, compileFor); optional = result.optional;   // b215A: Glorfindel's +1/+1
   } else if (!compiled?.supported) {
     const result = compileFor(trigger.effectText, name);
     if (result.compiled.supported) { compiled = result.compiled; optional = result.optional; }

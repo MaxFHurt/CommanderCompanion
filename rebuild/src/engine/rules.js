@@ -34,6 +34,7 @@ import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB1
 import { blockLimitB202B } from './effects-b202B.js';   // b202B
 import { oneBlockerOnlyB205A, printedMustBeBlockedB205A } from './effects-b205A.js';   // b205A
 import { oneBlockerGrantB206A } from './effects-b206A.js';   // b206A
+import { withoutCowardLineB215A, cowardBlockReasonB215A, menaceB215A } from './effects-b215A.js';   // b215A
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // b191C: "Sacrifice a white creature" costs.
 export const COLOR_CREATURE_B191C = /^(?:white|blue|black|red|green) creature$/;
@@ -585,9 +586,10 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('This creature cannot block this turn.');
   const bt = withoutConditionalLinesB117C(definition), at = withoutConditionalLinesB117C(attackerDefinition);   // b117C: the conditional lines are checked below
   if (game && attacker && (protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition) || fromChosenPlayerB205B(game, attacker, blocker?.controllerId) /* b205B */)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
+  { const why = attacker && cowardBlockReasonB215A(game, nowDef(game, blocker) || definition, attackerDefinition); if (why) reasons.push(why); }   // b215A: Boldwyr Intimidator
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
-  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')) || blocker?.decayedB213C /* b213C: Ghouls' Night Out */)
+  if (/can'?t block/i.test(withoutCowardLineB215A(bt).replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')) || blocker?.decayedB213C /* b213C: Ghouls' Night Out */)
     reasons.push('This creature cannot block.');
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
@@ -724,10 +726,11 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack.instanceId));
     const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack.instanceId);
     const adef = attacker && printedDef(game, attacker);
-    const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = attackerMinimumBlockers(adef, attacker);
+    const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = Math.max(attackerMinimumBlockers(adef, attacker), menaceB215A(game, attack) ? 2 : 1);   // b215A: Triarch Stalker
+
     if (count > 0 && count < min)
       reasons.push(`${adef?.name || 'That attacker'} requires at least ${min} blockers.`);
-    if (count > 1 && (oneBlockerOnlyB205A(adef) || oneBlockerGrantB206A(attacker) /* b206A */ || oneBlockerB95r(game, attacker, adef, attackerOwner))) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
+    if (count > 1 && (oneBlockerOnlyB205A(adef) || oneBlockerGrantB206A(attacker) /* b206A */ || oneBlockerB95r(game, attacker, adef, attackerOwner) || (attacker?.temporaryEffects || []).some(e => e?.kind === 'one-blocker-b215A'))) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
   }
   if (blockLimitB202B(game, defender, assignments)) reasons.push('You can block with only one creature this combat.');   // b202B: Mirri
   const forced = validateForcedBlockAssignments({ game, defender, assignments });
