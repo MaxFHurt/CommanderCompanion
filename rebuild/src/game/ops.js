@@ -46,6 +46,7 @@ import {
 } from './helpers.js';
 import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirements.js';
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
+import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
 import { gatherB209C } from '../engine/effects-b209C.js';   // b209C
@@ -570,7 +571,7 @@ function runPlay(game, op, ask) {
 
   // "As an additional cost to cast this spell, sacrifice a creature / discard a card / pay X life."
   const addCost = faceDown ? null : additionalCost(def);
-  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null, sacCountB210A = null, revealedB191B = null;
+  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null, sacCountB210A = null, revealedB191B = null, revealedPowerB211C = null;
   // Force of Will / Force of Negation: exile a blue card from your hand instead of paying mana.
   if (mode.exileColor) {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && (defOf(game, c)?.colors || []).includes(mode.exileColor))
@@ -654,7 +655,7 @@ function runPlay(game, op, ask) {
     if (rows.length) {
       const picked = ask('cost:reveal-creature', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 additional cost`, prompt: `${addCost.label}.`, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', sub: `Mana value ${Number(defOf(game, c)?.manaValue ?? defOf(game, c)?.cmc ?? 0)}`, instanceId: c.instanceId, definitionId: c.definitionId })) }));
       const row = rows.find(c => c.instanceId === picked);
-      if (row) { revealedB191B = Number(defOf(game, row)?.manaValue ?? defOf(game, row)?.cmc ?? 0); log(game, `${player.displayName} reveals ${defOf(game, row)?.name || 'a creature card'} from their hand.`, { type: 'cast' }); }
+      if (row) { revealedPowerB211C = Number(defOf(game, row)?.power) || 0; revealedB191B = Number(defOf(game, row)?.manaValue ?? defOf(game, row)?.cmc ?? 0); log(game, `${player.displayName} reveals ${defOf(game, row)?.name || 'a creature card'} from their hand.`, { type: 'cast' }); }
     }
   } else if (addCost?.kind === 'discard') {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId)
@@ -923,6 +924,7 @@ function runPlay(game, op, ask) {
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
   if (sacCountB210A !== null) bindings.sacCountB210A = sacCountB210A;   // b210A: Vicious Betrayal
   if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
+  if (revealedPowerB211C !== null) bindings.revealedPowerB211C = revealedPowerB211C;   // b211C: Titan's Presence
   if (extras.multikicker) bindings.timesPaidB201A = kickCount;   // b201A: Taste of Paradise
   if (kickedWith.length) bindings.kickedWithB200C = [...kickedWith];   // b200C: Illuminate reads which kickers were paid as it resolves
   if (!faceDown && revealDragonB198B(game, player, card, def, ask)) { bindings.revealedDragonB198B = true; log(game, `${player.displayName} reveals a Dragon card from their hand.`, { type: 'cast' }); }   // b198B
@@ -1935,6 +1937,7 @@ function runResolve(game, op, ask) {
 
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
+  gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
