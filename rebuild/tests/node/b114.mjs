@@ -363,7 +363,7 @@ const pendingFor = (t, src) => { const rows = (t.game.pendingTriggers || []).fil
 { // Abilities and spells with no amount to read go back to by hand
   const an = (name, type, text) => analyzeDefinitionSupport({ ...scryfallToDefinition(SC(name, type, text)), definitionId: `an-${++uid}` });
   check('Foul-Tongue Shriek ("You gain that much life" in a spell) is by hand', !an('Foul-Tongue Shriek', 'Instant', 'Target opponent loses 1 life for each attacking creature you control. You gain that much life.').fullyAutomated);
-  check('Voracious Bibliophile ("whenever you cast … draw that many") is by hand', !an('Voracious Bibliophile', 'Creature — Human Wizard', 'Whenever you cast a spell with one or more targets, draw that many cards.').fullyAutomated);
+  check('Voracious Bibliophile (batch 103: the targets are counted) is automatic', an('Voracious Bibliophile', 'Creature — Human Wizard', 'Whenever you cast a spell with one or more targets, draw that many cards.').fullyAutomated);   // b213A
   check('Relic Amulet (remove all counters: that much damage) stays automatic', an('Relic Amulet', 'Artifact', 'Whenever you cast an instant or sorcery spell, you may put a charge counter on this artifact.\n{2}, {T}, Remove all charge counters from this artifact: It deals that much damage to target creature.').activated.every(a => a.supported));
   check('Diviner Spirit (combat damage: that many) stays automatic', an('Diviner Spirit', 'Creature — Spirit', 'Whenever this creature deals combat damage to a player, you and that player each draw that many cards.').fullyAutomated);
 }
