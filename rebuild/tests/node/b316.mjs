@@ -425,4 +425,17 @@ run('Conduit of Ruin', () => {
   const d = scryfallToDefinition({ name: 'Conduit of Ruin', type_line: 'Creature — Eldrazi', oracle_text: 'When you cast this spell, you may search your library for a colorless creature card with mana value 7 or greater, reveal it, then shuffle and put that card on top.\nThe first creature spell you cast each turn costs {2} less to cast.', mana_cost: '{6}', cmc: 6, colors: [], color_identity: [], power: '5', toughness: '5', legalities: { commander: 'legal' } });
   check('by hand', !analyzeDefinitionSupport(d).fullyAutomated);
 });
+section('batch 102 review: "Add {G} for each …" mana abilities add the counted mana');
+run('for-each mana', () => {
+  const t = setup(2); [1, 2, 3].forEach(() => put(t, 0, BEAR)); put(t, 0, card('Test Elf', 'Creature — Elf Druid', '', { pt: ['1', '1'] }));
+  const tapFor = (c) => { const row = abilityRows(t.game, t.P(0), c).find(x => /^Add/i.test(x.ability.effect || '')); const g0 = Number(t.P(0).mana.floating.G || 0); const r = t.ctl.dispatch({ type: 'activate', instanceId: c.instanceId, abilityId: row.ability.id }, t.as(0)); return [r.ok, Number(t.P(0).mana.floating.G || 0) - g0]; };
+  const cradle = put(t, 0, card("Test Cradle", 'Legendary Land', '{T}: Add {G} for each creature you control.'));
+  check("Gaea's Cradle style: 4 creatures give {G}{G}{G}{G}", tapFor(cradle).join() === 'true,4');
+  const elves = put(t, 0, card('Test Archdruid', 'Artifact', '{T}: Add {G} for each Elf you control.'));
+  check('Elvish Archdruid style: 1 Elf gives {G}', tapFor(elves).join() === 'true,1');
+  const priest = put(t, 0, card('Test Priest', 'Artifact', '{T}: Add {G} for each Elf on the battlefield.')); put(t, 1, card('Their Elf', 'Creature — Elf', '', { pt: ['1', '1'] }));
+  check('Priest of Titania style: every Elf on the battlefield counts (2)', tapFor(priest).join() === 'true,2');
+  const chalice = put(t, 0, card('Test Chalice', 'Artifact', '{T}: Add {G} for each charge counter on this artifact.')); chalice.counters = { charge: 3 };
+  check('Everflowing Chalice style: 3 charge counters give 3', tapFor(chalice).join() === 'true,3');
+});
 done();

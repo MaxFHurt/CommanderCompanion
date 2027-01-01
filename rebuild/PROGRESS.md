@@ -9,6 +9,26 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Contents: 049nky e6667168 (batch 101, 107 cards, "Sacrifice two other X" costs paid), e3ce9c 9457854e (plan picture on every Build a deck step, covered strategies folded, commander best-fit summary), wbp237 a1727ef0 (Deadpool card-window wording, UP.swapSac 1 per Aaron 1 Jan "Yes, count them").
 - Tests: full run passed: 294 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 221/223 (UI-V4-CART-01 and UI-CS-FREE-01 pass alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
+## Card rules long tail, Phase 14 batch 102, seventh pass (1 Jan, branch claude/project-thread-049nky)
+
+The rest of the popular by-hand search cards (A) and the next 240 by-hand cards (B, C). src/engine/effects-b212A-C.js,
+tests b408-b410: 90 cards now read automatically, every one's compiled effects read. Searches (66): "a card named …"
+planeswalker companions (Vraska's Stoneglare, Tezzeret's Betrayal, Chandra's Outburst, Gideon's Resolve …), "the same
+name as …" (Remembrance, Pattern Matcher, Infernal Tutor, Assembly Hall, Mask of the Mimic, Pack Hunt, Bifurcate),
+keyword filters (Fang-Druid Summoner, Phantom Carriage, Tallowisp, Mwonvuli Beast Tracker), Night Dealings, Demonic
+Bargain, Scouting Trek, Selective Memory, Genesis Device. B (11): Yorion, Gyruda, Blatant Thievery, Call the Spirit
+Dragons, Verity Circle, Captain Howler … LIVE fixes: "Ward—{N}, Pay M life" charged only the mana; "Dragons you control
+have indestructible" was never applied. C (13): Tamiyo the Moon Sage, Arcbond, Aberrant Return, Oath of Nissa, Chandra
+Legacy of Fire, Rot Hulk, Myrkul's Edict, Disorder in the Court … (b139 Night Dealings expectation updated.)
+Review LIVE fix: "Add {G} for each …" mana abilities added one mana (Gaea's Cradle, Elvish Archdruid, Priest of
+Titania, Cabal Coffers, Everflowing Chalice, Gyre Sage, Serra's Sanctum …): legal.js manaAmountForAbility now counts
+"<subject> you control", "<subject> on the battlefield" and "counters on this" (b316). The auto-pay planner still
+counts such a source as one mana (it only under-counts); tapping it by hand gives the full amount.
+Every catalog line's compiled effects were compared with 1.0.48: no changes outside the batch but 5 gains.
+Leads: Worship does nothing; "Ward—Discard a card" is never charged; three-type target lists ("Goblin or Orc or
+Pirate") are not filtered; casting from an opponent's graveyard fails in runPlay; teamwork/conspire/harmonize taps emit
+no "becomes tapped"; Banon's Pray is not implemented but not flagged.
+
 ## Card rules long tail, Phase 14 batch 101, first of the seventh pass (1 Jan, branch claude/project-thread-049nky)
 
 Recount r54 on 1.0.46 (67e08366): 29,844 of 32,309 automatic; 374 gained since r53, 286 lost, almost all of them

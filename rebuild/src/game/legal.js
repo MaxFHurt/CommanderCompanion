@@ -396,6 +396,28 @@ export function manaOptionsForAbility(game, player, card, ability) {
   return [...new Set(options)];
 }
 
+// batch 102 review: how many for "Add {G} for each <phrase>" (null = wording not understood: the old amount is used).
+function forEachManaCountB102r(game, player, card, phrase) {
+  const p = String(phrase || '').trim(), def = defOf(game, card);
+  let m;
+  if ((m = p.match(/^(?:(\+1\/\+1|[a-z]+) )?counters? on (?:this [a-z]+|it|~)$/i)) || (def?.name && (m = p.match(new RegExp(`^(?:(\\+1\\/\\+1|[a-z]+) )?counters? on ${def.name.split(',')[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'))))) {
+    const counters = card.counters || {};
+    return m[1] ? Number(counters[m[1]] || 0) : Object.values(counters).reduce((a, b) => a + Number(b || 0), 0);
+  }
+  const everyone = /\s+on the battlefield$/i.test(p);
+  if (!everyone && !/\byou control\b/i.test(p)) return null;
+  const subject = parseSubject('a ' + p.replace(/\s+on the battlefield$/i, ''), def);
+  if (!subject || subject.self) return null;
+  const row = { card, player };
+  let n = 0;
+  for (const owner of everyone ? (game.players || []) : [player]) for (const c of owner.deck?.battlefield || []) {
+    const cid = c.controllerId || owner.playerId;
+    if (!everyone && cid !== player.playerId) continue;
+    if (subjectMatches(game, row, subject, c, defOf(game, c), cid)) n++;
+  }
+  return n;
+}
+
 export function manaAmountForAbility(ability, { game = null, player = null, card = null, color = null } = {}) {
   const effect = String(ability?.effect || ability?.text || '');
   // Amounts counted as the ability is used: Kami of Whispered Hopes, Sanctum Weaver, Nykthos, Three Tree City.
@@ -412,6 +434,11 @@ export function manaAmountForAbility(ability, { game = null, player = null, card
       return mine.filter(c => new RegExp(`\\b${word}`, 'i').test(typeOf(c))).length;
     }
   }
+  // batch 102 review (LIVE): "Add {G} for each creature you control" (Gaea's Cradle, Elvish Archdruid, Cabal Coffers,
+  // Everflowing Chalice …) added one mana. The count is read when the subject or counter wording is understood.
+  { const fe = game && player && card ? effect.match(/^Add ((?:\{[WUBRGC]\})+) for each ([^.]+?)\.?$/i) : null;
+    const n = fe ? forEachManaCountB102r(game, player, card, fe[2]) : null;
+    if (n !== null) return Math.max(1, (fe[1].match(/\{/g) || []).length * n); }
   const symbols = [...effect.matchAll(/\{([WUBRGC])\}/g)].map(x => x[1]);
   if (symbols.length && !/\bor\b/i.test(effect)) return Math.max(1, symbols.length);
   const words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
