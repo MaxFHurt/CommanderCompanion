@@ -195,6 +195,10 @@ export function costChanges(game, player, def, card) {
       let r;
       if (c.entry || /chosen name|of the chosen/.test(line)) { const n = costEntry(player, def, p, line); if (n !== null) { if (n) { delta += n; notes.push(`${srcName}: ${Math.abs(n)} ${n > 0 ? 'more' : 'less'}`); } continue; } }   // choices made as it entered (entry.js)
       if (/^\s*Max speed\s*[—-]/i.test(line)) { if (Number(p.speed || 0) < 4) continue; line = line.replace(/^\s*Max speed\s*[—-]\s*/i, ''); }   // b122C: "Max speed — Spells you cast cost {1} less to cast." (Racers' Scoreboard) only at max speed
+      if ((r = line.match(/^\s*Spells your opponents cast from graveyards or from exile cost \{(\d+)\} more to cast\.?\s*$/i))) {   // b211B: Aven Interrupter
+        if (p.playerId !== player.playerId && (card?.zone === 'graveyard' || card?.zone === 'exile')) { delta += Number(r[1]); notes.push(`${srcName}: ${r[1]} more`); }
+        continue;
+      }
       if ((r = line.match(/^\s*Spells you cast but don'?t own cost \{(\d+)\} less to cast\.?\s*$/i))) {   // b154B: Gonti, Canny Acquisitor
         if (p.playerId === player.playerId && card && card.ownerId && card.ownerId !== player.playerId) { delta -= Number(r[1]); notes.push(`${srcName}: ${r[1]} less (not yours)`); }
         continue;
@@ -476,7 +480,7 @@ export function modeCost(game, player, card, def, mode, { tax = 0, extra = '' } 
   if (!mode.faceDown) cost = colorLessB204B(game, player, def, cost);   // b204B: Ertai's Scorn
   else { const n = faceDownLessB204B(player); if (n) cost = adjustGeneric(cost, -n); }   // b204B: Panoptic Projektor
   const improvise = hasImprovise(def) || nextSpellHas(player, def, 'improvise');   // Archway of Innovation
-  const conv = hasConvoke(def) || nextSpellHas(player, def, 'convoke');   // b158B: Flockchaser Phantom "the next spell you cast this turn has convoke"
+  const conv = hasConvoke(def) || exileConvokeB211B(game, player, card, def) /* b211B */ || nextSpellHas(player, def, 'convoke');   // b158B: Flockchaser Phantom "the next spell you cast this turn has convoke"
   return { cost, notes: changes.notes, convoke: mode.faceDown ? [] : [...(conv ? convokeSources(game, player, card) : []), ...(improvise ? improviseSources(game, player, card).filter(x => !(conv && convokeSources(game, player, card).some(y => y.instanceId === x.instanceId))) : [])], delve: !mode.faceDown && hasDelve(def) ? delveCards(player, card).length : 0 };
 }
 
@@ -521,4 +525,9 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     if (extra?.kind === 'discard' && (player.deck?.hand || []).length < 2) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need another card in hand to discard.']; }
     return { ...mode, ...result, legal: mode.faceDown ? result.reasons.length === 0 : result.legal, fullCost: priced.cost, notes: priced.notes };
   });
+}
+
+// b211B: Party Thrasher "Noncreature spells you cast from exile have convoke."
+function exileConvokeB211B(game, player, card, def) {
+  return card?.zone === 'exile' && !/\bCreature\b/.test(def?.typeLine || '') && (player.deck?.battlefield || []).some(c => !c.phasedOut && !c.faceDownKind && /(?:^|\n)Noncreature spells you cast from exile have convoke\b/i.test(defOf(game, c)?.oracleText || ''));
 }
