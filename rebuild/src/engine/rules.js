@@ -386,6 +386,8 @@ function spellTargetLegalityIssues({ game, player, definition, definitions } = {
   // mode's own requirement still refuses it when nothing can be targeted.
   if (/(?:^|\n)\s*\u2022/.test(text) && /^Choose\b/i.test(text))
     return issues;
+  if (/(?:^|\n)\s*\+\s*\{[^}]+\}[^\n]*\u2014/.test(text))
+    return issues;   // b213C: Spree modes are chosen too (One Last Job with no creature card in your graveyard)
   const graveRows = (ownerOnly = false) => {
     const players = ownerOnly ? [player] : (game?.players || []);
     return players.filter(Boolean).flatMap(p => p.deck?.graveyard || []);
@@ -581,7 +583,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (game && attacker && (protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition) || fromChosenPlayerB205B(game, attacker, blocker?.controllerId) /* b205B */)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
-  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
+  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')) || blocker?.decayedB213C /* b213C: Ghouls' Night Out */)
     reasons.push('This creature cannot block.');
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
@@ -837,6 +839,7 @@ export function parseActivatedAbilities(definition) {
     effect = abilityTextB204A(definition, effect);   // b204A: Sandman
     effect = gnostroB209A(effect);   // b209A
     effect = effect.replace(/gain "You may cast this card from your graveyard" until end of turn/, 'gain "You may cast it from your graveyard" until end of turn');   // b212C: Case of the Uneaten Feast is activated from the battlefield (legal.js read the quoted "this card from your graveyard")
+    effect = effect.replace(/^Return this card and up to one other target creature card from your graveyard to the battlefield\b/, 'Return this card from your graveyard and up to one other target creature card from your graveyard to the battlefield');   // b213C: Slimefoot and Squee is activated from the graveyard (legal.js looks for "this card from your graveyard")
     [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());

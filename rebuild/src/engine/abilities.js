@@ -91,6 +91,11 @@ export function modalSpellSpec(definition) {
     const modes = [...paidB207B.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
     return modes.length === 2 ? { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, bothIfPaidB207B: true, modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) } : null;
   }
+  // b213C: Let's Play a Game: "Delirium — Choose one. If there are four or more card types …, choose one or more instead."
+  if (/^Delirium — Choose one\. If there are four or more card types among cards in your graveyard, choose one or more instead\.\s*\n/i.test(text)) {
+    const modes = [...text.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
+    return { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, moreCondB213C: 'there are four or more card types among cards in your graveyard', modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) };
+  }
   const repeat = /^Choose\s+\w+\.\s*You may choose the same mode more than once\./i.test(text);
   const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If (?:you control a commander|you control an artifact and an enchantment|an opponent has eight or more cards in their graveyard) as you cast this spell, you may choose both instead\.|If you control a Wizard as you cast this spell, you may choose two instead\.|If you descended this turn, you may choose both instead\.))\s*([\s\S]+)$/i);
   if (!m)

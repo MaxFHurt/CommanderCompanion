@@ -48,6 +48,7 @@ import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirem
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
+import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
 import { gatherB213B, costB213B } from '../engine/effects-b213B.js';   // b213B
@@ -599,6 +600,7 @@ function runPlay(game, op, ask) {
       if (sac) emergeToughnessB198A = Number(effectiveToughness(sac, defOf(game, sac), game)) || 0;   // b198A
     }
   }
+  if (mode.payLifeB213C) lifeForCost += Number(mode.payLifeB213C);   // b213C: Inside Information
   if (mode.altLife) lifeForCost += Number(mode.altLife);
   let beamB190B = null;
   if (mode.returnCreature) {   // b190B: Beam me up, a creature you control is returned to its owner's hand
@@ -689,6 +691,7 @@ function runPlay(game, op, ask) {
       const both = (modal.commanderBoth && controlsACommander(game, player)) || (!!modal.bothCond && checkCondition(game, player.playerId, modal.bothCond, {}) === true /* b157C: Soul Transfer, See Double */);
       const min = modal.bothIfPaidB207B && blightB207B ? 2 : count;   // b207B: Pyrrhic Strike
       let max = modal.bothIfPaidB207B && blightB207B ? 2 : modal.oneOrMore ? modal.modes.length : both ? Math.min(2, modal.modes.length) : count;
+      if (modal.moreCondB213C && checkCondition(game, player.playerId, modal.moreCondB213C, {}) === true) max = modal.modes.length;   // b213C: Let's Play a Game
       // Entwine: pay the entwine cost to choose all modes.
       let entwined = false;
       if (extras.entwine && !modal.repeat) {
@@ -1946,6 +1949,7 @@ function runResolve(game, op, ask) {
   gatherB212B(game, top, player, bindings, ask);   // b212B
   gatherB213B(game, top, player, bindings, ask);   // b213B
   gatherB212C(game, top, player, bindings, ask);   // b212C
+  gatherB213C(game, top, player, bindings, ask);   // b213C
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
