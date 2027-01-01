@@ -2,6 +2,25 @@
  "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
  "notes": [
   {
+   "id": "1.0.0-rebuild.179",
+   "version": "1.0.50",
+   "date": "2027-01-01",
+   "items": [
+    {
+     "text": "Planeswalkers that enter without being cast keep their loyalty: flip-walkers like Jace, Vryn's Prodigy and Nissa, Vastwood Seer no longer die when they transform, and reanimated planeswalkers survive too."
+    },
+    {
+     "text": "\"Counter target spell unless its controller pays {1} for each …\" works in games (Spell Stutter, Rune Snag, Circular Logic)."
+    },
+    {
+     "text": "\"Whenever this creature or equipped creature attacks\" triggers for the equipped creature, and Sanctum of the Sun makes its full mana."
+    },
+    {
+     "text": "About 110 more cards play automatically, including God-Pharaoh's Gift, Narset of the Ancient Way, Crystalline Giant, Mizzix and Donal."
+    }
+   ]
+  },
+  {
    "id": "1.0.0-rebuild.178",
    "version": "1.0.49",
    "date": "2027-01-01",
