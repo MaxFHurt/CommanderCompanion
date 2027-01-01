@@ -50,6 +50,7 @@ import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
+import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b214B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
 import { gatherB213B, costB213B } from '../engine/effects-b213B.js';   // b213B
@@ -789,6 +790,7 @@ function runPlay(game, op, ask) {
   const guidedPicks = guided ? guidedTargets(game, player, castDef, guided.oracleText || castDef.oracleText, bindings, ask) : [];
   if (guided) guided.targets = guidedPicks;
   try {
+    if (def.name === 'Delirium' && game.activePlayerId !== player.playerId) bindings.eventPlayer = game.activePlayerId;   // b214B: "that player" is whose turn it is
     gatherRequirements(game, { player, sourceName: def.name, source: sourceOf(castDef, player.playerId), cancellable: true }, cast, bindings, ask, 'cast');
   } catch (error) {
     if (error instanceof NoLegalChoice) throw new GameError(error.message);
@@ -1638,6 +1640,7 @@ export function triggerBindings(game, trigger) {
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
   if (ev.type === 'blocks' && ev.attackerId && /^(?:When|Whenever) (?:a|an|another|each) .+? becomes blocked\b(?! by)/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventCard = bindings.thatCard = ev.attackerId;   // b136B: She-Hulk "that Hero" is the creature that became blocked
+  bindingsB214B(ev, bindings);   // b214B: Captain Marvel's counter kind
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB205A(ev, trigger.abilityText || trigger.effectText, bindings);   // b205A: Heroic Feast
@@ -1957,6 +1960,7 @@ function runResolve(game, op, ask) {
   gatherB213B(game, top, player, bindings, ask);   // b213B
   gatherB212C(game, top, player, bindings, ask);   // b212C
   gatherB213C(game, top, player, bindings, ask);   // b213C
+  gatherB214B(game, top, player, bindings, ask);   // b214B
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves

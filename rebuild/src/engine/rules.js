@@ -431,6 +431,8 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (kind !== 'land' && flashNextB203A(player, definition)) /* b203A: Progenitor's Icon */ || (kind !== 'land' && staticFlashB192C(game, player, definition)) /* b192C: Leyline of Anticipation, Yeva, Heliod */ || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
+  if (kind !== 'land' && /(?:^|\n)\s*Cast this spell only during an opponent'?s turn\.?\s*(?:\n|$)/i.test(String(definition?.oracleText || '')) && game?.activePlayerId === player?.playerId)
+    reasons.push('This spell can be cast only during an opponent\'s turn.');   // b214B: Delirium (only the combat wording was checked)
   // b210B: Suffocation
   if (kind !== 'land' && /Cast this spell only if you were dealt damage this turn by a red instant or sorcery spell/i.test(String(definition?.oracleText || '')) && !redSpellHitB210B(game, player?.playerId))
     reasons.push('You were not dealt damage this turn by a red instant or sorcery spell.');
@@ -951,6 +953,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
   if (!player)
     reasons.push('The activating player is unavailable.');
   if (/^Solved — /.test(String(ability?.text || ability?.cost || '')) && !instance?.solved) reasons.push('This Case is not solved yet.');   // b204C
+  if (/^Target opponent whose turn it is\b/i.test(String(ability?.effect || '')) && player && game?.activePlayerId === player.playerId) reasons.push('It is your turn: no opponent can be chosen.');   // b214B: The Beamtown Bullies
   if (ability?.sacrificesSelf && instance?.zone !== 'battlefield')
     reasons.push('The source permanent is no longer on the battlefield to sacrifice.');
   const cost = String(ability?.cost || '');
