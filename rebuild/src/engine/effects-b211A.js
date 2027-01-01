@@ -2,6 +2,8 @@
 // A search is read only when its WHOLE wording is understood; otherwise null (the card stays by hand).
 // This file imports nothing from the game (library-search.js loads it): game functions come in through `H`.
 import { CREATURE_TYPES } from '../data/creature-types.js';
+import { specB212A, resolveSpecB212A, compileB212A, compileSeqB212A, gatherB212A, applyB212A } from './effects-b212A.js';   // b115X: b212A (hooked through this file)
+export { specB212A, compileB212A, compileSeqB212A, gatherB212A, applyB212A };
 
 const COUNTS = { any: 1, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
 const CARD_TYPES = ['artifact', 'creature', 'enchantment', 'instant', 'sorcery', 'land', 'planeswalker', 'permanent'];
@@ -148,6 +150,7 @@ export function specB211A(text, { clause = false } = {}) {
 // ---------- values known only as the search happens ----------
 /** Turns spec.mvDyn into a number. A value that is not known matches nothing (never "any card"). */
 export function resolveSpecB211A(spec, game, playerId, bindings = {}, H = {}) {
+  if (spec?.dynB212A) return resolveSpecB212A(spec, game, playerId, bindings);   // b115X: b212A
   if (!spec?.mvDyn) return spec;
   const { src, plus = 0, cmp } = spec.mvDyn;
   const me = (game.players || []).find(p => p.playerId === playerId);

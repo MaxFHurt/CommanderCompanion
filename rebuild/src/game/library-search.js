@@ -1,7 +1,8 @@
 // "Search your library for …" effects. The spec is plain data so it can be stored on a stack object,
 // saved, and sent to another device; the filter is rebuilt from `filterKey` when needed.
 import { CREATURE_TYPES } from '../data/creature-types.js';   // b202S
-import { specB211A, fitsB211A } from '../engine/effects-b211A.js';   // b115X: b211A, the wider search wordings
+import { fitsB212A } from '../engine/effects-b212A.js';   // b115X: b212A
+import { specB211A, fitsB211A, specB212A } from '../engine/effects-b211A.js';   // b115X: b211A, the wider search wordings
 
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 
@@ -61,7 +62,8 @@ function filterKeyFor(alts) {
 
 // `clause`: the compiled-effects reader hands over one clause, where ", then shuffle" is a step of its own.
 export function librarySearchSpec(effectText = '', { clause = false } = {}) {
-  return baseSpec(effectText, { clause }) || specB211A(resolutionText(effectText), { clause });   // b115X: b211A
+  return baseSpec(effectText, { clause }) || specB211A(resolutionText(effectText), { clause })   // b115X: b211A
+    || specB212A(resolutionText(effectText), { clause });   // b115X: b212A
 }
 function baseSpec(effectText, { clause }) {
   let rest = resolutionText(effectText);
@@ -158,7 +160,7 @@ function baseFilter(spec) {
 }
 
 export function searchFilter(spec) {
-  const base = spec?.b211A ? fitsB211A(spec.b211A) : baseFilter(spec) /* b115X: b211A */, { mvLimit, ptLimit, named } = spec || {};
+  const base = spec?.b212A ? fitsB212A(spec.b212A) /* b115X: b212A */ : spec?.b211A ? fitsB211A(spec.b211A) : baseFilter(spec) /* b115X: b211A */, { mvLimit, ptLimit, named } = spec || {};
   const cmp = (v, l) => Number.isFinite(v) && (l.any ? l.any.includes(v) : l.cmp === 'le' ? v <= l.n : l.cmp === 'ge' ? v >= l.n : v === l.n);
   return d => base(d)
     && (!mvLimit || cmp(Number(d?.manaValue ?? d?.cmc ?? 0), mvLimit))

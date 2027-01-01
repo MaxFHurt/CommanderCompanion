@@ -302,6 +302,8 @@ export function analyzeDefinitionSupport(definition) {
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   // b115X: b211A: their searches are read now; these other lines of theirs are still not applied, so they stay by hand.
   if (['The World Tree', 'Yasharn, Implacable Earth', 'Sanctum of All'].includes(definition?.name)) report.unsupported.push('Other: a static line of this card is not applied');
+  // b115X: b212A: Shaun & Rebecca's mana ability drops its rider (mill two); Renowned Weaponsmith's restricted mana is not enforced.
+  if (['Shaun & Rebecca, Agents', 'Renowned Weaponsmith'].includes(definition?.name)) report.unsupported.push('Other: a line of this card\'s mana ability is not applied');
   // batch 101 review: Conduit of Ruin's cast trigger ("search …, then shuffle and put that card on top") compiles to no effects.
   if (definition?.name === 'Conduit of Ruin') report.unsupported.push('Other: the cast trigger\'s search is not read');
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)

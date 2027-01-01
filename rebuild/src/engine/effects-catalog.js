@@ -13,6 +13,7 @@ import { effectiveToughness, effectivePower } from './combat.js';
 const effectivePowerOf = (game, card) => effectivePower(card, definitionFor(game, card), game);
 import { librarySearchSpec, searchFilter } from '../game/library-search.js';
 import { compileB211A, compileSeqB211A, gatherB211A, applyB211A, resolveSpecB211A } from './effects-b211A.js';   // b115X: b211A
+import { compileB212A, compileSeqB212A, gatherB212A, applyB212A, applySearchB212A } from './effects-b212A.js';   // b115X: b212A
 import { compileLinkedClause, applyLinked, gatherLinked } from './effects-linked.js';
 import { gatherB149C } from './effects-b149C.js';   // b149C
 import { gatherB151C } from './effects-b151C.js';   // b151C
@@ -769,6 +770,8 @@ export function applyCatalogEffect(game, controllerId, effect, bindings, notes) 
   const emit = e => H.emit(bindings, e);
   const name = card => definitionFor(game, card)?.name || 'Permanent';
   switch (effect.kind) {
+    case 'b212A-exile-top': case 'b212A-haste-exile': case 'b212A-exile-id': case 'b212A-revealed': case 'b212A-legendary-treasure':   // b115X: b212A
+      return applyB212A(game, controllerId, effect, bindings, notes, { locate: locateCardInGame, moveCard, emit, shuffle: H.shuffle, applyEffectsUnsafe: H.applyEffectsUnsafe });
     case 'b211A-give': case 'b211A-scape':   // b115X: b211A
       return applyB211A(game, controllerId, effect, bindings, notes, { locate: locateCardInGame, moveCard, emit, applyEffectsUnsafe: H.applyEffectsUnsafe });
     case 'regenerate': {
@@ -1154,6 +1157,7 @@ function parseRest(s) {
  */
 export function compileCatalogSequence(clauses, i, { sourceName, parts = [] }) {
   const c0 = String(clauses[i] || '').replace(/\([^()]*\)/g, '').trim();
+  { const s = compileSeqB212A(clauses, i, { parts }, H); if (s) return s; }   // b115X: b212A
   { const s = compileSeqB211A(clauses, i, { parts }, { ...H, librarySearchSpec }); if (s) return s; }   // b115X: b211A
   const b49 = compileB49Sequence(clauses, i, { sourceName, parts });
   if (b49) return b49;
@@ -2015,6 +2019,7 @@ function compileRound3(c, ctx, subjectBind) {
   if ((m = c.match(rx(`^(.*search your library for .+?,? then shuffle) and you gain ${N} life\\.?$`, 'i')))) {
     if (compileCatalogClauseInner(`${m[1]}.`, ctx)) { effects.push({ kind: 'life', scope: 'you', amount: num(m[2]), deltaSign: 1 }); return true; }
   }
+  { const s = compileB212A(ctx.restore(c), requirements.length); if (s) { effects.push(...s.effects); requirements.push(...s.requirements); return true; } }   // b115X: b212A
   { const s = compileB211A(ctx.restore(c), requirements.length, { librarySearchSpec }); if (s) { effects.push(...s.effects); requirements.push(...s.requirements); return true; } }   // b115X: b211A
   // A library search inside a longer instruction or a mode (Verdant Confluence): the player chooses as it resolves.
   if ((m = c.match(/^(?:you may )?search your library for .+$/i)) && !/ and \/or |each player|target player|that player|different names|up to X |any number of /i.test(c)) {   /* batch 92 review: "any number of" found one card into your hand (Protean Hulk, Sarkhan) */   // several cards ("up to X … with different names") are not found one at a time here
@@ -2619,6 +2624,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
     }
     case 'library-search': {
       const spec = librarySearchSpec(bindings[`${effect.bind}_text`] /* b115X: b211A "instead" */ || effect.text, { clause: true }) || { destination: 'hand', shuffle: true };   // b202S: a saved effect this reader no longer reads
+      if (spec.b212A) return applySearchB212A(game, controllerId, spec, [].concat(bindings[effect.bind] || []), notes, { moveCard, emit, shuffle: H.shuffle });   // b115X: b212A
       for (const [n, id] of [].concat(bindings[effect.bind] || []).entries()) {
         if (!controller.deck.remainingLibrary.some(c => c.instanceId === id) && !(spec.zones && controller.deck.graveyard.some(c => c.instanceId === id)) /* b115X: b211A */) continue;
         if (spec.split && n > 0) moveCard(game, id, 'hand', { onEvent: emit });   // b202S
@@ -2915,16 +2921,19 @@ export function gatherRound3(game, ctx, req, bindings, ask, key, title, base, ut
     bindings[req.bind] = max ? ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', title, prompt: `Choose ${req.label}.`, options: rows.map(c => util.cardOption(game, c, player, util.defOf(game, c)?.typeLine || '')), min: Math.min(Number(req.min || 0), max), max })) : [];
     return true;
   }
+  if (req.kind.startsWith('b212A-')) return gatherB212A(game, ctx, req, bindings, ask, key, title, base, util);   // b115X: b212A
   if (req.kind.startsWith('b211A-')) return gatherB211A(game, ctx, req, bindings, ask, key, title, base, util);   // b115X
   if (req.kind === 'library-search') {
     // b115X: b211A: "instead" wordings are chosen now; "mana value X" and the like become numbers now.
     const textB211A = req.cond && (req.cond.test === 'b113-cast-from' ? bindings.selfFromZone === req.cond.zone : H.conditionHolds(game, player.playerId, req.cond, bindings)) ? req.altText : req.text;
     if (req.altText) bindings[`${req.bind}_text`] = textB211A;
-    const spec = resolveSpecB211A(librarySearchSpec(textB211A, { clause: true }) || { label: 'card' }, game, player.playerId, bindings, { power: effectivePower }), fits = searchFilter(spec);   // b202S
+    const raw212 = librarySearchSpec(textB211A, { clause: true }) || { label: 'card' };
+    if (req.b212A && raw212.dynB212A) raw212.dynB212A = { ...raw212.dynB212A, bind: req.b212A.target };   // b115X: b212A "the same name as target creature"
+    const spec = resolveSpecB211A(raw212, game, player.playerId, bindings, { power: effectivePower }), fits = searchFilter(spec);   // b202S
     const count = spec.count || 1;   // b202S
     // Several searches in one resolution (the same mode chosen twice) can't find the same card twice.
     const taken = new Set(Object.entries(bindings).filter(([k]) => k.startsWith('search') && k !== req.bind).flatMap(([, v]) => [].concat(v || [])));
-    const rows = [...(player.deck.remainingLibrary || []), ...(spec.zones ? player.deck.graveyard || [] : [])].filter(c => fits(util.defOf(game, c)) && !taken.has(c.instanceId));
+    const rows = [...(player.deck.remainingLibrary || []).slice(spec.excludeTop || 0) /* b115X: b212A */, ...(spec.zones ? player.deck.graveyard || [] : []), ...(spec.zones?.includes('hand') ? player.deck.hand || [] : [])].filter(c => fits(util.defOf(game, c)) && !taken.has(c.instanceId));
     bindings[req.bind] = rows.length ? ask(key, () => ({ ...base, cancellable: false, kind: 'choose-many', private: true, title: `${ctx.sourceName} — search your library`, prompt: `Choose ${spec.anyNumber ? `any number of ${spec.label.replace(/\bcard\b(?!.*\bcard\b)/, 'cards')}` : count > 1 ? `${spec.exact && !spec.optional ? '' : 'up to '}${count} ${spec.label.replace(/\bcard\b(?!.*\bcard\b)/, 'cards')}` : `a ${spec.label}`}${spec.optional || (count > 1 && !spec.exact) ? ' (you may choose none)' : ''}.`, options: rows.map(c => util.cardOption(game, c, player, util.defOf(game, c)?.typeLine || '')), min: spec.exact && !spec.optional ? Math.min(count, rows.length) : spec.optional || count > 1 ? 0 : 1, max: Math.min(count, rows.length), searchable: true })) : [];
     return true;
   }
