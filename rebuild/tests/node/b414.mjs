@@ -78,7 +78,7 @@ for (const flash of [false, true]) {
   const spell = mk(t, 0, flash ? 'graveyard' : 'hand', card('From Father to Son', 'Sorcery', '{1}{G}', 'Search your library for a Vehicle card, reveal it, and put it into your hand. If this spell was cast from a graveyard, put that card onto the battlefield instead. Then shuffle.\nFlashback {4}{G}{G}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)', { colors: ['G'], keywords: ['Flashback'] }));
   for (let n = 0; n < 7; n++) mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest', '({T}: Add {G}.)'));
   const v = mk(t, 0, 'library', SC('Wagon', 'Artifact — Vehicle', 'Crew 1', { p: '2', t: '2' }));
-  t.do(0, { type: 'play', instanceId: spell.instanceId, ...(flash ? { mode: 'flashback' } : {}) });
+  t.do(0, { type: 'play', instanceId: spell.instanceId });
   answerAll(t, d => ((d.options || []).some(o => o.id === v.instanceId) ? (/many/.test(d.kind) ? [v.instanceId] : v.instanceId) : undefined));
   check(flash ? 'flashback: the Vehicle goes onto the battlefield' : 'from the hand: the Vehicle goes to hand', zoneOf(t, v.instanceId) === (flash ? 'battlefield' : 'hand'), `${zoneOf(t, v.instanceId)} ${zoneOf(t, spell.instanceId)}`);
 }
@@ -213,6 +213,57 @@ section('Depala');
   toCombat(t);
   attack(t, [dep], d => (d.kind === 'number' ? 1 : undefined));
   check('attacking taps her: pays {1} and takes the Dwarf', zoneOf(t, d2.instanceId) === 'hand', `${zoneOf(t, d2.instanceId)} ${t.game.log.slice(0, 6).map(e => e.text).join(' / ')}`);
+}
+
+section("Donal and Mizzix: copies of permanent spells");
+for (const yes of [true, false]) {
+  const t = base(); t.autoPass = true;
+  const donal = mk(t, 0, 'battlefield', card('Donal, Herald of Wings', 'Legendary Creature — Human Wizard', '{2}{U}{U}', 'Whenever you cast a nonlegendary creature spell with flying, you may copy it, except the copy is a 1/1 Spirit in addition to its other types. Do this only once each turn. (The copy becomes a token.)', { p: '3', t: '3' }));
+  for (let n = 0; n < 4; n++) mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest', '({T}: Add {G}.)'));
+  const bird = () => mk(t, 0, 'hand', { ...card('Big Bird', 'Creature — Bird', '{G}', 'Flying', { p: '4', t: '4', keywords: ['Flying'], colors: ['G'] }), cmc: 1 });
+  const birds = () => t.P(0).deck.battlefield.filter(c => definitionFor(t.game, c).name === 'Big Bird');
+  const pick = d => (/yes-no|confirm|may/.test(d.kind) ? yes : undefined);
+  t.do(0, { type: 'play', instanceId: bird().instanceId }); answerAll(t, pick);
+  check(yes ? 'a flying creature spell is copied' : 'declined: no copy', birds().length === (yes ? 2 : 1), String(birds().length) + t.game.log.slice(0, 5).map(e => e.text).join(' / '));
+  if (yes) {
+    const tok = birds().find(c => c.token), def = tok && definitionFor(t.game, tok);
+    check('the copy is a 1/1 Bird Spirit token with flying', !!def && effectivePower(tok, def, t.game) === 1 && effectiveToughness(tok, def, t.game) === 1 && /Bird/.test(def.typeLine) && /Spirit/.test(def.typeLine) && cardHasKeyword(tok, def, 'flying', t.game), JSON.stringify(def));
+    t.do(0, { type: 'play', instanceId: bird().instanceId }); answerAll(t, pick);
+    check('only once each turn', birds().length === 3, String(birds().length));
+  } else {
+    t.do(0, { type: 'play', instanceId: bird().instanceId }); answerAll(t, d => (/yes-no|confirm|may/.test(d.kind) ? true : undefined));
+    check('after declining, the next one can still be copied', birds().length === 3, String(birds().length));
+  }
+}
+{
+  const t = base(); t.autoPass = true;
+  mk(t, 0, 'battlefield', card('Mizzix, Replica Rider', 'Legendary Creature — Goblin Wizard', '{4}{G}', 'Flying\nWhenever you cast a spell from anywhere other than your hand, you may pay {1}{U/R}. If you do, copy that spell and you may choose new targets for the copy. If the copy is a permanent spell, it gains haste and "At the beginning of your end step, sacrifice this permanent." (A copy of a permanent spell becomes a token.)', { p: '4', t: '5', keywords: ['Flying'] }));
+  for (let n = 0; n < 6; n++) mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest', '({T}: Add {G}.)'));
+  const u = t.give(0, 'Island', 'battlefield');
+  const beast = mk(t, 0, 'graveyard', { ...card('Returner', 'Creature — Beast', '{G}', 'Flashback {G}', { p: '3', t: '3', keywords: ['Flashback'], colors: ['G'] }), cmc: 1 });
+  t.do(0, { type: 'play', instanceId: beast.instanceId }); answerAll(t);
+  const all = () => t.P(0).deck.battlefield.filter(c => definitionFor(t.game, c).name === 'Returner');
+  const tok = all().find(c => c.token);
+  check('cast from the graveyard: paid and copied', all().length >= 1 && !!tok, String(all().length) + t.game.log.slice(0, 6).map(e => e.text).join(' / '));
+  if (tok) {
+    check('the copy has haste', cardHasKeyword(tok, definitionFor(t.game, tok), 'haste', t.game));
+    for (let n = 0; n < 8 && t.game.turnNumber === 1; n++) { t.do(0, { type: 'next-phase' }); answerAll(t); t.discardIfNeeded(0); }
+    check('sacrificed at my end step', !t.P(0).deck.battlefield.some(c => c.instanceId === tok.instanceId));
+  }
+  const h = mk(t, 0, 'hand', { ...card('Plain Beast', 'Creature — Beast', '{G}', '', { p: '1', t: '1', colors: ['G'] }), cmc: 1 });
+}
+
+section("Alchemist's Gambit");
+for (const cleaved of [false, true]) {
+  const t = base(); t.autoPass = true; const me = t.P(0).playerId;
+  const spell = mk(t, 0, 'hand', { ...card("Alchemist's Gambit", 'Sorcery', '{1}{G}{G}', "Cleave {4}{G} (You may cast this spell for its cleave cost. If you do, remove the words in square brackets.)\nTake an extra turn after this one. During that turn, damage can't be prevented. [At the beginning of that turn's end step, you lose the game.]\nExile Alchemist's Gambit.", { colors: ['G'], keywords: ['Cleave'] }), cmc: 3 });
+  for (let n = 0; n < 6; n++) mk(t, 0, 'battlefield', SC('Forest', 'Basic Land — Forest', '({T}: Add {G}.)'));
+  t.do(0, { type: 'play', instanceId: spell.instanceId }); answerAll(t, d => ((d.options || []).some(o => (o.id ?? o.value) === 'cleave') ? (cleaved ? 'cleave' : 'normal') : undefined));
+  check('exiled, extra turn queued', zoneOf(t, spell.instanceId) === 'exile' && t.game.extraTurnQueue?.[0] === me, `${zoneOf(t, spell.instanceId)} ${t.game.extraTurnQueue}`);
+  t.end(0); answerAll(t);
+  check("the extra turn is mine and damage can't be prevented", t.game.activePlayerId === me && t.game.unpreventableTurn === t.game.turnNumber && !t.P(0).eliminated);
+  for (let n = 0; n < 8 && t.game.turnNumber === 2 && !t.P(0).eliminated; n++) { t.do(0, { type: 'next-phase' }); answerAll(t); t.discardIfNeeded(0); }
+  check(cleaved ? 'cleaved: I do not lose' : "at that turn's end step I lose", !!t.P(0).eliminated === !cleaved);
 }
 
 done();

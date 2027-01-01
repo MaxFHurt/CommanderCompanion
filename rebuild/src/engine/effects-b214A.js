@@ -25,7 +25,7 @@ const SPENT = { test: 'b133C-spent', need: { U: 1, B: 1 } };
 
 /** effects.js compileEffectText: whole-text readings. */
 export function wholeB214A(text, compileFn, sourceName) {
-  const s = String(text || '').replace(/\s*\([^()]*\)/g, '').trim();
+  const s = String(text || '').replace(/\s*\([^()]*\)/g, '').replace(/[ \t]+\n/g, '\n').trim();
   const body = s.replace(/\.$/, '');
   const is = (name, wording) => sourceName === name && body.toLowerCase() === wording.replace(/\.$/, '').toLowerCase();
 
@@ -80,7 +80,31 @@ export function wholeB214A(text, compileFn, sourceName) {
   if (is('Depala, Pilot Exemplar', 'you may pay {X}. If you do, reveal the top X cards of your library, put all Dwarf and Vehicle cards from among them into your hand, then put the rest on the bottom of your library in a random order'))
     return done([{ kind: 'may-pay', cost: '{X}', lifeCost: 0, skip: 1 }, { kind: 'b214A-depala' }], [{ kind: 'number', bind: 'X', label: 'Choose X', min: 0, max: 99 }]);
 
+  if (is('Donal, Herald of Wings', 'you may copy it, except the copy is a 1/1 Spirit in addition to its other types') || is('Donal, Herald of Wings', 'you may copy it, except the copy is a 1/1 Spirit in addition to its other types. Do this only once each turn'))
+    return done([{ kind: 'b214A-donal', bind: 'b214Ayes' }], [{ kind: 'yes-no', bind: 'b214Ayes', label: 'Copy that creature spell (the copy is a 1/1 Spirit; once each turn)?', title: 'Copy that creature spell (a 1/1 Spirit; once each turn)?' }]);
+
+  if (is('Mizzix, Replica Rider', 'you may pay {1}{U/R}. If you do, copy that spell and you may choose new targets for the copy. If the copy is a permanent spell, it gains haste and "At the beginning of your end step, sacrifice this permanent."')) {
+    const a = compileFn('You may pay {1}{U/R}. If you do, copy that spell and you may choose new targets for the copy.', { sourceName });
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'may-pay' || a.effects[1].kind !== 'copy-stack') return null;
+    return done([{ ...a.effects[0], skip: 2 }, a.effects[1], { kind: 'b214A-mizzix' }], a.requirements);
+  }
+
+  if (is("Alchemist's Gambit", "Take an extra turn after this one. During that turn, damage can't be prevented. At the beginning of that turn's end step, you lose the game.\nExile Alchemist's Gambit")
+    || is("Alchemist's Gambit", "Take an extra turn after this one. During that turn, damage can't be prevented.\nExile Alchemist's Gambit")) {
+    const a = compileFn(/lose the game/i.test(body) ? "Take an extra turn after this one. At the beginning of that turn's end step, you lose the game." : 'Take an extra turn after this one.', { sourceName });
+    const x = compileFn("Exile Alchemist's Gambit.", { sourceName });
+    return ok(a) && ok(x) && !x.requirements.length ? done([...a.effects, { kind: 'b214A-no-prevention' }, ...x.effects], a.requirements) : null;
+  }
+
   return null;
+}
+
+/** triggers.js: Donal's "Whenever you cast a nonlegendary creature spell with flying". */
+export const DONAL_TRIGGER_B214A = /^Whenever you cast a nonlegendary creature spell with flying$/i;
+export function donalFitsB214A(def, event) {
+  const type = String(event.typeLine || def?.typeLine || '').split('—')[0];
+  const flies = (def?.keywords || []).some(k => /^flying$/i.test(k)) || String(def?.oracleText || '').split('\n').some(l => /^(?:[a-z ,]+, )?flying\b(?:,|\s*\(|$)/i.test(l.trim()));
+  return /\bCreature\b/.test(type) && !/\bLegendary\b/.test(type) && flies;
 }
 
 /** effects-b181C.js gatherB181C: Mythos of Brokkos' picks, asked as it resolves. */
@@ -98,6 +122,14 @@ export function gatherB214A(game, ctx, req, bindings, ask, key, title, base, uti
   if (cards.length) pick.back = [].concat(ask(`${key}:back`, () => ({ ...base, cancellable: false, kind: 'choose-many', title: name, prompt: 'Return up to two permanent cards from your graveyard to your hand.', options: cards.map(c => option(c, c === searched ? 'The card you search for' : 'Your graveyard')), min: 0, max: Math.min(2, cards.length) })) || []).slice(0, 2);
   bindings[req.bind] = pick;
   return true;
+}
+
+/** Copy the spell that triggered this (copy-stack), and hand back the new stack object. */
+function copyStackB214A(game, bindings, run) {
+  const before = (game.stack || []).length;
+  run([{ kind: 'copy-stack', bind: 'eventStackId', soft: true, times: 1 }]);
+  const made = (game.stack || []).length > before ? game.stack.at(-1) : null;
+  return made?.card ? made : null;
 }
 
 const dealtBy = (game, id) => (game.turnTally?.turn === Number(game.turnNumber || 0) ? Object.entries(game.turnTally.damagePairs || {}) : [])
@@ -208,6 +240,31 @@ export function applyB214A(game, controllerId, effect, bindings, notes, run, emi
       if (takes.length) notes.push(`${takes.map(c => nameOf(game, c)).join(', ')} ${takes.length === 1 ? 'goes' : 'go'} to ${me.displayName}'s hand.`);
       return;
     }
+    case 'b214A-donal': {
+      if (!bindings[effect.bind]) return;
+      const src = source();
+      if (src && src.card.b214Adonal === game.turnNumber) { notes.push('A spell was already copied this way this turn.'); return; }
+      const made = copyStackB214A(game, bindings, run);
+      if (!made) return;
+      if (src) src.card.b214Adonal = game.turnNumber;
+      const def = definitionFor(game, made.card), [head, subs] = String(def.typeLine).split(/\s+—\s+/);
+      made.card.copyDef = { ...def, power: '1', toughness: '1', typeLine: `${head} — ${[...new Set([...(subs ? subs.split(/\s+/) : []), 'Spirit'])].join(' ')}` };
+      notes.push('The copy is a 1/1 Spirit in addition to its other types.');
+      return;
+    }
+    case 'b214A-mizzix': {
+      const made = (game.stack || []).at(-1);
+      if (!made?.isCopy || made.kind !== 'spell-copy' || !made.card) return;
+      const def = definitionFor(game, made.card);
+      if (/\b(?:Instant|Sorcery)\b/.test(String(def?.typeLine || ''))) return;
+      made.card.copyDef = { ...def, keywords: [...new Set([...(def.keywords || []), 'Haste'])], oracleText: `${def.oracleText || ''}\nHaste\nAt the beginning of your end step, sacrifice this permanent.` };
+      notes.push('The copy has haste and is sacrificed at the beginning of your end step.');
+      return;
+    }
+    case 'b214A-no-prevention':
+      game.noPreventB214A = [...(game.noPreventB214A || []), { who: controllerId, after: Number(game.turnNumber || 0) }];
+      notes.push("During that extra turn, damage can't be prevented.");
+      return;
     default:
       return;
   }
@@ -228,6 +285,8 @@ export function combatDamageB214A(game, sourceId, amount) {
 
 /** flow.js: at the start of each turn, the "during their next turn" attack locks start or end. */
 export function turnStartB214A(game) {
+  const mine = (game.noPreventB214A || []).find(r => r.who === game.activePlayerId && Number(game.turnNumber || 0) > r.after);   // Alchemist's Gambit
+  if (mine) { game.unpreventableTurn = game.turnNumber; game.noPreventB214A = game.noPreventB214A.filter(r => r !== mine); }
   if (!game.noAttackB214A?.length) return;
   const now = Number(game.turnNumber || 0);
   game.noAttackB214A = game.noAttackB214A.filter(r => r.turn == null || r.turn === now);
