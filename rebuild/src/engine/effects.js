@@ -286,6 +286,7 @@ import { wholeB209B, applyB209B } from './effects-b209B.js';   // b209B
 import { wholeB209C, applyB209C } from './effects-b209C.js';   // b209C
 import { wholeB210A, applyB210A, doomedB210A } from './effects-b210A.js';   // b210A
 import { wholeB210B, applyB210B, noteDamageB210B, preventedB210B, tickB210B } from './effects-b210B.js';   // b210B
+import { lateSacrificeB211A } from './effects-b211A.js';   // b115X: b211A
 import { parseConditionB114, conditionHoldsB114, parseCountB114, countLogB114, prevAmountB114, VERB_EFFECTS_B114, excessB114, countOtherB114, compilePermitB114, applyPermitB114, compileExileUntilB114, applyExileUntilB114, compileRestBottomB114, applyRestBottomB114, compileMiscB114, applySelfBottomB114, compileMoreB114, applyMoveCounterB114, applyReturnAttachedB114, blockersOfB114, applyRandomReturnB114, applyGyMoveB114, attackedByB114 } from './effects-b114.js';
 import { compileB119A, compileCtxB119A, applyOppExileHandB119A, applyNextLessB119A, applyHandBottomB119A } from './effects-b119A.js';   // b119A: batch 9 wordings
 import { QUICK_B118A, compileB118A, compilePriorB118A, applyB118A } from './effects-b118A.js';   // b118A
@@ -5942,6 +5943,7 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
   // equal to …") was not understood: the player resolves it, rather than the game asking for a made-up X.
   for (const r of merged.requirements) if (SWALLOWED.test(`${r.scope || ''} ${r.filter || ''}`) && !merged.unsupported.includes(raw)) merged.unsupported.push(raw);
   if (/where x is/i.test(JSON.stringify(merged.effects)) && !merged.unsupported.includes(raw)) merged.unsupported.push(raw);
+  if (lateSacrificeB211A(merged.effects) && !merged.unsupported.includes(raw)) merged.unsupported.push(raw);   // b115X: b211A
   if (allowGuidedFallback && merged.unsupported.length) {
     for (const u of merged.unsupported)
       merged.effects.push({ kind: 'manual', text: u });
@@ -5951,4 +5953,4 @@ function compileEffectTextUncachedInner(text0, { sourceName = 'Effect', allowGui
 export function supportForEffectText(text) { const c = compileEffectText(text); return { supported: c.supported, unsupported: c.unsupported, effectKinds: [...new Set(c.effects.map(e => e.kind))], requirements: c.requirements, guidedFallbackAvailable: c.guidedFallbackAvailable }; }
 
 // Helpers for effects-catalog.js (read when its functions run, never at load time).
-export const catalogHelpers = { cardMatchesFilter: (...a) => cardMatchesFilter(...a), setTapped, compileEffectText: (...a) => compileEffectText(...a), faceDown: () => faceDownDefinitionLazy(), compileSingleClause, KEYWORD_LIST, filterFromNoun, countExprFromPhrase, targetRequirement, playerRequirement, scopeFromSubject, emit, resolveBoundId, addCounter, targetPlayers, applyEffectsUnsafe, shuffle: a => { for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; } return a; } };
+export const catalogHelpers = { parseCondition: t => parseCondition(t), conditionHolds: (...a) => conditionHolds(...a) /* b115X: b211A */, cardMatchesFilter: (...a) => cardMatchesFilter(...a), setTapped, compileEffectText: (...a) => compileEffectText(...a), faceDown: () => faceDownDefinitionLazy(), compileSingleClause, KEYWORD_LIST, filterFromNoun, countExprFromPhrase, targetRequirement, playerRequirement, scopeFromSubject, emit, resolveBoundId, addCounter, targetPlayers, applyEffectsUnsafe, shuffle: a => { for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; } return a; } };

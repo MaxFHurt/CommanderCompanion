@@ -134,12 +134,15 @@ export function activatedAbilitySupport(definition, ability) {
     return { supported: false, kind: 'effect', reasons: ['A search that waits for your next spell is not automated.'], guidedFallback: true };
   // batch 92 review: the plain search finds one card (more go to your hand); "any number of <type> cards" put onto the battlefield
   // found one card of any type (Realmbreaker, Ugin Eye of the Storms, Nissa): by hand until searches for several cards are read.
-  if (/search your library for any number of/i.test(ability.effect || '') && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
+  if (/search your library for any number of/i.test(ability.effect || '') && !searchSpecExact(ability.effect) /* b115X: b211A reads some */ && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
   if (definition?.name === 'Gnostro, Voice of the Crags' && ability.modes?.length && ability.modes.every(x => compileEffectText(x, { sourceName: definition.name }).supported)) return { supported: true, kind: 'effect', compiled: null, reasons: [] };   // b209A: ops.js asks the mode and compiles it
   // b209C: Triassic Egg: a modal activated ability (ops.js asks for the mode); supported when both modes compile.
   if (definition?.name === 'Triassic Egg' && ability.modes?.length === 2 && ability.modes.every(m => compileEffectText(m, { sourceName: definition.name }).supported))
     return { supported: true, kind: 'modal', compiled: null, reasons: [] };
+  // b115X: b211A: "Sacrifice this creature and another green creature" (Magus of the Order): the second sacrifice is not paid by the game.
+  if (/search your library/i.test(ability.effect || '') && /Sacrifice this [a-z]+ and another /i.test(ability.cost || ''))
+    return { supported: false, kind: 'effect', noAmount: true, reasons: ['Part of the cost is not paid by the game.'], guidedFallback: true };
   if (searchSpecExact(ability.effect || ''))   // b202S: only a search read exactly; else compiled below or by hand
     return { supported: true, kind: 'search', compiled: null, reasons: [] };
   const compiled = compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' });
@@ -164,7 +167,7 @@ export function spellSupport(definition) {
     const bad = modal.compiledModes.filter(x => !x.supported);
     return bad.length ? { supported: false, kind: 'modal', compiled: null, modal, reasons: [`One or more modes need guided resolution: ${bad.flatMap(x => x.unsupported).join(' | ')}`], guidedFallback: true } : { supported: true, kind: 'modal', compiled: null, modal, reasons: [] };
   }
-  if (/search your library for any number of/i.test(text) && !compileEffectText(text, { sourceName: definition?.name || 'Spell' }).supported)   // batch 92 review (see activatedAbilitySupport)
+  if (/search your library for any number of/i.test(text) && !searchSpecExact(text) /* b115X: b211A */ && !compileEffectText(text, { sourceName: definition?.name || 'Spell' }).supported)   // batch 92 review (see activatedAbilitySupport)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
   if (searchSpecExact(text))   // b202S
     return { supported: true, kind: 'search-spell', compiled: null, reasons: [] };
@@ -297,6 +300,8 @@ export function analyzeDefinitionSupport(definition) {
   // Lost Order of Jarkeld, Skyshroud War Beast, Pallimud, Haunting Apparition (P/T), Cursed Rack (hand size). By hand.
   if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^This creature has protection from the chosen player\.$/i.test(l) /* b205B: True-Name Nemesis */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
+  // b115X: b211A: their searches are read now; these other lines of theirs are still not applied, so they stay by hand.
+  if (['The World Tree', 'Yasharn, Implacable Earth', 'Sanctum of All'].includes(definition?.name)) report.unsupported.push('Other: a static line of this card is not applied');
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)
   { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot) && !flashKnownB204B(ot) /* b204B */) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
   if (parseActivatedAbilities(definition).some(a => /Activate (?:this ability )?only/i.test(a.text || '') && !activationOnlyB64R(a.text, definition?.name))) report.unsupported.push('Other: an "Activate only …" restriction the game does not check');   // batch 64 review (Desert, Ojer Axonil, Sceptre of Eternal Glory …)

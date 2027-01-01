@@ -91,6 +91,7 @@ import { rippleB191C } from '../engine/effects-b191C.js';   // b191C
 import { isDiscardCauseB190B } from '../engine/effects-b190B.js';   // b190B
 import { extraCostsB180A, fitsTapCostB180A } from '../engine/effects-b180A.js';   // b180A
 import { librarySearchSpec, searchFilter, sharesLandType } from './library-search.js';
+import { resolveSpecB211A } from '../engine/effects-b211A.js';   // b115X: b211A
 import { abilityZone, activationBlock, activationRules, commanderEntryFor, craftMaterials, craftSpec, manaAmountForAbility, manaOptionsForAbility, playCheck, specialRows, stackTop } from './legal.js';
 import { attach, enchantTarget } from './attachments.js';
 import { landsLoyaltyB184C } from '../engine/effects-b184C.js';   // b184C
@@ -166,7 +167,7 @@ export function effectRunsByItself(text, sourceName = 'Card') {
   if (compileFor(t, sourceName).compiled.supported) return true;
   const iff = t.match(/^if (.+?), ((?:you may )?search your library.+)$/i);
   if (iff && parseCondition(iff[1])) return !!librarySearchSpec(iff[2]);
-  if (/search your library for any number of/i.test(t)) return false;   // batch 92 review: the plain search finds one card (abilities.js)
+  if (/search your library for any number of/i.test(t) && !librarySearchSpec(t)) return false;   /* b115X: b211A reads some */   // batch 92 review: the plain search finds one card (abilities.js)
   return /^(?:you may )?search your library/i.test(t) && !!librarySearchSpec(t);
 }
 
@@ -1361,7 +1362,8 @@ function runActivate(game, op, ask) {
   let compiled = { effects: [], requirements: [] }, guided = null, search = null, optional = false;
   // b202S: the plain search only when it reads the whole ability; else compiled effects (Sword of Hearth and Home, riders) or by hand.
   search = /search your library/i.test(effectText) ? librarySearchSpec(effectText) : null;
-  if (!search) {
+  if (/search your library/i.test(effectText) && /Sacrifice this [a-z]+ and another /i.test(ability.cost || '')) { search = null; guided = guidedSpec(`${def.name} — resolve by hand`, effectText, [effectText]); }   // b115X: b211A (the second sacrifice is not paid)
+  else if (!search) {
     const result = compileFor(effectText, def.name);
     if (result.compiled.supported) { compiled = result.compiled; optional = result.optional; }
     else guided = guidedSpec(`${def.name} — resolve by hand`, effectText, result.compiled.unsupported?.length ? result.compiled.unsupported : [effectText]);
@@ -1764,7 +1766,7 @@ function runResolve(game, op, ask) {
 
   let picks = [];
   if (top.search) {
-    const spec = top.search, filter = searchFilter(spec), count = searchCount(spec);
+    const spec = resolveSpecB211A(top.search, game, player.playerId, top.effectBindings || {}, { power: effectivePower }), filter = searchFilter(spec), count = searchCount(spec);   // b115X: b211A: "mana value X" becomes a number now
     const rows = player.deck.remainingLibrary.filter(c => filter(defOf(game, c)) && (spec.manaValue === undefined || Number(defOf(game, c)?.manaValue ?? 0) === spec.manaValue));   // transmute: the same mana value
     const options = rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }));
     if (options.length && spec.shareLandType) {
@@ -1777,7 +1779,7 @@ function runResolve(game, op, ask) {
       const min = spec.exact && !spec.optional ? Math.min(count, options.length) : spec.optional || count > 1 ? 0 : 1;   // b202S: "search for two cards"
       picks = ask('search', () => ({
         ...base, kind: 'choose-many', private: true, title: `${name} — search your library`,
-        prompt: `Choose ${count > 1 ? `${min === count ? '' : 'up to '}${count} ${spec.label.replace(/\bcard\b(?!.*\bcard\b)/, 'cards')}` : `a ${spec.label}`}${min === 0 ? ' (you may choose none)' : ''}.`,
+        prompt: `Choose ${spec.anyNumber ? `any number of ${spec.label.replace(/\bcard\b(?!.*\bcard\b)/, 'cards')}` : count > 1 ? `${min === count ? '' : 'up to '}${count} ${spec.label.replace(/\bcard\b(?!.*\bcard\b)/, 'cards')}` : `a ${spec.label}`}${min === 0 ? ' (you may choose none)' : ''}.`,
         options, min, max: Math.min(count, options.length), searchable: true
       }));
     }
