@@ -5,6 +5,11 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 4 chunks and run in parallel). New wordings live mainly in `src/engine/effects-b49.js` and `src/engine/keyword-triggers-b49.js`;
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
+## Version 1.0.47 live (1 Jan, build 1.0.0-rebuild.176, Deck Builder 278), hotfix
+
+Aaron 1 Jan 00:26Z: "My maximum chaos deck won't open". Since 1.0.41 any deck led by Deadpool, Trading Card threw while drawn: the Build panel looked up the strategy name "reanimator" in THEMES, but it is a pick. Fix (claude/project-thread-hqwb41 23b0018): names from aimLabel in ui/views.js and ui/deck.js. Shipped alone on quick checks.
+- Tests: UI-SWAPCMD-01 (new; fails on 1.0.46), UI-LOAD-01, UI-BUNDLE and Deck Builder quick 13/13 on the stamped build; plan facts kept as 1.0.46.
+
 ## Version 1.0.46 live (31 Dec, build 1.0.0-rebuild.175, Deck Builder 277)
 
 Batch on 1.0.45: card batches 99-100 and the games server packing (claude/project-thread-049nky 67e08366), upgrades replace the card a deck can best spare (5solgq e5e26d4), multicolor lands first (io0cop 0c84491d), loading messages and no freeze on open (claude/project-thread-cfbc1x 752e60c8, which holds the two before), owned cards in other decks count as buys (claude/project-thread-pamvs6 d6e9753e), every discard card counts for discard plans (claude/project-thread-p776rh d3beb487). Entries below ("In version 1.0.46").
