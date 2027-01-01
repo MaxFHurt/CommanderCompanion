@@ -1,4 +1,5 @@
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
+import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
 import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { noteB204C } from './cases-b204C.js';   // b204C
 import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
@@ -487,6 +488,7 @@ function generalMatch(game, row, t, event) {
   return undefined;
 }
 function triggerMatches(game, row, ability, event) {
+  { const h = triggerB213A(game, row, ability, event); if (h !== undefined) return h; }   // b213A
   // b174A: Cathedral Membrane "When this creature dies during combat": only while a combat phase is going on.
   if (event?.type === 'dies' && /\bdies during combat\b/i.test(String(ability?.trigger || '')) && game?.flow && !(game.combatState && ['combat', 'begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase))) return false;   // (the audit's probe game has no flow)
   // b127B: "Whenever this creature attacks and isn't blocked, …" fires once the blockers are declared (an 'unblocked' event from flow.js), never as attackers are declared.
@@ -1039,6 +1041,7 @@ function tallyTurn(game, event) {
 }
 export function queueTriggers(game, event) {
   if (holdForTextSwap(game, event, defFor) || holdForEntry(game, event)) return [];
+  noteEventB213A(game, event);   // b213A
   // The Auras attached to a creature as it dies (still attached now): "for each Aura you controlled that was attached to it".
   if (event?.type === 'dies' && event.last?.auraControllers) event.auraControllers = event.last.auraControllers;
   if (event?.type === 'dies' && event.sourceId && !event.auraControllers)
