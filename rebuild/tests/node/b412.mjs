@@ -57,21 +57,6 @@ const CARDS = {
   "cmc": 2,
   "layout": "normal"
  },
- "Nalia de'Arnise": {
-  "name": "Nalia de'Arnise",
-  "mana_cost": "{1}{W}{B}",
-  "type_line": "Legendary Creature — Human Rogue",
-  "oracle_text": "You may look at the top card of your library any time.\nYou may cast Cleric, Rogue, Warrior, and Wizard spells from the top of your library.\nAt the beginning of combat on your turn, if you have a full party, put a +1/+1 counter on each creature you control and those creatures gain deathtouch until end of turn.",
-  "colors": [
-   "B",
-   "W"
-  ],
-  "keywords": [],
-  "cmc": 3,
-  "layout": "normal",
-  "power": "3",
-  "toughness": "3"
- },
  "Thorin, Mountain-king": {
   "name": "Thorin, Mountain-king",
   "mana_cost": "{3}{R}",
@@ -298,19 +283,6 @@ section('Confounding Conundrum');
   settle(t, want(land1.instanceId), log);
   check('the second: its controller chooses', log.some(d => d.playerId === pid(t, 1)));
   check('the chosen land goes to its owner\'s hand', zone(t, land1) === 'hand' && zone(t, land2) === 'battlefield', `${zone(t, land1)} ${zone(t, land2)}`);
-}
-
-section("Nalia de'Arnise");
-{
-  const t = base(0); const n = card(t, "Nalia de'Arnise", 'battlefield');
-  const c = bear(t, 0, 'Cl', 2, 2, { type: 'Creature — Human Cleric' }), w = bear(t, 0, 'Wa', 2, 2, { type: 'Creature — Human Warrior' });
-  const combat = () => { ev(t, { type: 'begin-combat', playerId: pid(t, 0), activePlayerId: pid(t, 0) }); settle(t); };
-  combat();
-  check('no full party (Rogue, Cleric, Warrior): nothing', counters(t, c, '+1/+1') === 0);
-  const z = bear(t, 0, 'Wi', 2, 2, { type: 'Creature — Human Wizard' });
-  combat();
-  check('full party: a counter on each', [n, c, w, z].every(x => counters(t, x, '+1/+1') === 1), [n, c, w, z].map(x => counters(t, x, '+1/+1')).join());
-  check('and deathtouch', cardHasKeyword(now(t, c), def(t, c), 'deathtouch', t.game));
 }
 
 section('Aurora Awakener');

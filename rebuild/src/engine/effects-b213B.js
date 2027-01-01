@@ -1,7 +1,7 @@
 // Card rules batch 103 (agent B, seventh pass): by-hand cards from the popularity list. All code here; other files have only hook lines.
 // Every reader matches its whole wording, so none can take over another card's line. Choices made as the spell or ability resolves
 // are asked by gatherB213B (hooked in ops.js).
-//  Dispelling Exhale, Swallowed by Leviathan, Burning Curiosity, Confounding Conundrum, Nalia de'Arnise, Aurora Awakener,
+//  Dispelling Exhale, Swallowed by Leviathan, Burning Curiosity, Confounding Conundrum, Aurora Awakener,
 //  Rejoin the Fight, Grave Endeavor, Thorin, Kellan Joins Up, Eumidian Wastewaker.
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { attach } from '../game/attachments.js';
@@ -57,12 +57,6 @@ export function wholeB213B(text, compileFn, sourceName = '') {
   // --- Confounding Conundrum
   if (s === "if that player had another land enter the battlefield under their control this turn, they return a land they control to its owner's hand" && me === 'Confounding Conundrum')
     return done([{ kind: 'b213B-conundrum', bind: 'landB213B' }]);
-
-  // --- Nalia de'Arnise ("those creatures" are the ones that just got the counter: every creature you control)
-  if (s === 'if you have a full party, put a +1/+1 counter on each creature you control and those creatures gain deathtouch until end of turn' && me === "Nalia de'Arnise") {
-    const cond = c('If you have a full party, draw a card.'), a = c('Put a +1/+1 counter on each creature you control.'), b = c('Creatures you control gain deathtouch until end of turn.');
-    return ok(cond) && ok(a) && ok(b) && cond.effects[0].kind === 'condition' ? done([{ ...cond.effects[0], skip: a.effects.length + b.effects.length }, ...a.effects, ...b.effects]) : null;
-  }
 
   // --- Aurora Awakener
   if (s === 'reveal cards from the top of your library until you reveal x permanent cards, where x is the number of colors among permanents you control. put any number of those permanent cards onto the battlefield, then put the rest of the revealed cards on the bottom of your library in a random order')
