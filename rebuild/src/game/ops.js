@@ -598,6 +598,7 @@ function runPlay(game, op, ask) {
       if (sac) emergeToughnessB198A = Number(effectiveToughness(sac, defOf(game, sac), game)) || 0;   // b198A
     }
   }
+  if (mode.payLifeB213C) lifeForCost += Number(mode.payLifeB213C);   // b213C: Inside Information
   if (mode.altLife) lifeForCost += Number(mode.altLife);
   let beamB190B = null;
   if (mode.returnCreature) {   // b190B: Beam me up, a creature you control is returned to its owner's hand
@@ -688,6 +689,7 @@ function runPlay(game, op, ask) {
       const both = (modal.commanderBoth && controlsACommander(game, player)) || (!!modal.bothCond && checkCondition(game, player.playerId, modal.bothCond, {}) === true /* b157C: Soul Transfer, See Double */);
       const min = modal.bothIfPaidB207B && blightB207B ? 2 : count;   // b207B: Pyrrhic Strike
       let max = modal.bothIfPaidB207B && blightB207B ? 2 : modal.oneOrMore ? modal.modes.length : both ? Math.min(2, modal.modes.length) : count;
+      if (modal.moreCondB213C && checkCondition(game, player.playerId, modal.moreCondB213C, {}) === true) max = modal.modes.length;   // b213C: Let's Play a Game
       // Entwine: pay the entwine cost to choose all modes.
       let entwined = false;
       if (extras.entwine && !modal.repeat) {

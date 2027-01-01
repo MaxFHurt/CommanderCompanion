@@ -1,6 +1,7 @@
 // Card rules batch 103 (agent C): by-hand cards from the popularity list (tests/node/b413.mjs).
 // God-Pharaoh's Gift, Atemsis, Slimefoot and Squee, Wrath of the Skies, Saheeli, Radiant Creator, Indoraptor,
-// Biting-Palm Ninja, Quest for Ula's Temple, Furygale Flocking, Yidris, Under the Skin.
+// Biting-Palm Ninja, Quest for Ula's Temple, Furygale Flocking, Yidris, Under the Skin, Fix What's Broken, Ghouls' Night Out,
+// The Eagles Are Coming!, One Last Job, Dead Man's Chest, Inside Information (Let's Play a Game: abilities.js / ops.js).
 // Every reader matches its whole wording, so none can take over another card's line. Choices made as a spell or ability
 // resolves are asked by gatherB213C (hooked in ops.js).
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
@@ -72,6 +73,39 @@ export function wholeB213C(text, c) {
     if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'manifest' || !a.effects[0].dreadBind) return null;
     return done([a.effects[0], { kind: 'b213C-skin', bind: 'skin213C', dreadBind: a.effects[0].dreadBind }], a.requirements);
   }
+  // Fix What's Broken (X is the life paid as it is cast)
+  if (l === 'return each artifact and creature card with mana value x from your graveyard to the battlefield')
+    return done([{ kind: 'b213C-fix' }]);
+  // Ghouls' Night Out
+  if (l === "for each player, choose a creature card in that player's graveyard. put those cards onto the battlefield under your control. they're black zombies in addition to their other colors and types and they gain decayed")
+    return done([{ kind: 'b213C-ghouls', bind: 'ghouls213C' }]);
+  // The Eagles Are Coming! (castText keeps the "instead" sentence only when kicked)
+  { const m = /^choose target creature you own\. (if this spell was kicked, instead choose any number of target creatures you own\. )?return each chosen creature to your hand\. at the beginning of the next upkeep, create a 4\/4 white bird soldier creature token with flying for each creature returned to your hand this way$/.exec(l);
+    if (m) {
+      const a = c(m[1] ? "Return any number of target creatures you own to their owner's hand." : "Return target creature you own to its owner's hand.");
+      const t = c('Create a 4/4 white Bird Soldier creature token with flying.');
+      const bind = a?.requirements?.[0]?.bind;
+      if (!ok(a) || !ok(t) || a.requirements.length !== 1 || t.effects[0]?.kind !== 'create-token' || !bind) return null;
+      return done([{ kind: 'b213C-eagles', bind, token: t.effects[0] }], a.requirements);
+    } }
+  // One Last Job, third mode
+  if (l === 'return target aura or equipment card from your graveyard to the battlefield attached to a creature you control') {
+    const a = c('Return target Aura or Equipment card from your graveyard to the battlefield.');
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'return-from-graveyard' || a.requirements.length !== 1) return null;
+    return done([{ kind: 'b213C-job', bind: a.effects[0].bind, hostBind: 'jobHost213C' }], a.requirements);
+  }
+  // Dead Man's Chest
+  if (l === 'exile cards equal to its power from the top of its owner\'s library. you may cast spells from among those cards for as long as they remain exiled, and mana of any type can be spent to cast them') {
+    const a = c("Exile the top three cards of that player's library. You may cast spells from among those cards for as long as they remain exiled, and mana of any type can be spent to cast them.");
+    if (!ok(a) || a.effects.length !== 2 || a.effects[0].kind !== 'impulse' || a.effects[1].kind !== 'b114-permit') return null;
+    return done([{ kind: 'b213C-chest', then: a.effects }]);
+  }
+  // Inside Information
+  if (l === 'exile the top x cards of target opponent\'s library. you may play those cards this turn. if you cast a spell this way, pay life equal to its mana value rather than pay its mana cost') {
+    const a = c("Exile the top X cards of target opponent's library. You may play those cards this turn.");
+    if (!ok(a) || a.effects.length !== 1 || a.effects[0].kind !== 'impulse') return null;
+    return done([{ kind: 'b213C-inside', then: a.effects[0] }], a.requirements);
+  }
   return null;
 }
 
@@ -135,6 +169,20 @@ export function gatherB213C(game, top, you, bindings, ask) {
       if (!h || h.zone !== 'battlefield' || Number(h.card.counters?.quest || 0) < 3) continue;
       const rows = (you.deck.hand || []).filter(c => { const d = definitionFor(game, c); return isType(d, 'Creature') && QUEST_TYPES.test(subs(d)); });
       bindings[e.bind] = oneOrNone('quest-put', 'You may put a Kraken, Leviathan, Octopus, or Serpent creature card from your hand onto the battlefield.', rows, 'Put nothing');
+    }
+    if (e.kind === 'b213C-ghouls') {
+      const picks = [];
+      for (const p of (game.players || []).filter(x => !x.eliminated)) {
+        const rows = (p.deck.graveyard || []).filter(c => isType(definitionFor(game, c), 'Creature'));
+        if (!rows.length) continue;
+        const id = rows.length === 1 ? rows[0].instanceId : choose(`ghoul:${p.playerId}`, you, `Choose a creature card in ${p.displayName}\u2019s graveyard.`, rows.map(opt), { private: false });
+        if (rows.some(c => c.instanceId === id)) picks.push(id);
+      }
+      bindings[e.bind] = picks;
+    }
+    if (e.kind === 'b213C-job') {
+      const rows = creaturesOf(game, you);
+      bindings[e.hostBind] = rows.length === 1 ? rows[0].instanceId : rows.length ? choose('job', you, 'Attach it to which creature you control?', rows.map(opt), { private: false }) : null;
     }
     if (e.kind === 'b213C-skin') {
       // The other card manifest dread looks at will be in the graveyard by the time of the return.
@@ -229,6 +277,69 @@ export function applyB213C(game, controllerId, effect, bindings, notes, applyFx,
     case 'b213C-cascade-hand': {
       if (me) me.temporaryPermissions = [...(me.temporaryPermissions || []), { kind: 'b213C-cascade-hand', expires: 'cleanup' }];
       notes.push(`Spells ${me?.displayName} casts from hand this turn gain cascade.`);
+      break;
+    }
+    case 'b213C-fix': {
+      const x = Number(bindings.X || 0);
+      const ids = (me?.deck?.graveyard || []).filter(c => { const d = definitionFor(game, c); return (isType(d, 'Artifact') || isType(d, 'Creature')) && manaValueOf(d) === x; }).map(c => c.instanceId);
+      for (const id of ids) if (inZone(id, 'graveyard')) moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+      notes.push(`${ids.length} card${ids.length === 1 ? '' : 's'} with mana value ${x} return${ids.length === 1 ? 's' : ''} to the battlefield.`);
+      break;
+    }
+    case 'b213C-ghouls': {
+      const moved = [];
+      for (const id of bindings[effect.bind] || []) {
+        if (!inZone(id, 'graveyard')) continue;
+        moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+        const h = onField(game, id);
+        if (h) { h.card.decayedB213C = true; moved.push(id); }
+      }
+      bindings.lastMoved = moved;
+      if (moved.length) applyFx([{ kind: 'b167B-zombify' }]);
+      notes.push(`${moved.length} creature${moved.length === 1 ? '' : 's'} put onto the battlefield as black Zombies with decayed.`);
+      break;
+    }
+    case 'b213C-eagles': {
+      const ids = [...new Set([].concat(bindings[effect.bind] || []))];
+      let back = 0;
+      for (const id of ids) {
+        const h = onField(game, id);
+        if (!h || (h.card.ownerId || h.player.playerId) !== controllerId) continue;
+        const token = !!h.card.token;
+        moveCard(game, id, 'hand', { controllerId, onEvent: emit });
+        if (token || inZone(id, 'hand')) back++;
+      }
+      // A token or a commander that did not reach the hand is not "returned to your hand" (a token does reach it first).
+      if (back) applyFx([{ kind: 'delay', when: { event: 'upkeep', whose: 'any' }, effects: [{ ...effect.token, amount: back }], requirements: [] }]);
+      break;
+    }
+    case 'b213C-job': {
+      const card = inZone(bindings[effect.bind], 'graveyard');
+      if (!card) break;
+      const d = definitionFor(game, card.card), host = onField(game, bindings[effect.hostBind]);
+      const aura = /\bAura\b/.test(subs(d));
+      const fits = host && (!aura || /^Enchant creature(?: you control)?\s*(?:\(.*)?$/im.test(String(d?.oracleText || '')));
+      if (aura && !fits) { notes.push(`${nameOf(game, card.card)} can\u2019t be attached to a creature you control, so it stays in the graveyard.`); break; }
+      const id = card.card.instanceId;
+      moveCard(game, id, 'battlefield', { controllerId, onEvent: emit });
+      const now = onField(game, id);
+      if (now && fits) now.card.attachedTo = host.card.instanceId;
+      notes.push(`${nameOf(game, now?.card)} returns${fits ? ` attached to ${nameOf(game, host.card)}` : ''}.`);
+      break;
+    }
+    case 'b213C-chest': {
+      const dead = locateCardInGame(game, bindings.eventCard);
+      const owner = dead?.card?.ownerId || dead?.player?.playerId;
+      const power = dead ? Math.max(0, Number(dead.zone === 'battlefield' ? effectivePower(dead.card, definitionFor(game, dead.card), game) : dead.card.lkiPowerB197A ?? definitionFor(game, dead.card)?.power ?? 0) || 0) : 0;
+      if (!owner || !power) break;
+      applyFx([{ ...effect.then[0], amount: power, libPlayer: 'chestOwner213C' }, effect.then[1]], { chestOwner213C: owner });
+      break;
+    }
+    case 'b213C-inside': {
+      const all = () => (game.players || []).flatMap(p => p.deck.exile || []);
+      const before = new Set(all().map(c => c.instanceId));
+      applyFx([effect.then]);
+      for (const card of all()) if (!before.has(card.instanceId) && card.playPermission) card.playPermission.lifeMvB213C = true;
       break;
     }
     default: break;

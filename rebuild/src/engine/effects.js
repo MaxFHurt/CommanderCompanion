@@ -527,6 +527,7 @@ export function moveCard(game, id, to, { controllerId = null, position = 'bottom
   if (!preserveCounters)
     resetOnZoneChange(card);
     if (to === 'battlefield') delete card.attackedB202B;   // b202B: a new object has attacked nobody
+  if (from === 'battlefield') delete card.decayedB213C;   // b213C: decayed from Ghouls' Night Out ends when it leaves
   if (card.pendingVoid) { delete card.pendingVoid; if (to === 'exile') card.counters = { ...(card.counters || {}), void: 1 }; }
   // A mutated pile leaves together: each merged card goes to the same kind of zone (its owner's).
   if (from === 'battlefield' && to !== 'battlefield' && card.mutatedWith?.length) {

@@ -23,6 +23,13 @@ const CARDS = Object.fromEntries([
   C('Furygale Flocking', '{8}{R}{R}', 'Sorcery', "This spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nFor each opponent, create two 3/3 blue and red Elemental creature tokens with flying that attack that opponent this turn if able. They gain haste until end of turn.", { cmc: 10 }),
   C('Yidris, Maelstrom Wielder', '{U}{B}{R}{G}', 'Legendary Creature — Ogre Wizard', "Trample\nWhenever Yidris deals combat damage to a player, as you cast spells from your hand this turn, they gain cascade. (When you cast the spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order.)", { keywords: ['Trample'], power: '5', toughness: '4', cmc: 4 }),
   C('Under the Skin', '{2}{G}', 'Sorcery', 'Manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it\'s a creature card.)\nYou may return a permanent card from your graveyard to your hand.', { cmc: 3 }),
+  C("Fix What's Broken", '{2}{W}{B}', 'Sorcery', 'As an additional cost to cast this spell, pay X life.\nReturn each artifact and creature card with mana value X from your graveyard to the battlefield.', { cmc: 4 }),
+  C("Ghouls' Night Out", '{3}{B}{B}', 'Sorcery', "For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're black Zombies in addition to their other colors and types and they gain decayed. (A creature with decayed can't block. When it attacks, sacrifice it at end of combat.)", { cmc: 5 }),
+  C('The Eagles Are Coming!', '{1}{W}', 'Instant', 'Kicker {2}{W}{W}\nChoose target creature you own. If this spell was kicked, instead choose any number of target creatures you own. Return each chosen creature to your hand. At the beginning of the next upkeep, create a 4/4 white Bird Soldier creature token with flying for each creature returned to your hand this way.', { cmc: 2, keywords: ['Kicker'] }),
+  C('One Last Job', '{2}{W}', 'Sorcery', 'Spree (Choose one or more additional costs.)\n+ {2} — Return target creature card from your graveyard to the battlefield.\n+ {1} — Return target Mount or Vehicle card from your graveyard to the battlefield.\n+ {1} — Return target Aura or Equipment card from your graveyard to the battlefield attached to a creature you control.', { cmc: 3, keywords: ['Spree'] }),
+  C("Dead Man's Chest", '{1}{B}', 'Enchantment — Aura', "Enchant creature an opponent controls\nWhen enchanted creature dies, exile cards equal to its power from the top of its owner's library. You may cast spells from among those cards for as long as they remain exiled, and mana of any type can be spent to cast them.", { cmc: 2 }),
+  C('Inside Information', '{X}{B}{B}', 'Sorcery', "Exile the top X cards of target opponent's library. You may play those cards this turn. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.", { cmc: 2 }),
+  C("Let's Play a Game", '{3}{B}', 'Sorcery', "Delirium — Choose one. If there are four or more card types among cards in your graveyard, choose one or more instead.\n• Creatures your opponents control get -1/-1 until end of turn.\n• Each opponent discards two cards.\n• Each opponent loses 3 life and you gain 3 life.", { cmc: 4 }),
 ].map(x => [x.name, x]));
 let uid = 0;
 const SC = (name, type, text = '', x = {}) => ({ id: `y${++uid}`, name, mana_cost: x.cost || '', type_line: type, oracle_text: text, colors: x.colors || [], color_identity: [], keywords: x.keywords || [], power: x.p ?? null, toughness: x.t ?? null, cmc: x.mv ?? 0, set: 'fix', lang: 'en', legalities: { commander: 'legal' }, layout: 'normal' });
@@ -220,5 +227,70 @@ section('Under the Skin');
   const t = base(); const u = card(t, 'Under the Skin'); const b = deck(t, 0, 'Second'); const a = deck(t, 0, 'First');
   const log = cast(t, u, d => want(a.instanceId, b.instanceId)(d));
   check('one card is manifested and the other, just milled, can be returned', zone(t, a) === 'battlefield' && zone(t, b) === 'hand', [zone(t, a), zone(t, b), log.map(d => d.prompt).join('/')].join());
+}
+
+section("Fix What's Broken");
+{
+  const t = base(); const f = card(t, "Fix What's Broken"); const two = gyc(t, 'Two'); const rock = gyc(t, 'Rock', 'Artifact'); const three = gyc(t, 'Three', 'Creature — Bear', 0, { mv: 3, cost: '{3}' }); const ench = gyc(t, 'Ench', 'Enchantment');
+  const life = t.P(0).life;
+  cast(t, f, d => (d.kind === 'number' ? 2 : undefined));
+  check('pay 2 life: artifact and creature cards of mana value 2 return', life - t.P(0).life === 2 && zone(t, two) === 'battlefield' && zone(t, rock) === 'battlefield' && zone(t, three) === 'graveyard' && zone(t, ench) === 'graveyard', [life - t.P(0).life, zone(t, two), zone(t, rock), zone(t, three), zone(t, ench)].join());
+}
+
+section("Ghouls' Night Out");
+{
+  const t = base(); const g = card(t, "Ghouls' Night Out"); const a = gyc(t, 'Mine'); const a2 = gyc(t, 'Mine Too'); const b = gyc(t, 'Theirs', 'Creature — Bear', 1);
+  cast(t, g, want(a2.instanceId));
+  const za = now(t, a2), zb = now(t, b);
+  check('one creature card from each graveyard enters under your control', zone(t, a2) === 'battlefield' && zone(t, a) === 'graveyard' && zone(t, b) === 'battlefield' && where(t, b).i === 0, [zone(t, a), zone(t, a2), zone(t, b), where(t, b).i].join());
+  check('they are Zombies with decayed', /Zombie/.test(def(t, za).typeLine) && za.decayedB213C && zb.decayedB213C, def(t, za).typeLine);
+  const { validateBlock } = await import('../../src/engine/rules.js');
+  check('decayed: it cannot block', !validateBlock({ blocker: za, definition: def(t, za), attackerDefinition: def(t, zb), game: t.game }).legal, JSON.stringify(validateBlock({ blocker: za, definition: def(t, za), attackerDefinition: def(t, zb), game: t.game })));
+}
+
+section('The Eagles Are Coming!');
+{
+  for (const kicked of [false, true]) {
+    const t = base(); const e = card(t, 'The Eagles Are Coming!'); const a = bear(t, 0, 'A'); const b = bear(t, 0, 'B');
+    cast(t, e, d => (d.options?.some(o => o.id === 'kick' || /kick/i.test(o.label)) ? d.options.find(o => (kicked ? !/^(no|don)/i.test(o.label) : /^(no|don)|not/i.test(o.label)))?.id : want(a.instanceId, b.instanceId)(d)));
+    const back = [a, b].filter(x => zone(t, x) === 'hand').length;
+    check(`${kicked ? 'kicked: both' : 'not kicked: one'} returned`, back === (kicked ? 2 : 1), String(back));
+    t.game.turnNumber++; ev(t, { type: 'upkeep', playerId: pid(t, 1), activePlayerId: pid(t, 1) }); flow(t);
+    const birds = t.P(0).deck.battlefield.filter(c => c.token).length;
+    check('as many Birds at the next upkeep', birds === back, String(birds));
+  }
+}
+
+section('One Last Job');
+{
+  const t = base(); const j = card(t, 'One Last Job'); const host = bear(t, 0, 'Host'); const blade = gyc(t, 'Blade', 'Artifact — Equipment');
+  cast(t, j, d => { const m = d.options?.find(o => /Aura or Equipment/.test(o.label)); return m ? (d.kind === 'choose-many' ? [m.id] : m.id) : want(blade.instanceId, host.instanceId)(d); });
+  check('the Equipment returns attached to your creature', zone(t, blade) === 'battlefield' && now(t, blade).attachedTo === host.instanceId, [zone(t, blade), now(t, blade)?.attachedTo].join());
+}
+
+section("Dead Man's Chest");
+{
+  const t = base(); const v = bear(t, 1, 'Victim', 3, 3); const ch = card(t, "Dead Man's Chest", 'battlefield'); now(t, ch).attachedTo = v.instanceId;
+  const cards = ['One', 'Two', 'Three', 'Four'].map(n => deck(t, 1, n)).reverse();
+  t.edit({ kind: 'move', instanceId: v.instanceId, to: 'graveyard' }); flow(t);
+  const exiled = cards.filter(c => zone(t, c) === 'exile');
+  check('three cards (its power) leave the owner\u2019s library, castable by you', exiled.length === 3 && exiled.every(c => now(t, c).playPermission?.playerId === pid(t, 0) && now(t, c).playPermission.anyMana), String(exiled.length));
+}
+
+section('Inside Information');
+{
+  const t = base(); const i = card(t, 'Inside Information'); const theirs = mk(t, 1, 'library', SC('Their Bear', 'Creature — Bear', '', { p: '2', t: '2', mv: 3, cost: '{1}{G}{G}' }));
+  cast(t, i, d => (d.kind === 'number' ? 1 : undefined));
+  check('their top card is exiled with a permission', zone(t, theirs) === 'exile' && now(t, theirs).playPermission?.playerId === pid(t, 0), zone(t, theirs));
+  const life = t.P(0).life; const x = cast(t, now(t, theirs));
+  check('cast by paying 3 life and no mana', zone(t, theirs) === 'battlefield' && life - t.P(0).life === 3 && t.P(0).deck.battlefield.filter(c => c.tapped).length === 3, [zone(t, theirs), life - t.P(0).life, t.P(0).deck.battlefield.filter(c => c.tapped).length].join());
+}
+
+section("Let's Play a Game");
+for (const delirium of [false, true]) {
+  const t = base(); const g = card(t, "Let's Play a Game");
+  if (delirium) for (const ty of ['Creature — Bear', 'Artifact', 'Instant', 'Land']) gyc(t, ty, ty);
+  let shown; cast(t, g, d => { if (/choose/i.test(d.title || '') && d.options?.length === 3) { shown = d; return d.max > 1 ? d.options.map(o => o.id) : d.kind === 'choose-many' ? [d.options[2].id] : d.options[2].id; } return undefined; });
+  check(delirium ? 'delirium: up to all three modes' : 'no delirium: one mode', shown?.max === (delirium ? 3 : 1) && t.P(0).life - t.P(1).life >= 6, JSON.stringify([shown?.max, t.P(0).life, t.P(1).life]));
 }
 done();

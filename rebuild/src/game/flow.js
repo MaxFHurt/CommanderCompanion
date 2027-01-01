@@ -391,7 +391,7 @@ export function declareAttack(game, playerId, attacks = [], { override = false, 
     if (walk && (r.defender.deck?.battlefield || []).some(c => new RegExp(`\\b${walk[1]}\\b`, 'i').test(defOf(game, c)?.typeLine || '')))
       r.card.temporaryEffects = [...(r.card.temporaryEffects || []), { kind: 'combat-restriction', restriction: 'cant-be-blocked', expires: 'cleanup' }];
     // Decayed: it is sacrificed at end of combat after it attacks.
-    if (/(?:^|\n)\s*Decayed\b/i.test(String(r.def?.oracleText || '').replace(/\([^()]*\)/g, ''))) r.card.decayedAttack = game.turnNumber;
+    if (/(?:^|\n)\s*Decayed\b/i.test(String(r.def?.oracleText || '').replace(/\([^()]*\)/g, '')) || r.card.decayedB213C /* b213C */) r.card.decayedAttack = game.turnNumber;
     const what = r.target ? `${defOf(game, r.target.card)?.name || 'a permanent'} (${r.target.kind === 'battle' ? `the battle ${r.defender.displayName} protects` : `${r.defender.displayName}'s planeswalker`})` : r.defender.displayName;
     log(game, `${p.displayName} attacks ${what} with ${r.def?.name || 'a creature'}.`, { type: 'combat' });
   }
