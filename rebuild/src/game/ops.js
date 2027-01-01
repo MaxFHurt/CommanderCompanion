@@ -51,6 +51,7 @@ import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
 import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b214B
+import { gatherB214C } from '../engine/effects-b214C.js';   // b214C
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
 import { gatherB213B, costB213B } from '../engine/effects-b213B.js';   // b213B
@@ -1961,6 +1962,7 @@ function runResolve(game, op, ask) {
   gatherB212C(game, top, player, bindings, ask);   // b212C
   gatherB213C(game, top, player, bindings, ask);   // b213C
   gatherB214B(game, top, player, bindings, ask);   // b214B
+  gatherB214C(game, top, player, bindings, ask);   // b214C
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves

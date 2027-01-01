@@ -1,6 +1,7 @@
 import { excessB214A, DONAL_TRIGGER_B214A, donalFitsB214A, triggerB214A } from './effects-b214A.js';   // b214A
 import { effectiveToughness, cardHasKeyword } from './combat.js';   // b214A
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
+import { dueB214C } from './effects-b214C.js';   // b214C
 import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
 import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { noteB204C } from './cases-b204C.js';   // b204C
@@ -948,6 +949,7 @@ function dueDelayedTriggers(game, event) {
   const due = [], keep = [];
   for (const d of game.delayedTriggers || []) {
     const w = d.when || {};
+    { const r = dueB214C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b214C: Xira
     { const r = dueB190A(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b190A: Stangg
     { const r = dueB190C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b190C: "when that creature becomes blocked this turn"
     { const r = dueB153C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b153C: Vraska the Unseen (until your next turn)

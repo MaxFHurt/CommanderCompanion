@@ -598,6 +598,8 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text).replace(/can['\u2019]?t be blocked by more than one creature/gi, '') /* b205A: a blocker limit, was read as unblockable */.replace(noArtifactBlockB209B, '')) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
+  if (combatRestriction(attacker, 'cant-be-blocked-except-flying-reach') && !instanceKeyword(blocker, definition, 'Flying') && !instanceKeyword(blocker, definition, 'Reach'))   // b214C: Tatsunari
+    reasons.push('Only a creature with flying or reach can block it this turn.');
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
   { const why = game && noBlockReasonB202A(game, attacker, blocker); if (why) reasons.push(why); }   // b202A: Skrelv, The Black Gate
