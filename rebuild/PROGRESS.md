@@ -7,7 +7,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.49 live (1 Jan, build 1.0.0-rebuild.178, Deck Builder 280)
 - Contents: 049nky f6690847 (batch 102, 90 cards; LIVE fixes: "Add {G} for each" mana abilities gave one mana, "Ward—{N}, Pay M life", "Dragons you control have indestructible").
-- Tests: TESTS_PENDING
+- Tests: full run passed: 297 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 221/223 (UI-V4-CART-01 and UI-TAP-01 pass alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
 ## Version 1.0.48 live (1 Jan, build 1.0.0-rebuild.177, Deck Builder 279)
 - Contents: 049nky e6667168 (batch 101, 107 cards, "Sacrifice two other X" costs paid), e3ce9c 9457854e (plan picture on every Build a deck step, covered strategies folded, commander best-fit summary), wbp237 a1727ef0 (Deadpool card-window wording, UP.swapSac 1 per Aaron 1 Jan "Yes, count them").
