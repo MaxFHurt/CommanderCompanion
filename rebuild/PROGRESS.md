@@ -7,7 +7,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.50 live (1 Jan, build 1.0.0-rebuild.179, Deck Builder 281)
 - Contents: 049nky 64b839db (batches 103-104; LIVE fixes: planeswalkers entering uncast had no loyalty, "counter unless pays {1} for each", equipped-creature attack triggers, Sanctum of the Sun, Spree graveyard modes, Maarika/Depala statics).
-- Tests: TESTS_PENDING
+- Tests: full run passed: 303 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 222/223 (UI-V4-CART-01 passes alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
 ## Version 1.0.49 live (1 Jan, build 1.0.0-rebuild.178, Deck Builder 280)
 - Contents: 049nky f6690847 (batch 102, 90 cards; LIVE fixes: "Add {G} for each" mana abilities gave one mana, "Ward—{N}, Pay M life", "Dragons you control have indestructible").
