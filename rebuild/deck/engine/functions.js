@@ -338,6 +338,7 @@ function fnOf(c, oldRoles) {
     const old = oldRoles || tags(c).roles;
     for (const [from, to] of FN_OLD) if (old.has(from)) roles.add(to);
   }
-  // a card can be both: Vandalblast hits one target or, overloaded, all of them; Swift Demise damages a target first
+  // a card can be both: Winds of Abandon hits one target or, overloaded, all of them; Swift Demise damages a target first
+  rolesNot(c, roles);
   return (c._fn = {makes, uses, roles});
 }

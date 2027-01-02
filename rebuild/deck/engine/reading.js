@@ -281,6 +281,13 @@ function r2Sentences(o) {
     .map(x => x.trim())
     .filter(Boolean);
 }
+// Jobs a card does not do, whatever its text matches: the owner's rulings, card by card (1 Jan: Orcish Bowmasters "not removal",
+// 1 damage at a time; Vandalblast "isn't a board wipe. It only targets artifacts", it stays removal). Read last by tags
+// (library.js) and fnOf (functions.js), so every count, label, search and suggestion agrees.
+const ROLE_NOT = {'Orcish Bowmasters': ['removal'], Vandalblast: ['wipe']};
+function rolesNot(c, roles) {
+  (ROLE_NOT[c.n] || []).forEach(r => roles.delete(r));
+}
 function roles2Fix(c, o, t, roles) {
   const name = c.n.split(' // ')[0],
     flat = o.split(name).join('~'),

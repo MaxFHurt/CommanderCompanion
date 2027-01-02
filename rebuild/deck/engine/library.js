@@ -384,6 +384,7 @@ function tags(c) {
     }
   }
   if (!land) roles2Fix(c, o, t, roles); // roles corrected both ways (reading.js, owner 28 Nov: option B)
+  rolesNot(c, roles); // jobs the owner ruled a card does not do (reading.js ROLE_NOT)
   return (c._t = {land, th, roles});
 }
 // ----- Card readings kept between launches (roadmap 6.2, speed) -----
