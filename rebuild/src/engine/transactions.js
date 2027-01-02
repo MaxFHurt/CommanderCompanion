@@ -23,6 +23,7 @@ import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 import { castPreparedCopy } from '../game/prepare.js';
 import { graveyardDestination, playersCantDraw } from './replacements.js';   // b155C: playersCantDraw
 import { castFromExileB216C } from './effects-b216C.js';   // b216C
+import { snowTapB217C } from './effects-b217C.js';   // b217C
 const ZONES = ['remainingLibrary', 'hand', 'battlefield', 'graveyard', 'exile', 'tokens', 'attachments', 'commandZone'];
 function locate(deck, id) { for (const z of ZONES) {
   const a = deck[z] || [];
@@ -194,6 +195,7 @@ export function payMana(game, player, payment) {   // b190C: also paid from an e
   const tapSource = (src, color, capacity = true) => {
     src.tapped = true;
     tapEvent(src, color);
+    snowTapB217C(game, src);   // b217C: Winter's Night
     emit(game, { type: 'tapped', sourceId: src.instanceId, definitionId: src.definitionId, controllerId: player.playerId, forMana: true });   // b212B: tapping for mana is becoming tapped (Verity Circle)
     const b = Math.max(1, Number(src.manaCapacityAmount || 1)), ex = manaExtras(game, src, color, b);
     if (capacity) player.mana.available[color] = Math.max(0, Number(player.mana.available[color] || 0) - b);
@@ -1207,6 +1209,7 @@ export function createTransactionEngine(game) {
           setTappedWithCapacity(game, player, card, true);
           emit(game, { type: 'tapped', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId });
           if (action.manaColor) emit(game, { type: 'tapped-for-mana', sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, playerId: player.playerId, color: action.manaColor, land: /\bLand\b/.test(defFor(game, card)?.typeLine || ''), creature: /\bCreature\b/.test(defFor(game, card)?.typeLine || ''), typeLine: defFor(game, card)?.typeLine || '' });
+          if (action.manaColor) snowTapB217C(game, card);   // b217C: Winter's Night
         }
         if (action.requiresUntap) {
           if (!card.tapped)

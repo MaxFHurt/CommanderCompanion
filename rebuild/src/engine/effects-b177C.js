@@ -298,8 +298,9 @@ export function landwalkReasonB177C(game, attacker, blocker) {
   const holder = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === blocker.instanceId));
   if (!holder) return null;
   for (const t of WALK_TYPES) {
-    if (!granted.includes(`${t.toLowerCase()}walk`)) continue;
-    if ((holder.deck?.battlefield || []).some(c => { const tl = String(definitionFor(game, c)?.typeLine || ''); return /\bLand\b/.test(tl.split('—')[0]) && new RegExp(`\\b${t}\\b`).test(tl.split('—').slice(1).join(' ')); }))
+    const snow = !granted.includes(`${t.toLowerCase()}walk`);   // b217C: "snow swampwalk" (Barbarian Guides) needs a snow land of the type
+    if (snow && !granted.includes(`snow ${t.toLowerCase()}walk`)) continue;
+    if ((holder.deck?.battlefield || []).some(c => { const tl = String(definitionFor(game, c)?.typeLine || ''); return (!snow || /\bSnow\b/.test(tl)) && /\bLand\b/.test(tl.split('—')[0]) && new RegExp(`\\b${t}\\b`).test(tl.split('—').slice(1).join(' ')); }))
       return `${t}walk: this attacker can't be blocked while the defending player controls ${t === 'Island' ? 'an' : 'a'} ${t}.`;
   }
   return null;

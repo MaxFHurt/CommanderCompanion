@@ -31,6 +31,7 @@ import { nextSpellLessB119A } from '../engine/effects-b119A.js';   // b119A
 import { altModesB126C } from '../engine/effects-b126C.js';   // b126C
 import { exilePlayPermission } from '../engine/effects-catalog.js';
 import { checkCondition } from '../engine/effects.js';
+import { trapB217C } from '../engine/effects-b217C.js';   // b217C
 import { effectivePower } from '../engine/combat.js';
 import { parseManaCost, validatePlay } from '../engine/rules.js';
 import { defOf, definitionsMap, isLand, opponentsOf } from './helpers.js';
@@ -383,7 +384,7 @@ export function castModes(game, player, card, def, base = null) {
   if (zone === 'hand') {
     for (const alt of text.matchAll(/(?:^|\n|\.\s+)(?:If ([^,.]+), )?you may (pay ((?:\{[^}]+\})+)|pay (\d+) life|sacrifice an? ([a-z ]+?)) rather than pay this spell'?s mana cost(?: if ([^.]+))?\./gi)) {
       const cond = alt[1] || alt[6];
-      if (cond && checkCondition(game, player.playerId, cond, { sourceId: card.instanceId }) !== true) continue;
+      if (cond && (trapB217C(game, player.playerId, cond) ?? checkCondition(game, player.playerId, cond, { sourceId: card.instanceId })) !== true) continue;   // b217C
       if (alt[4] && Number(player.life || 0) < Number(alt[4])) continue;
       if (alt[5]) {
         const words = alt[5].toLowerCase().split(/\s+/);
