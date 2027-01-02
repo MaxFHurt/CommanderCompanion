@@ -17,6 +17,24 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Contents: 049nky e6667168 (batch 101, 107 cards, "Sacrifice two other X" costs paid), e3ce9c 9457854e (plan picture on every Build a deck step, covered strategies folded, commander best-fit summary), wbp237 a1727ef0 (Deadpool card-window wording, UP.swapSac 1 per Aaron 1 Jan "Yes, count them").
 - Tests: full run passed: 294 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 221/223 (UI-V4-CART-01 and UI-CS-FREE-01 pass alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
+## Card rules long tail, Phase 14 batch 107, seventh pass (2 Jan, branch claude/project-thread-049nky)
+
+Rows 1561-1680 (left over from batch 106) and 1921-2159 (the end) of the seventh-pass by-hand list.
+src/engine/effects-b217A-C.js, tests b423-b425: 40 cards now read automatically, every one's compiled effects read.
+A (15): Corpse Cobble, Swallow Whole (new "tap an untapped creature" extra cost), Dream Salvage, Fog Patch, Welcome to
+the Fold, Reflect Damage, General's Regalia, Kithkin Armor, Aegis of Honor, Plagiarize, Sungold Sentinel, Dead-Iron
+Sledge, Tajuru Paragon, Hezrou // Demonic Stench, Blaze Commando. B (14): Cloudform, Lightform, Rageform, Devouring Rage,
+Inquisitor's Snare, Rhystic Circle, Echo Chamber, Ley Line, Temporal Firestorm, Sword of the Ages, Anthropede,
+Evershrike, Carry Away, Traveling Plague. C (11): Harm's Way, Refraction Trap, Personal Incarnation, Siege of Towers,
+Muse Vessel, Arcum's Weathervane, Halfdane, Ertai's Familiar, Winter's Night, Barbarian Guides, Giant Slug.
+LIVE fixes for cards already counted automatic: a creature's own "+N/+N for each Aura [and Equipment] attached to it"
+was never applied (Kor Spiritdancer, Uril, Rabid Wombat, Gatherer of Graces and others; combat.js); "Enchanted/Equipped
+creature can't be blocked by creatures with power N or greater/less" was never enforced (rules.js); coven "Activate only
+if you control three or more creatures with different powers" is now enforced (activation-b64r.js). Compile comparison
+with batch 106: no changes outside the batch. Plan facts: 1 batch card (Barbarian Guides) gains a fact; UI-B142-02
+checked. Leads: "target Room" offers nothing (candidatesFor); Arcum's
+Weathervane offers snow basics to "nonsnow basic land".
+
 ## Card rules long tail, Phase 14 batch 106, seventh pass (2 Jan, branch claude/project-thread-049nky)
 
 Rows 1681-1920 of the seventh-pass by-hand list (two agents; the third list, rows 1561-1680, was not built and goes
