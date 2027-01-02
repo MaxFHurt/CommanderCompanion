@@ -1,3 +1,4 @@
+import { shieldFitsB217A } from './effects-b217A.js';   // b217A
 // Card wordings added in build 111 (rules long tail, batch 5). Same hook points as effects-b110.js: compileB111Clause(c, ctx) is
 // tried last (from compileB110Clause), compileB111Sequence from compileB110Sequence, applyB111 runs the effect kinds made here
 // (from applyB110) and gatherB111 asks the requirement kinds made here (from gatherB110). Most wordings are read as an instruction
@@ -28,6 +29,7 @@ const SELF = '(?:SELFNAME|this (?:creature|permanent|artifact|enchantment|land|E
 
 /** Damage prevention shields made here: "to creatures" / "by creatures your opponents control" (Forfend, Thwart the Enemy). */
 export function shieldFitsB111(game, shield, targetId, sourceId, combat = false) {
+  if (shield.b217A && !shieldFitsB217A(game, shield, sourceId)) return false;   // b217A: Aegis of Honor
   if (shield.b211C && !shieldFitsB211C(game, shield, targetId, sourceId)) return false;   // b211C: Comeuppance
   if (shield.b210B && !shieldFitsB210B(game, shield, targetId)) return false;   // b210B: Shadowbane, Reverberation
   if (shield.b196Aexcept && !shieldFitsB196A(game, shield, sourceId, combat)) return false;   // b196A: Terrifying Presence (combat damage by other creatures)

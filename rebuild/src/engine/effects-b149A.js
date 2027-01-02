@@ -395,9 +395,10 @@ export function takeDrawReplaceB149A(game, playerId, run, notes = []) {
   const all = game.drawReplacementsB149A;
   if (!all?.length) return false;
   game.drawReplacementsB149A = all.filter(x => x.turn === game.turnNumber);   // last turn's are gone
-  const i = game.drawReplacementsB149A.findIndex(x => x.playerId === playerId);
+  const i = game.drawReplacementsB149A.findIndex(x => x.playerId === playerId && !(x.repeatB217A && game.b217Adrawing));
   if (i < 0) return false;
-  const [rep] = game.drawReplacementsB149A.splice(i, 1);
+  const rep = game.drawReplacementsB149A[i];
+  if (!rep.repeatB217A) game.drawReplacementsB149A.splice(i, 1);   // b217A: Plagiarize lasts until end of turn
   notes.push('The draw is replaced.');
   run(rep.effects, rep.playerId, rep.sourceId);
   return true;

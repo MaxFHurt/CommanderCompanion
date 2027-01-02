@@ -1,3 +1,4 @@
+import { activationRuleB217A } from './effects-b217A.js';   // b217A
 // Batch 64 review: "Activate only if …" restrictions that legal.js activationRules does not read.
 // Before this, an ability whose restriction legal.js could not read was offered with no restriction at all (Idol of
 // Oblivion drew every turn, Tectonic Edge hit at any time, Verges made both colours, Kelpie Guide tapped with 3 lands).
@@ -97,6 +98,7 @@ function partCheck(p, name) {
     const n = { two: 2, three: 3, four: 4, five: 5, six: 6 }[m[1].toLowerCase()];
     return (g, pl) => ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Land', 'Planeswalker'].filter(t => (pl.deck?.graveyard || []).some(c => new RegExp(`\\b${t}\\b`).test(String(defOf(g, c)?.typeLine || '').split('—')[0].split('//')[0]))).length >= n ? null : `Only if there are ${m[1]} or more permanent types among cards in your graveyard.`;
   }
+  { const r = activationRuleB217A(s); if (r) return r; }   // b217A: coven
   // b180B: "if you control three or more lands with the same name" (Sceptre of Eternal Glory, Endless Atlas)
   if (/^if you control three or more lands with the same name$/i.test(s)) return (g, pl) => {
     const n = {};

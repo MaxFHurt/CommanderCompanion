@@ -3,6 +3,7 @@ import { effectiveToughness, cardHasKeyword } from './combat.js';   // b214A
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
 import { dueB214C } from './effects-b214C.js';   // b214C
 import { noteB215C, triggerMatchB215C, triggerKnownB215C } from './effects-b215C.js';   // b215C
+import { triggerMatchB217A, triggerKnownB217A } from './effects-b217A.js';   // b217A
 import { triggerMatchB216C } from './effects-b216C.js';   // b216C
 import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
 import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
@@ -344,6 +345,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB214B(game, row, t, event); if (c !== undefined) return c; }   // b214B: Aegar, Captain Marvel
   { const c = triggerMatchB215C(game, row, t, event); if (c !== undefined) return c; }   // b215C: Path of Mettle, Rhuk
   { const c = triggerMatchB216C(game, t, row, event); if (c !== undefined) return c; }   // b216C: Pick Up the Pace
+  { const c = triggerMatchB217A(game, row, t, event); if (c !== undefined) return c; }   // b217A: Blaze Commando, Hezrou
   { const c = triggerMatchB189C(game, row, t, event); if (c !== undefined) return c; }   // b189C: Venom, Eye of Singularity, Circle of Confinement
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
@@ -1194,6 +1196,7 @@ export function triggerCanFire(definition, ability) {
   if (/^Whenever you cast a spell that targets a creature you don['’]t control$/i.test(String(ability?.trigger || ''))) return true;   // b204B: matched in effects-b204B.js (played in tests/node/b387.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
+  if (triggerKnownB217A(ability?.trigger)) return true;   // b217A (played in tests/node/b423.mjs)
   if (triggerKnownB215C(ability?.trigger)) return true;   // b215C (played in tests/node/b419.mjs)
   if (triggerKnownB214B(ability?.trigger)) return true;   // b214B (played in tests/node/b415.mjs)
   if (triggerKnownB207A(ability?.trigger)) return true;   // b207A: matched in effects-b207A.js (played in tests/node/b394.mjs)

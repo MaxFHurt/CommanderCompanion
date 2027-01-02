@@ -53,6 +53,7 @@ import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
 import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b214B
 import { gatherB215C } from '../engine/effects-b215C.js';   // b215C
+import { gatherB217A } from '../engine/effects-b217A.js';   // b217A
 import { gatherB216C } from '../engine/effects-b216C.js';   // b216C
 import { gatherB214C } from '../engine/effects-b214C.js';   // b214C
 import { gatherB215B } from '../engine/effects-b215B.js';   // b215B
@@ -584,7 +585,7 @@ function runPlay(game, op, ask) {
 
   // "As an additional cost to cast this spell, sacrifice a creature / discard a card / pay X life."
   const addCost = faceDown ? null : additionalCost(def);
-  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null, sacCountB210A = null, revealedB191B = null, revealedPowerB211C = null;
+  let altPayOps = [], altPayX = null, sacrificeForCost = null, lifeForCost = 0, addDiscard = null, exileFromHandForCost = null, costChosenPower = null, totalPowerB187C = null, sacCountB210A = null, tappedB217A = null /* b217A */, revealedB191B = null, revealedPowerB211C = null;
   // Force of Will / Force of Negation: exile a blue card from your hand instead of paying mana.
   if (mode.exileColor) {
     const rows = player.deck.hand.filter(c => c.instanceId !== card.instanceId && (defOf(game, c)?.colors || []).includes(mode.exileColor))
@@ -646,11 +647,19 @@ function runPlay(game, op, ask) {
     const all = player.deck.battlefield.filter(c => /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]));
     totalPowerB187C = Math.max(0, all.reduce((n, c) => n + effectivePower(c, defOf(game, c), game), 0));
     for (const c of all) altPayOps.push({ op: 'sacrifice', id: c.instanceId });
+  } else if (addCost?.kind === 'tap-creature') {   // b217A: Swallow Whole
+    const rows = player.deck.battlefield.filter(c => !c.tapped && /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0])).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
+    if (!rows.length && !force) throw new GameError('You need an untapped creature to tap.');
+    if (rows.length) {
+      tappedB217A = ask('cost:tap-creature', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} \u2014 additional cost`, prompt: 'Tap an untapped creature you control.', options: rows }));
+      altPayOps.push({ op: 'tap', id: tappedB217A });
+    }
   } else if (addCost?.kind === 'sacrifice-any') {   // b210A: Vicious Betrayal (how many, for "for each creature sacrificed this way")
     const subB215B = addCost.subtype;   // b215B: Devouring Greed (any number of Spirits)
     const rows = player.deck.battlefield.filter(c => (subB215B ? new RegExp(`\\b${subB215B}\\b`).test(String(defOf(game, c)?.typeLine || '').split('\u2014').slice(1).join(' ')) || /\bchangeling\b/i.test(String(defOf(game, c)?.oracleText || '')) : /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]))).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
     const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Sacrifice any number of ${subB215B ? `${subB215B}s` : 'creatures'} to cast it.`, options: rows, min: 0, max: rows.length }))).filter(Boolean) : [];
     sacCountB210A = picked.length;
+    if (!subB215B) totalPowerB187C = Math.max(0, player.deck.battlefield.filter(c => picked.includes(c.instanceId)).reduce((n, c) => n + effectivePower(c, defOf(game, c), game), 0));   // b217A: Corpse Cobble (their power before they leave)
     for (const id of picked) altPayOps.push({ op: 'sacrifice', id });
   } else if (addCost?.kind === 'exile-gy-b215B') {   // b215B: Draconic Intervention (X is the exiled card's mana value)
     const rows = (player.deck.graveyard || []).filter(c => c.instanceId !== card.instanceId && /\b(?:Instant|Sorcery)\b/.test(defOf(game, c)?.typeLine || ''));
@@ -951,6 +960,7 @@ function runPlay(game, op, ask) {
   // Fling, Bone Splinters (build 77): "the sacrificed creature's power" for a spell's sacrifice cost, remembered before it leaves.
   if (sacrificeForCost) { const sac = player.deck.battlefield.find(c => c.instanceId === sacrificeForCost); if (sac) { const sd = defOf(game, sac); bindings.sacrificedDefB181B = copyableDef(game, sac); bindings.sacrificedId = sac.instanceId; bindings.sacrificedPower = Math.max(0, effectivePower(sac, sd, game)); bindings.sacrificedToughness = Math.max(0, Number(sd?.toughness || 0) + Number(sac.counters?.['+1/+1'] || 0) - Number(sac.counters?.['-1/-1'] || 0)); bindings.sacrificedManaValue = Number(sd?.manaValue ?? sd?.cmc ?? 0); bindings.sacrificedTypeLine = String(sd?.typeLine || ''); bindings.sacrificedToken = !!sac.token; bindings.sacrificedColors = sd?.colors || []; bindings.sacrificedSuspected = !!sac.suspected; bindings.sacrificedModifiedB207B = !!isModifiedB125B(game, sac); } }   // b177C: Agency Coroner; b207B: Lethal Throwdown
   if (totalPowerB187C !== null) bindings.sacrificedTotalPowerB187C = totalPowerB187C;   // b187C: Soulblast
+  if (tappedB217A !== null) bindings.tappedCostB217A = tappedB217A;   // b217A: Swallow Whole
   if (sacCountB210A !== null) bindings.sacCountB210A = sacCountB210A;   // b210A: Vicious Betrayal
   if (revealedB191B !== null) bindings.revealedManaValueB191B = revealedB191B;   // b191B
   if (revealedPowerB211C !== null) bindings.revealedPowerB211C = revealedPowerB211C;   // b211C: Titan's Presence
@@ -1659,6 +1669,7 @@ export function triggerBindings(game, trigger) {
   // b115 review: "Whenever equipped creature blocks or becomes blocked by …, … that creature" (Wooden Stake): not the equipped creature itself.
   const host = ev.type === 'blocks' ? (game.players || []).flatMap(q => q.deck.battlefield || []).find(c => c.instanceId === trigger.sourceId)?.attachedTo || null : null;
   const other = [ev.attackerId, ev.blockerId].find(id => id && id !== trigger.sourceId && id !== host);
+  if (ev.type === 'blocks' && ev.attackerId && ev.blockerId) { bindings.attackerB217A = ev.attackerId; bindings.blockerB217A = ev.blockerId; }   // b217A: Dead-Iron Sledge "destroy both creatures"
   if (ev.type === 'discard' && ev.byController && isDiscardCauseB190B(trigger.abilityText || trigger.effectText)) bindings.eventPlayer = ev.byController;   // b190B: Psychic Purge "that player" is whoever made you discard
   if (ev.type === 'becomes-target' || ev.type === 'player-targeted') { bindings.eventTargetedB122C = ev.type === 'player-targeted' ? ev.targetPlayerId : ev.sourceId; bindings.eventBySourceId = ev.bySourceId || null; bindings.eventByKind = ev.byKind || null; if (ev.byPlayerId) bindings.eventPlayer = ev.byPlayerId; }   // batch 6 review: "that player" / "its controller pays" is whoever targeted (Frost Titan)   // b116A: "counter that spell or ability" (Glyph Keeper)
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
@@ -1990,6 +2001,7 @@ function runResolve(game, op, ask) {
   gatherB214C(game, top, player, bindings, ask);   // b214C
   gatherB215B(game, top, player, bindings, ask);   // b215B
   gatherB216B(game, top, player, bindings, ask);   // b216B
+  gatherB217A(game, top, player, bindings, ask);   // b217A
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves

@@ -20,6 +20,7 @@ import { manaExtras, ANY_COLORS } from './mana-extras.js';
 import { printedDef, withOverlay } from './overlay.js';
 import { isCardDefinitionComplete } from './schema.js';
 import { typeBlockedB137B } from './effects-b137B.js';   // b137B: "can't be blocked by Walls"
+import { attachedPowerBlockB217A } from './effects-b217A.js';   // b217A
 import { powerBlockedB116A } from './effects-b116A.js';   // b116A: "can't be blocked by creatures with power N or less"
 import { foldDieTablesB118C } from './effects-b118C.js';   // b118C
 import { expandShortNameB125C } from './effects-b125C.js';   // b125C
@@ -438,7 +439,7 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   if (kind !== 'land' && /Cast this spell only if you were dealt damage this turn by a red instant or sorcery spell/i.test(String(definition?.oracleText || '')) && !redSpellHitB210B(game, player?.playerId))
     reasons.push('You were not dealt damage this turn by a red instant or sorcery spell.');
   // b215B: Mirror Match
-  if (kind !== 'land' && /Cast this spell only during the declare blockers step\./i.test(String(definition?.oracleText || '')) && definition?.name === 'Mirror Match' && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
+  if (kind !== 'land' && /Cast this spell only during the declare blockers step\./i.test(String(definition?.oracleText || '')) && ['Mirror Match', 'Fog Patch' /* b217A */].includes(definition?.name) && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
     reasons.push('This spell can be cast only during the declare blockers step.');
   // b175A: Flash Foliage "Cast this spell only during combat after blockers are declared."
   if (kind !== 'land' && /Cast this spell only during combat after blockers are declared/i.test(String(definition?.oracleText || '')) && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
@@ -597,11 +598,13 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
   if (powerB204A.limits.length) { const p = game ? powerNowB204A(blocker, definition, game) : Number(definition?.power || 0); if (powerB204A.limits.some(x => x.less ? p <= x.n : p >= x.n)) reasons.push('This attacker cannot be blocked by a creature with that power.'); }
+  if (game && attacker && blocker?.instanceId && attachedPowerBlockB217A(game, attacker, blocker, definition)) reasons.push('This attacker cannot be blocked by a creature with that power.');   // b217A: Kithkin Armor
   // b209B: "This creature can't be blocked by artifact creatures." (Basalt Golem) was read as fully unblockable.
   const noArtifactBlockB209B = /can['\u2019]?t be blocked by artifact creatures/gi;
   if (/can['\u2019]?t be blocked by artifact creatures/i.test(at) && /\bArtifact\b/.test(definition?.typeLine || '')) reasons.push('This attacker cannot be blocked by artifact creatures.');
   if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text).replace(/can['\u2019]?t be blocked by more than one creature/gi, '') /* b205A: a blocker limit, was read as unblockable */.replace(noArtifactBlockB209B, '')) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
+  if (blocker && ['W', 'U', 'B', 'R', 'G'].some(c => combatRestriction(attacker, `cant-be-blocked-by-color-${c}`) && ((attacker && blocker?.instanceId && game ? nowDef(game, blocker)?.colors : null) || definition?.colors || []).includes(c))) reasons.push('This attacker cannot be blocked by creatures of that colour this turn.');   // b217A: Sungold Sentinel
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
   if (combatRestriction(attacker, 'cant-be-blocked-except-flying-reach') && !instanceKeyword(blocker, definition, 'Flying') && !instanceKeyword(blocker, definition, 'Reach'))   // b214C: Tatsunari
     reasons.push('Only a creature with flying or reach can block it this turn.');
