@@ -12,7 +12,7 @@ function landCovers(cut, add, ident) {
 }
 // Plan-aware Fix picks (owner, 13 Nov, roadmap 6b).
 // A wipe is judged by what it hits: "all creatures" in a creature deck takes out the deck's own plan, so such wipes are offered
-// only after the wipes that spare it (one-sided ones like Vandalblast, "creatures your opponents control", attackers only).
+// only after the wipes that spare it (one-sided ones like Winds of Abandon, "creatures your opponents control", attackers only).
 const FIX_OWN_HIT = {
   Creature: /\b(?:all|each|every) (?:other |nontoken |nonland )?creatures?\b|\bcreatures (?:get|gets|can't)|damage to each (?:other )?creature|\bnonland permanents?\b|\ball permanents\b/i,
   Artifact: /\b(?:all|each) (?:other |nonland |nontoken )?(?:artifacts?|permanents)\b|\bnonland permanents?\b/i,

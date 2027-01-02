@@ -62,7 +62,9 @@ ok('Leonardo: any token counts (not only creature tokens)', needs('Leonardo, the
 // Sheoldred, the Apocalypse — "Whenever you draw a card, you gain 2 life. / Whenever an opponent draws a card, they lose 2 life."
 ok('Sheoldred, the Apocalypse is not card draw', !roles('Sheoldred, the Apocalypse').includes('draw'), roles('Sheoldred, the Apocalypse'));
 // Orcish Bowmasters — "… whenever an opponent draws a card except the first one …, this creature deals 1 damage to any target."
-ok('Orcish Bowmasters is removal, not card draw', roles('Orcish Bowmasters').includes('removal') && !roles('Orcish Bowmasters').includes('draw'), roles('Orcish Bowmasters'));
+// (owner, 1 Jan: "Orcish, not removal"; Vandalblast "isn't a board wipe. It only targets artifacts": reading.js ROLE_NOT)
+ok('Orcish Bowmasters is neither removal nor card draw', !roles('Orcish Bowmasters').some(r => r === 'removal' || r === 'draw') && !run('fnOf')(X.find('Orcish Bowmasters')).roles.has('removal'), roles('Orcish Bowmasters'));
+ok('Vandalblast is removal, not a board wipe', roles('Vandalblast').includes('removal') && !roles('Vandalblast').includes('wipe') && !run('fnOf')(X.find('Vandalblast')).roles.has('wipe'), roles('Vandalblast'));
 // Rhystic Study — "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
 ok('Rhystic Study is still card draw', roles('Rhystic Study').includes('draw'), roles('Rhystic Study'));
 // Demonic Consultation — "… Put that card into your hand and exile all other cards revealed this way."
