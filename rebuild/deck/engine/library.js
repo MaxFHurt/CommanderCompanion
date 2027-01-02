@@ -984,6 +984,7 @@ function analyze(d) {
     mld: [],
     turns: [],
     types: {},
+    creatures: 0, // as on the Decklist: the commander is not counted in it
     aim: (d.aims || []).map(() => 0),
     price: 0,
     priced: true,
@@ -1005,6 +1006,7 @@ function analyze(d) {
     const tg = tags(c);
     const mt = mainType(c);
     A.types[mt] = (A.types[mt] || 0) + e.q;
+    if (mt === 'Creature') A.creatures += e.q;
     if (tg.land) A.lands += e.q;
     else {
       A.nonland += e.q;

@@ -1253,6 +1253,9 @@ const deckStat = (d, A) =>
   ' / ' +
   A.T.size +
   ' cards · ' +
+  // owner, 2 Jan: "we are not counting creatures in decks. Maybe the most vital component in magic"
+  A.creatures +
+  (A.creatures === 1 ? ' creature · ' : ' creatures · ') +
   (A.price ? (DBINFO.source === 'starter' ? '~' : '') + '$' + Math.round(A.price).toLocaleString() + (A.priced ? '' : '+') : '$0');
 // A card's price in the printing the deck or buy list shows.
 const rowPrice = (e, c) => (pinKey(e) && entryPrice(e, c) != null ? '$' + entryPrice(e, c).toFixed(2) : money(c));

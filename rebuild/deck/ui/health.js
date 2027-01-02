@@ -20,6 +20,7 @@ const HP_WHY = {
   'Win routes': FIX_WHY.wins,
   'Main plan': FIX_WHY.plan,
   Commander: 'Your commander does little without enough of the cards it works with.',
+  Creatures: 'They attack, block, and set off many of your other cards. How many you need depends on your plan, so there is no set number to reach.',
   Interaction: 'They stop others from undoing your plan. There is no set number to reach.',
   Cards: 'A card that sits in your hand, or stops your own cards, is a card fewer in every game.',
   Plan: 'Upgrades follow the plan the deck is set to.'
@@ -69,6 +70,8 @@ function healthRead(d, A, peek) {
   if (A.T.size) I.push({k: 'Slots', s: open ? 'bad' : 'good', t: open ? open + ' to fill' : 'none'});
   const H = deckHealth(d, A, e).filter(x => x.k !== 'Legal'),
     at = k => H.find(x => x.k === k);
+  // for reading only, no target (owner, 2 Jan: "we are not counting creatures in decks. Maybe the most vital component in magic")
+  if (!peek) I.push({k: 'Creatures', s: 'info', t: String(A.creatures)});
   ['Main plan', 'Lands', 'Mana', 'Ramp', 'Draw', 'Removal', 'Wipes', 'Curve', 'Win routes', 'Commander'].forEach(k => {
     if (at(k)) I.push(at(k));
     else if (full && !e && (k === 'Mana' || k === 'Win routes')) I.push({k, s: 'wait', t: 'checking…'});
@@ -173,6 +176,8 @@ function hpGauge(x) {
   const p = Math.max(0, Math.min(1, x.have / (2 * x.want)));
   return '<div class="hpga" role="img" aria-label="' + x.have + ', target about ' + x.want + '"><i></i><b style="left:' + (p * 100).toFixed(1) + '%"></b><span>too few</span><span>target ' + x.want + '</span><span>too many</span></div>';
 }
+// a card that is no creature but makes creature tokens for you (Pongify gives its token to someone else)
+const hpTokens = c => !!c && mainType(c) !== 'Creature' && effectsOf(c).effects.some(x => x.kind === 'token' && x.creature && x.mine);
 function hpWhat(d, A, x, R) {
   const T = A.T,
     j = {Ramp: ['ramp', 'ramp cards'], Draw: ['draw', 'cards that draw'], Removal: ['removal', 'removal cards'], Wipes: ['wipe', 'board wipes']}[x.k];
@@ -202,6 +207,11 @@ function hpWhat(d, A, x, R) {
   if (x.k === 'Commander') {
     const U = R.e ? R.e.needs : [];
     return U.map(n => n.label[0].toUpperCase() + n.label.slice(1) + ': ' + (n.share ? Math.round(n.have * 100) + '% of the deck' : n.have) + (n.have >= n.min ? ', enough' : ', wants ' + (n.share ? Math.round(n.min * 100) + '%' : n.min))).join('. ') + '.';
+  }
+  if (x.k === 'Creatures') {
+    const cmd = [A.ctx.cmd, A.ctx.par].filter(c => c && /\bCreature\b/.test(frontType(c))).length,
+      tok = d.cards.reduce((n, e) => n + (hpTokens(find(e.n)) ? e.q : 0), 0);
+    return 'You have ' + hpNum(A.creatures, 'creature', 'creatures') + (cmd ? ', plus your ' + (cmd > 1 ? 'two commanders' : 'commander') : '') + '.' + (tok ? ' ' + hpNum(tok, 'other card makes', 'other cards make') + ' creature tokens.' : '');
   }
   if (x.k === 'Interaction') return 'You have ' + hpNum(x.j.counter, 'counterspell', 'counterspells') + ' and ' + hpNum(x.j.protect, 'card', 'cards') + ' that protect what you have.';
   if (x.k === 'Main plan') return 'Your main plan is ' + aimLabel(x.pc.a, d.tribe) + '. You have ' + hpNum(x.pc.have, x.pc.one, x.pc.many) + ', and this deck wants ' + x.pc.want + ' or more. Cards that only help the plan are not counted here.';
@@ -333,6 +343,7 @@ function hpHave(d, A, x, R) {
     G = [grp('curve', 'Your spells that cost 5 or more', c => !land(c) && (c.cmc || 0) >= 5)];
     G[0].L.reverse(); // the dearest first
   } else if (x.k === 'Mana') G = [grp('colors', 'Your lands that make two or more of your colors', c => land(c) && [...landColors(c)].filter(z => A.ctx.ident.includes(z)).length >= 2)];
+  else if (x.k === 'Creatures') G = [grp('creatures', 'Your creatures', c => mainType(c) === 'Creature'), grp('tokens', 'Your other cards that make creature tokens', hpTokens)];
   else if (x.k === 'Interaction') G = [grp('counter', 'Your counterspells', c => jobsShown(c).has('counter')), grp('protect', 'Your cards that protect what you have', c => jobsShown(c).has('protect'))];
   else if (x.k === 'Win routes' && R.e) {
     const fin = new Set(R.e.finishers.map(norm)),
