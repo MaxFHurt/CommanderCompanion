@@ -1,4 +1,5 @@
 import { combatDamageB214A } from './effects-b214A.js';   // b214A
+import { combatDamageB216B, aloneB216B } from './effects-b216B.js';   // b216B
 import { combatPreventsB204A } from './effects-b204A.js';   // b204A
 import { preventedB211C } from './effects-b211C.js';   // b211C
 import { preventedB195B } from './effects-b195B.js';   // b195B
@@ -576,7 +577,7 @@ catch (err) {
   console.error('Combat event bridge failed', err);
 } }
 function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { const dealtB210B = combatPreventB210B(game, targetId, amount, sourceId); noteDamageB210B(game, targetId, sourceId, dealtB210B); return dealtB210B; }   // b210B
-function combatPreventB210B(game, targetId, amount, sourceId) { let left = combatDamageB214A(game, sourceId, Math.max(0, Number(amount || 0))) /* b214A: Impulsive Maneuvers */; if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; if (doomedB210A(game, targetId, left)) return 0; /* b210A */ const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
+function combatPreventB210B(game, targetId, amount, sourceId) { let left = combatDamageB216B(game, sourceId, combatDamageB214A(game, sourceId, Math.max(0, Number(amount || 0)))) /* b214A: Impulsive Maneuvers; b216B: Goblin Psychopath */; if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; if (doomedB210A(game, targetId, left)) return 0; /* b210A */ const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
   card.counters.shield = Math.max(0, Number(card.counters.shield) - 1);
   return 0;
 } for (const shield of game.damagePrevention || []) {
@@ -711,9 +712,10 @@ function stateBasedDeaths(game, events, onEvent) {
           continue;
         if (t > 0 && (isIndestructible(c, d, game) || regenerates(game, c)))
           continue;
+        const wasAloneB216B = aloneB216B(game, c.instanceId);   // b216B: Thijarian Witness
         bf.splice(i, 1);
         const exiledInstead = graveyardDestination(game, c) === 'exile';   // before its temporary effects are cleared (Unearth, Suplex)
-        const last = { textBox: c.textBox, counters: { ...(c.counters || {}) }, castMode: c.castMode || null, auraControllers: game.players.flatMap(q => (q.deck?.battlefield || []).filter(a => a.attachedTo === c.instanceId && /\bAura\b/.test(game.cardDefinitions?.[a.definitionId]?.typeLine || '')).map(a => a.controllerId || q.playerId)) };
+        const last = { aloneB216B: wasAloneB216B /* b216B */, textBox: c.textBox, counters: { ...(c.counters || {}) }, castMode: c.castMode || null, auraControllers: game.players.flatMap(q => (q.deck?.battlefield || []).filter(a => a.attachedTo === c.instanceId && /\bAura\b/.test(game.cardDefinitions?.[a.definitionId]?.typeLine || '')).map(a => a.controllerId || q.playerId)) };
         c.zone = 'graveyard';
         c.tapped = false;
         c.damageMarked = 0;
