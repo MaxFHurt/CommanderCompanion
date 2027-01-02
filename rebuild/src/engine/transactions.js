@@ -22,6 +22,7 @@ import { noteCastB189C } from './effects-b189C.js';   // b189C
 import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
 import { castPreparedCopy } from '../game/prepare.js';
 import { graveyardDestination, playersCantDraw } from './replacements.js';   // b155C: playersCantDraw
+import { castFromExileB216C } from './effects-b216C.js';   // b216C
 const ZONES = ['remainingLibrary', 'hand', 'battlefield', 'graveyard', 'exile', 'tokens', 'attachments', 'commandZone'];
 function locate(deck, id) { for (const z of ZONES) {
   const a = deck[z] || [];
@@ -463,6 +464,7 @@ function putSpellOnStack(game, player, action, deck) {
   stackObject.manaSpentCount = manaSpent;   // "the amount of mana spent to cast this spell"
   stackObject.convokedB158C = [...new Set((action.payment?.__sourceAssignments || []).filter(a => a.cvkB158C && a.instanceId).map(a => a.instanceId))];   // b158C: the creatures tapped for convoke ("each creature that convoked it")
   emit(game, { type: 'spell-cast', priorCastB135B: priorIsB135B, sourceId: card.instanceId, definitionId: card.definitionId, controllerId: player.playerId, fromZone: from, ...(card.preparedOf ? { prepared: true } : {}), stackId: stackObject.id, castMode: stackObject.castMode, kicked: !!action.kicked, ...(action.kickCount ? { kickCount: Number(action.kickCount) } : {}) /* b191B */, manaSpent, manaFrom: stackObject.manaFrom, typeLine: defFor(game, card)?.typeLine || '', manaValue: Number(defFor(game, card)?.manaValue ?? defFor(game, card)?.cmc ?? 0) });
+  if (from === 'exile') castFromExileB216C(game, card.instanceId);   // b216C: "until this card is cast from exile"
   return stackObject;
 }
 function payAbilityCosts(game, player, action, deck) {
@@ -1102,6 +1104,7 @@ export function createTransactionEngine(game) {
         if (!hit || (hit.z !== 'hand' && !(hit.z === 'exile' && hit.card.playPermission?.playerId === player.playerId)))   // b198B: "you may play that card" for a land in exile threw here
           throw new Error('Land must be in hand');
         const [card] = hit.a.splice(hit.i, 1);
+        if (card.playPermission?.groupB181B) for (const q of game.players) for (const c of q.deck.exile || []) if (c.playPermission?.groupB181B === card.playPermission.groupB181B) delete c.playPermission;   // b215C: Unlucky Witness, one of them (a land counts too)
         delete card.playPermission; delete card.hiddenExile;   // b198B
         if (Number.isInteger(action.activeFaceIndex))
           card.activeFaceIndex = action.activeFaceIndex;

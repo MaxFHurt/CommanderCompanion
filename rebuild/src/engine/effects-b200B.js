@@ -44,6 +44,7 @@ const WHOLE = [
     return ok(a) && a.effects[0].kind === 'condition' ? done([{ ...a.effects[0], skip: 1 }, { kind: 'b116B-role', role: 'cursed', hostBind: 'target0' }], [target('target creature an opponent controls')]) : null;
   }],
   ['Genju of the Falls', /^enchanted island becomes a 3\/2 blue spirit creature with flying until end of turn\. it's still a land$/i, () => own('b200B-genju', { power: 3, toughness: 2, colors: ['U'], keywords: ['flying'] })],
+  ['Genju of the Spires', /^enchanted mountain becomes a 6\/1 red spirit creature until end of turn\. it's still a land$/i, () => own('b200B-genju', { power: 6, toughness: 1, colors: ['R'], keywords: [] })],   // b216C
   ['Genju of the Fens', /^until end of turn, enchanted swamp becomes a 2\/2 black spirit creature with "\{B\}: this creature gets \+1\/\+1 until end of turn\." it's still a land$/i, () => own('b200B-genju', { power: 2, toughness: 2, colors: ['B'], keywords: [], text: FENS_ABILITY })],
   ['Grim Javelineer', /^target attacking creature gets \+1\/\+0 until end of turn\. when that creature dies this turn, surveil 1$/i, c => {
     const a = c('Target attacking creature gets +1/+0 until end of turn.');
@@ -299,4 +300,4 @@ export function activationPartB200B(part) {
   if (!/^if (?:hakim|this creature) isn['’]t enchanted$/i.test(part)) return null;
   return (game, player, card) => ((game.players || []).some(p => (p.deck?.battlefield || []).some(c => c.attachedTo === card.instanceId && /\bAura\b/.test(definitionFor(game, c)?.typeLine || ''))) ? 'Only while it is not enchanted.' : null);
 }
-export const GENJU_B200B = /^When enchanted (?:Island|Swamp) is put into a graveyard$/i;
+export const GENJU_B200B = /^When enchanted (?:Island|Swamp|Mountain) is put into a graveyard$/i;   // b216C: Genju of the Spires

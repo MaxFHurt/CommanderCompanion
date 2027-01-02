@@ -1,3 +1,4 @@
+import { staticB215A } from './effects-b215A.js';   // b215A
 import { searchSpecExact } from '../game/library-search.js';   // b202S
 import { DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { stripHandAbilityB207B } from './effects-b207B.js';   // b207B
@@ -91,6 +92,11 @@ export function modalSpellSpec(definition) {
     const modes = [...paidB207B.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
     return modes.length === 2 ? { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, bothIfPaidB207B: true, modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) } : null;
   }
+  // b215A: Wail of the Forgotten: "Descend 8 — Choose one. If there are eight or more permanent cards …, choose one or more instead."
+  if (definition?.name === 'Wail of the Forgotten' && /^Descend 8 — Choose one\. If there are eight or more permanent cards in your graveyard as you cast this spell, choose one or more instead\.\s*\n/.test(text)) {
+    const modes = [...text.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
+    return { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, moreCondB213C: 'there are eight or more permanent cards in your graveyard', modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition.name)) };
+  }
   // b213C: Let's Play a Game: "Delirium — Choose one. If there are four or more card types …, choose one or more instead."
   if (/^Delirium — Choose one\. If there are four or more card types among cards in your graveyard, choose one or more instead\.\s*\n/i.test(text)) {
     const modes = [...text.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
@@ -142,6 +148,9 @@ export function activatedAbilitySupport(definition, ability) {
   if (/search your library for any number of/i.test(ability.effect || '') && !searchSpecExact(ability.effect) /* b115X: b211A reads some */ && !compileEffectText(ability.effect, { sourceName: definition?.name || 'Ability' }).supported)
     return { supported: false, kind: 'effect', reasons: ['A search for any number of cards is not automated.'], guidedFallback: true };
   if (definition?.name === 'Gnostro, Voice of the Crags' && ability.modes?.length && ability.modes.every(x => compileEffectText(x, { sourceName: definition.name }).supported)) return { supported: true, kind: 'effect', compiled: null, reasons: [] };   // b209A: ops.js asks the mode and compiles it
+  // b215A: Three Bowls of Porridge: a modal ability whose modes are each chosen once (ops.js offers the open ones).
+  if (definition?.name === 'Three Bowls of Porridge' && ability.modes?.length === 3 && ability.modes.every(m => compileEffectText(m, { sourceName: definition.name }).supported))
+    return { supported: true, kind: 'modal', compiled: null, reasons: [] };
   // b209C: Triassic Egg: a modal activated ability (ops.js asks for the mode); supported when both modes compile.
   if (definition?.name === 'Triassic Egg' && ability.modes?.length === 2 && ability.modes.every(m => compileEffectText(m, { sourceName: definition.name }).supported))
     return { supported: true, kind: 'modal', compiled: null, reasons: [] };
@@ -189,7 +198,7 @@ function staticLines(definition) {
   // b207B: a spell with a "Discard this card:" ability: its other lines are the spell, judged by spellSupport.
   const whole = oracle(definition), spellPart = stripHandAbilityB207B(whole);
   const spellLines = /Instant|Sorcery/.test(definition?.typeLine || '') && (spellPart !== whole.replace(/\n+$/, '') || /may blight \d/i.test(whole)) && spellSupport(definition).supported ? new Set(spellPart.split('\n').map(x => x.trim())) : new Set();
-  return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(definition?.name === 'Triassic Egg' && [...activated].some(a => a.split('\n').map(x => x.trim()).includes(line))) /* b209C: its mode lines */ && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line) && !spellLines.has(line));
+  return expandShortNameB125C(definition, oracle(definition)).split('\n').map(x => x.trim()).filter(Boolean).filter(line => !isTriggered(line) && !activated.has(line) && !isActivatedWord(line) && !(['Triassic Egg', 'Three Bowls of Porridge' /* b215A */].includes(definition?.name) && [...activated].some(a => a.split('\n').map(x => x.trim()).includes(line))) /* b209C: its mode lines */ && !(/\(This effect doesn't end\.\)$/.test(line) && [...activated].some(a => bare(a) === bare(line))) /* b194C: Beorn's Hospitality */ && !/^\([^)]*\)$/.test(line) && !spellLines.has(line));
 }
 export function staticAbilitySupport(definition) {
   const rows = [];
@@ -212,6 +221,8 @@ export function staticAbilitySupport(definition) {
     if (/^You may cast this card from your graveyard by paying (?:\{[^}]+\})+ and exiling (?:two|three|four|five) other cards from your graveyard rather than paying its mana cost\.$/i.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b181C: casting.js escapeCost (Squee)
     if (/^You may cast this card from your graveyard by discarding two cards in addition to paying its other costs\.$/i.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b185C: casting.js (Rona)
     if (/^(?:Body Thief \u2014 )?You may play lands and cast spells from among cards exiled with this creature\. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it\.$/i.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b194B: Intellect Devourer (effects-b194B.js grants the permission as it exiles)
+    if (/^You may (?:cast spells from among cards exiled with Rona\.|play cards exiled with this enchantment as long as you attacked this turn\.)$/.test(line)) { rows.push({ text: line, supported: true, family: 'graveyard-cast' }); continue; }   // b216C: effects-catalog.js exilePlayPermission
+    if (/^If you would get one or more poison counters, instead you get one poison counter and you can['’]t get additional poison counters this turn\.$/.test(line)) { rows.push({ text: line, supported: true, family: 'replacement' }); continue; }   // b215C: Melira (effects-b215C.js poisonGainB215C)
     if (/^Madness(?: |\u2014)(?:\{[^}]+\})+(?: \([^()]*\))?$/.test(line)) { rows.push({ text: line, supported: true, family: 'keyword/madness' }); continue; }   // b198B: triggers.js exiles it on discard, keyword-triggers.js offers the cast (flow.js / ops.js madnessCost)
     if (isEntryStatic(line)) { rows.push({ text: line, supported: true, family: 'entry-choice' }); continue; }   // entry.js
     if (/^Devoid\b/i.test(line)) { rows.push({ text: line, supported: true, family: 'keyword/colour' }); continue; }   // b172A: the card's colours come from its data (a devoid card has none): Hope-Ender Coatl
@@ -225,6 +236,7 @@ export function staticAbilitySupport(definition) {
       rows.push({ text: line, supported: true, family: 'commander-deck-rule' });
       continue;
     }
+    if (staticB215A(definition, line)) { rows.push({ text: line, supported: true, family: 'b215A-static' }); continue; }   // b215A
     if (staticB205B(line)) { rows.push({ text: line, supported: true, family: 'b205B-static' }); continue; }   // b205B
     if (staticB198C(line)) { rows.push({ text: line, supported: true, family: 'attack-tax' }); continue; }   // b198C: effects-b198C.js
     if (DISCARD_LINE_B209A.test(line) || (definition?.name === 'Nullhide Ferox' && line === "You can't cast noncreature spells.")) { rows.push({ text: line, supported: true, family: 'b209A-static' }); continue; }   // b209A
@@ -284,7 +296,6 @@ export function analyzeDefinitionSupport(definition) {
   if (anchorLinesB180B(definition) && !anchorAllTriggersB180B(definition)) report.unsupported.push('Other: a line under the chosen word is not tracked (a static line, or "it" read as this card)');   // b180B (Monastery, Windcrag, Frostcliff, Frontier Siege)
   if (/(?:^|\n)Companion \u2014/.test(String(definition?.oracleText || '')) && ((report.statics || []).some(x => x && x.supported === false) || /can't be spent to pay generic/i.test(String(definition?.oracleText || ''))))
     report.unsupported.push('Other: a companion whose other lines are not all read (batch 95 review: Lurrus, Zirda, Obosh, Kaheera, Jegantha)');
-  if (definition?.name === 'Glorfindel, Dauntless Rescuer') report.unsupported.push('Other: the scry trigger\'s modes (must be blocked / one blocker) are not read');   // batch 95 review: compiled to nothing
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
   if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */ && definition?.name !== "Danse Macabre" /* b213B: effects-b213B.js reads its table */) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
@@ -303,7 +314,7 @@ export function analyzeDefinitionSupport(definition) {
   // batch 55 review: a static line about "the chosen player" is not applied (only "At the beginning of the chosen player's …" triggers
   // read card.chosenPlayerId): True-Name Nemesis (protection), Sawhorn Nemesis / Bitter Feud (double damage), Nyxathid, Entropic Specter,
   // Lost Order of Jarkeld, Skyshroud War Beast, Pallimud, Haunting Apparition (P/T), Cursed Rack (hand size). By hand.
-  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^This creature has protection from the chosen player\.$/i.test(l) /* b205B: True-Name Nemesis */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
+  if (!/\b(?:instant|sorcery)\b/i.test(String(definition?.typeLine || definition?.type_line || '')) && String(definition?.oracleText || '').split('\n').some(l => /\bchosen (?:player|players|opponent)\b/i.test(l) && !/^(?:At the beginning of|Whenever|When|As |[IVX]+(?:, [IVX]+)* —)/i.test(l) && !/^This creature gets -1\/-1 for each card in the chosen player's hand\.$/i.test(l) /* b186B: Nyxathid, applied in combat.js */ && !staticB215A(definition, l) /* b215A: Triarch Stalker */ && !/^The chosen player's maximum hand size is four\.$/i.test(l) /* b188C: Cursed Rack, applied in flow.js */ && !/^This creature has protection from the chosen player\.$/i.test(l) /* b205B: True-Name Nemesis */ && !/^Creatures attacking the last chosen player get \+1\/\+0\.$/i.test(l) /* b199A: Beckoning Will-o'-Wisp, combat.js */ && !STATIC_B190A.test(l) /* b190A: applied in combat.js */ && !STATIC_B201A.test(l) /* b201A: combat.js */ && !STATIC_B191B.test(l) /* b191B: Pallimud, combat.js */ && !STATIC_B191C.test(l) /* b191C: applied in combat.js */ && !/^[^"]*:/.test(l)))
     report.unsupported.push('Other: what the chosen player means for this permanent (a static line) is not applied');
   // b115X: b211A: their searches are read now; these other lines of theirs are still not applied, so they stay by hand.
   if (['The World Tree', 'Yasharn, Implacable Earth', 'Sanctum of All'].includes(definition?.name)) report.unsupported.push('Other: a static line of this card is not applied');
@@ -316,7 +327,7 @@ export function analyzeDefinitionSupport(definition) {
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)
   { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot) && !flashKnownB204B(ot) /* b204B */) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
   if (parseActivatedAbilities(definition).some(a => /Activate (?:this ability )?only/i.test(a.text || '') && !activationOnlyB64R(a.text, definition?.name))) report.unsupported.push('Other: an "Activate only …" restriction the game does not check');   // batch 64 review (Desert, Ojer Axonil, Sceptre of Eternal Glory …)
-  if (/\bif you would get one or more poison counters\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: the poison-counter replacement is not applied');
+  if (/\bif you would get one or more poison counters\b/i.test(String(definition?.oracleText || '').replace(/If you would get one or more poison counters, instead you get one poison counter and you can['’]t get additional poison counters this turn\./, '') /* b215C: Melira is applied */)) report.unsupported.push('Other: the poison-counter replacement is not applied');
   if (/\byou draw cards from the bottom of your library\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: "draw cards from the bottom of your library" is not applied');
   if (/\byou may cast the exiled card, and mana of any type can be spent to cast that spell\b/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: casting the exiled card at threshold (Null Summoner) is not applied');   // b177B: the exile pick is read, the threshold cast is not
   for (const t of report.triggers) if (t.supported && MISREAD_B115.some(([tr, fx]) => tr.test(t.trigger || '') && fx.test(t.effect || '') && !/"eventController"/.test(JSON.stringify(compiledOf(t.effect, name))))   /* b120A: "its controller" read as the creature's controller (eventController) is right */) { t.supported = false; t.noAmount = true; t.misread = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }

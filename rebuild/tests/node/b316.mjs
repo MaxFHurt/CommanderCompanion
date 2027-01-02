@@ -401,7 +401,7 @@ run('one blocker', () => {
   for (let i = 0; i < 8; i++) put(t, 0, ROCK, 'graveyard');
   check('Akawalli: with eight permanent cards', oneBlockerB95r(t.game, ak, defOf(t.game, ak), t.P(0)));
   const GLOR = scryfallToDefinition({ name: 'Glorfindel, Dauntless Rescuer', type_line: 'Legendary Creature — Elf Noble', mana_cost: '{2}{G}', oracle_text: 'Whenever you scry, choose one and Glorfindel gets +1/+1 until end of turn.\n• Glorfindel must be blocked this turn if able.\n• Glorfindel can\'t be blocked by more than one creature each combat this turn.', power: '3', toughness: '2', colors: ['G'], color_identity: ['G'], keywords: [], cmc: 3 });
-  check('Glorfindel is by hand', !analyzeDefinitionSupport(GLOR).fullyAutomated);
+  check('Glorfindel reads since batch 105 (both modes and the +1/+1)', analyzeDefinitionSupport(GLOR).fullyAutomated);
 });
 section('batch 97 review: "target unblocked creature" offers only unblocked attackers');
 run('unblocked', () => {

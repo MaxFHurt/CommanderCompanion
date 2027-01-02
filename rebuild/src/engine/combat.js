@@ -1,4 +1,5 @@
 import { combatDamageB214A } from './effects-b214A.js';   // b214A
+import { combatDamageB216B, aloneB216B } from './effects-b216B.js';   // b216B
 import { combatPreventsB204A } from './effects-b204A.js';   // b204A
 import { preventedB211C } from './effects-b211C.js';   // b211C
 import { preventedB195B } from './effects-b195B.js';   // b195B
@@ -39,6 +40,7 @@ import { combatPreventsB121A } from './effects-b121A.js';   // b121A
 import { redirectIdB177C } from './effects-b177C.js';   // b177C
 import { queueRedirectB179B, flushRedirectB179B } from './effects-b179B.js';   // b179B
 import { faceDownBonusB205B } from './effects-b205B.js';   // b205B
+import { poisonGainB215C } from './effects-b215C.js';   // b215C
 const numStat = v => { const m = String(v ?? '').match(/-?\d+/); return m ? Number(m[0]) : 0; };
 function tempEffects(card, kind) { return (card?.temporaryEffects || []).filter(e => e?.kind === kind && e?.enabled !== false); }
 function temporaryPt(card, key) { return tempEffects(card, 'pt').reduce((n, e) => n + Number(e?.[key] || 0), 0); }
@@ -575,7 +577,7 @@ catch (err) {
   console.error('Combat event bridge failed', err);
 } }
 function combatDamageAfterPrevention(game, targetId, amount, sourceId = null) { const dealtB210B = combatPreventB210B(game, targetId, amount, sourceId); noteDamageB210B(game, targetId, sourceId, dealtB210B); return dealtB210B; }   // b210B
-function combatPreventB210B(game, targetId, amount, sourceId) { let left = combatDamageB214A(game, sourceId, Math.max(0, Number(amount || 0))) /* b214A: Impulsive Maneuvers */; if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; if (doomedB210A(game, targetId, left)) return 0; /* b210A */ const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
+function combatPreventB210B(game, targetId, amount, sourceId) { let left = combatDamageB216B(game, sourceId, combatDamageB214A(game, sourceId, Math.max(0, Number(amount || 0)))) /* b214A: Impulsive Maneuvers; b216B: Goblin Psychopath */; if (game.unpreventableTurn === game.turnNumber) return left; if (left > 0 && damageStopped(game, targetId, sourceId)) return 0; if (doomedB210A(game, targetId, left)) return 0; /* b210A */ const owner = game.players.find(p => (p.deck?.battlefield || []).some(c => c.instanceId === targetId)); const card = owner?.deck?.battlefield?.find(c => c.instanceId === targetId); if (left > 0 && Number(card?.counters?.shield || 0) > 0) {
   card.counters.shield = Math.max(0, Number(card.counters.shield) - 1);
   return 0;
 } for (const shield of game.damagePrevention || []) {
@@ -617,7 +619,7 @@ function applyQueue(game, queue, events, onEvent) {
     if (hit.kind === 'player') {
       const target = hit.targetPlayer;
       if (amount > 0 && isInfect(source, sourceDef, game)) {
-        target.poison = Math.max(0, Number(target.poison || 0) + amount);
+        target.poison = Math.max(0, Number(target.poison || 0) + poisonGainB215C(game, target, amount));   // b215C: Melira
         events.push(`${target.displayName} gets ${amount} poison counter${amount === 1 ? '' : 's'} from ${sourceDef?.name || 'an attacker'}.`);
       }
       else if (amount > 0) {
@@ -631,7 +633,7 @@ function applyQueue(game, queue, events, onEvent) {
       if (ink) { try { applyEffects(game, ink.playerId, [{ ...ink.tokenPerDamage, amount: prevented }], { sourceId: null }); events.push(`${target.displayName} creates ${prevented} token${prevented === 1 ? '' : 's'}.`); } catch { /* the tokens are made by hand */ } }
       const tox = amount > 0 ? toxicValue(sourceDef) + grantedToxicB197A(source) : 0;   // b197A: granted toxic
       if (tox > 0) {
-        target.poison = Math.max(0, Number(target.poison || 0) + tox);
+        target.poison = Math.max(0, Number(target.poison || 0) + poisonGainB215C(game, target, tox));   // b215C: Melira
         events.push(`${target.displayName} gets ${tox} poison counter${tox === 1 ? '' : 's'} from toxic.`);
       }
       const cmd = commanderFor(sourcePlayer, source);
@@ -710,9 +712,10 @@ function stateBasedDeaths(game, events, onEvent) {
           continue;
         if (t > 0 && (isIndestructible(c, d, game) || regenerates(game, c)))
           continue;
+        const wasAloneB216B = aloneB216B(game, c.instanceId);   // b216B: Thijarian Witness
         bf.splice(i, 1);
         const exiledInstead = graveyardDestination(game, c) === 'exile';   // before its temporary effects are cleared (Unearth, Suplex)
-        const last = { textBox: c.textBox, counters: { ...(c.counters || {}) }, castMode: c.castMode || null, auraControllers: game.players.flatMap(q => (q.deck?.battlefield || []).filter(a => a.attachedTo === c.instanceId && /\bAura\b/.test(game.cardDefinitions?.[a.definitionId]?.typeLine || '')).map(a => a.controllerId || q.playerId)) };
+        const last = { aloneB216B: wasAloneB216B /* b216B */, textBox: c.textBox, counters: { ...(c.counters || {}) }, castMode: c.castMode || null, auraControllers: game.players.flatMap(q => (q.deck?.battlefield || []).filter(a => a.attachedTo === c.instanceId && /\bAura\b/.test(game.cardDefinitions?.[a.definitionId]?.typeLine || '')).map(a => a.controllerId || q.playerId)) };
         c.zone = 'graveyard';
         c.tapped = false;
         c.damageMarked = 0;

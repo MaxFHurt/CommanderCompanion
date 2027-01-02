@@ -7,6 +7,7 @@
 
 import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { escapeB205A, costLessB205A } from '../engine/effects-b205A.js';   // b205A
+import { escapeB215A, revealHandModeB215A } from '../engine/effects-b215A.js';   // b215A
 import { emblemRetraceB203B, costLessB203B, costMoreB203B } from '../engine/effects-b203B.js';   // b203B
 import { anyTimesCostB201A } from '../engine/effects-b201A.js';   // b201A
 import { costLessB199B } from '../engine/effects-b199B.js';   // b199B
@@ -283,6 +284,8 @@ export function additionalCost(def) {
     return { kind: 'sacrifice', filters: [m[1], m[2]].filter(Boolean).map(x => x.trim().toLowerCase()), label: `Sacrifice a ${[m[1], m[2]].filter(Boolean).join(' or ')}` };
   if (/As an additional cost to cast this spell, sacrifice all creatures you control\./i.test(text)) return { kind: 'sacrifice-all', label: 'Sacrifice all creatures you control' };   // b187C: Soulblast
   if (/As an additional cost to cast this spell, sacrifice any number of creatures\./i.test(text)) return { kind: 'sacrifice-any', label: 'Sacrifice any number of creatures' };   // b210A: Vicious Betrayal
+  if (/As an additional cost to cast this spell, you may sacrifice any number of Spirits\./i.test(text)) return { kind: 'sacrifice-any', subtype: 'Spirit', label: 'Sacrifice any number of Spirits' };   // b215B: Devouring Greed
+  if (/As an additional cost to cast this spell, exile an instant or sorcery card from your graveyard\./i.test(text) && def?.name === 'Draconic Intervention') return { kind: 'exile-gy-b215B', label: 'Exile an instant or sorcery card from your graveyard' };   // b215B
   if (/As an additional cost to cast this spell, discard a card\./i.test(text)) return { kind: 'discard', label: 'Discard a card' };
   if (/As an additional cost to cast this spell, discard X cards(?: at random)?\./i.test(text)) return { kind: 'discard-x', random: /at random\./i.test(text.match(/As an additional cost to cast this spell, discard X cards[^.]*\./i)?.[0] || ''), label: /at random\./i.test(text.match(/As an additional cost to cast this spell, discard X cards[^.]*\./i)?.[0] || '') ? 'Discard X cards at random' : 'Discard X cards' };   // b117B: "at random" (Devastating Dreams)   // Restless Dreams, Nostalgic Dreams: X is the number discarded (build 111)
   // Monstrous Emergence, Close Encounter: choose a creature you control or reveal a creature card from your hand (or a warped one in exile); its power is used by the spell.
@@ -421,9 +424,10 @@ export function castModes(game, player, card, def, base = null) {
     // b117B: Mayhem {cost}: cast from the graveyard for the mayhem cost if you discarded it this turn (it goes to the graveyard again as usual).
     const mayhem = keywordCost(text, 'Mayhem');
     if (mayhem && game.turnTally?.turn === game.turnNumber && (game.turnTally.discardedIds || []).includes(card.instanceId) && card.ownerId === player.playerId) modes.push({ id: 'mayhem', cost: mayhem });
-    const esc = escapeCost(text) || escapeB205A(game, player, card);   // b205A: The Grim Captain's Locker
+    const esc = escapeCost(text) || escapeB205A(game, player, card) || escapeB215A(game, card, def);   // b215A: Confession Dial   // b205A: The Grim Captain's Locker
     if (esc && delveCards(player, card).length >= esc.exile) modes.push({ id: 'escape', cost: esc.cost, escapeExile: esc.exile, exileAfter: /Instant|Sorcery/i.test(def?.typeLine || '') });
   }
+  { const m215 = zone === 'hand' && revealHandModeB215A(game, player, card, def); if (m215) modes.push(m215); }   // b215A: Land Grant
   // Impulse draw: "You may play that card this turn." (and "… without paying its mana cost").
   const permit = zone === 'exile' ? exilePlayPermission(game, player, card) : null;
   // "… and mana of any type can be spent to cast that spell" (Hostage Taker, Gonti, Daxos): coloured symbols are paid as generic.
@@ -526,6 +530,7 @@ export function castOptions(game, player, card, def, { commander = null } = {}) 
     const extra = mode.faceDown ? null : additionalCost(def);
     if (extra?.kind === 'sacrifice' && !(player.deck?.battlefield || []).some(c => extra.filters.some(f => costTypeFitsB206A(defOf(game, c)?.typeLine, f) /* b206A */))) { result.legal = false; result.reasons = [...(result.reasons || []), `You need a ${extra.filters.join(' or ')} to sacrifice.`]; }
     if (extra?.kind === 'reveal-creature' && !(player.deck.hand || []).some(c => c.instanceId !== card.instanceId && (!extra.colorless || !(game.cardDefinitions[c.definitionId]?.colors || []).length) /* b193A */ && /\bCreature\b/.test(String(game.cardDefinitions[c.definitionId]?.typeLine || '').split('\u2014')[0]))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need a creature card in your hand to reveal.']; }   // b191B
+    if (extra?.kind === 'exile-gy-b215B' && !(player.deck.graveyard || []).some(c => c.instanceId !== card.instanceId && /\b(?:Instant|Sorcery)\b/.test(defOf(game, c)?.typeLine || ''))) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need an instant or sorcery card in your graveyard to exile.']; }   // b215B
     if (extra?.kind === 'choose-power' && !choosePowerRows(game, player, card, extra).length) { result.legal = false; result.reasons = [...(result.reasons || []), extra.warped ? 'You need a creature you control or a warped creature card in exile.' : 'You need a creature you control or a creature card in your hand.']; }
     if (extra?.kind === 'discard' && (player.deck?.hand || []).length < 2) { result.legal = false; result.reasons = [...(result.reasons || []), 'You need another card in hand to discard.']; }
     return { ...mode, ...result, legal: mode.faceDown ? result.reasons.length === 0 : result.legal, fullCost: priced.cost, notes: priced.notes };

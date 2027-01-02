@@ -34,6 +34,7 @@ import { withoutConditionalLinesB117C, cantBeBlockedNowB117C, restrictedUnlessB1
 import { blockLimitB202B } from './effects-b202B.js';   // b202B
 import { oneBlockerOnlyB205A, printedMustBeBlockedB205A } from './effects-b205A.js';   // b205A
 import { oneBlockerGrantB206A } from './effects-b206A.js';   // b206A
+import { withoutCowardLineB215A, cowardBlockReasonB215A, menaceB215A } from './effects-b215A.js';   // b215A
 const COLORS = ['W', 'U', 'B', 'R', 'G', 'C'];
 // b191C: "Sacrifice a white creature" costs.
 export const COLOR_CREATURE_B191C = /^(?:white|blue|black|red|green) creature$/;
@@ -436,6 +437,9 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   // b210B: Suffocation
   if (kind !== 'land' && /Cast this spell only if you were dealt damage this turn by a red instant or sorcery spell/i.test(String(definition?.oracleText || '')) && !redSpellHitB210B(game, player?.playerId))
     reasons.push('You were not dealt damage this turn by a red instant or sorcery spell.');
+  // b215B: Mirror Match
+  if (kind !== 'land' && /Cast this spell only during the declare blockers step\./i.test(String(definition?.oracleText || '')) && definition?.name === 'Mirror Match' && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
+    reasons.push('This spell can be cast only during the declare blockers step.');
   // b175A: Flash Foliage "Cast this spell only during combat after blockers are declared."
   if (kind !== 'land' && /Cast this spell only during combat after blockers are declared/i.test(String(definition?.oracleText || '')) && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
     reasons.push('This spell can be cast only during combat after blockers are declared.');
@@ -585,9 +589,10 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
     reasons.push('This creature cannot block this turn.');
   const bt = withoutConditionalLinesB117C(definition), at = withoutConditionalLinesB117C(attackerDefinition);   // b117C: the conditional lines are checked below
   if (game && attacker && (protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition) || fromChosenPlayerB205B(game, attacker, blocker?.controllerId) /* b205B */)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
+  { const why = attacker && cowardBlockReasonB215A(game, nowDef(game, blocker) || definition, attackerDefinition); if (why) reasons.push(why); }   // b215A: Boldwyr Intimidator
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
-  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')) || blocker?.decayedB213C /* b213C: Ghouls' Night Out */)
+  if (/can'?t block/i.test(withoutCowardLineB215A(bt).replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')) || blocker?.decayedB213C /* b213C: Ghouls' Night Out */)
     reasons.push('This creature cannot block.');
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
@@ -724,10 +729,11 @@ export function validateBlockAssignments({ game, defender, assignments = [] } = 
     const attackerOwner = (game.players || []).find(p => (p.deck?.battlefield || []).some(c => c.instanceId === attack.instanceId));
     const attacker = attackerOwner?.deck?.battlefield?.find(c => c.instanceId === attack.instanceId);
     const adef = attacker && printedDef(game, attacker);
-    const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = attackerMinimumBlockers(adef, attacker);
+    const count = (assignments || []).filter(x => x.attackerId === attack.instanceId).length, min = Math.max(attackerMinimumBlockers(adef, attacker), menaceB215A(game, attack) ? 2 : 1);   // b215A: Triarch Stalker
+
     if (count > 0 && count < min)
       reasons.push(`${adef?.name || 'That attacker'} requires at least ${min} blockers.`);
-    if (count > 1 && (oneBlockerOnlyB205A(adef) || oneBlockerGrantB206A(attacker) /* b206A */ || oneBlockerB95r(game, attacker, adef, attackerOwner))) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
+    if (count > 1 && (oneBlockerOnlyB205A(adef) || oneBlockerGrantB206A(attacker) /* b206A */ || oneBlockerB95r(game, attacker, adef, attackerOwner) || (attacker?.temporaryEffects || []).some(e => e?.kind === 'one-blocker-b215A'))) reasons.push(`${adef?.name || 'That attacker'} can't be blocked by more than one creature.`);   // b205A
   }
   if (blockLimitB202B(game, defender, assignments)) reasons.push('You can block with only one creature this combat.');   // b202B: Mirri
   const forced = validateForcedBlockAssignments({ game, defender, assignments });
@@ -846,6 +852,7 @@ export function parseActivatedAbilities(definition) {
     effect = gnostroB209A(effect);   // b209A
     effect = effect.replace(/gain "You may cast this card from your graveyard" until end of turn/, 'gain "You may cast it from your graveyard" until end of turn');   // b212C: Case of the Uneaten Feast is activated from the battlefield (legal.js read the quoted "this card from your graveyard")
     effect = effect.replace(/^Return this card and up to one other target creature card from your graveyard to the battlefield\b/, 'Return this card from your graveyard and up to one other target creature card from your graveyard to the battlefield');   // b213C: Slimefoot and Squee is activated from the graveyard (legal.js looks for "this card from your graveyard")
+    if (/\bExile this card from your hand\b/i.test(cost) && /until this card is cast from exile\. You may cast this card for as long as it remains exiled\.$/i.test(effect)) effect = `${effect} (Exile this card from your hand.)`;   // b216C: legal.js abilityZone reads "this card from your hand"
     [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());

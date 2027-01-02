@@ -110,6 +110,8 @@ function partCheck(p, name) {
   };
   // b206B: Detective's Satchel (triggers.js keeps the types of permanents each player sacrificed this turn)
   if (/^if you've sacrificed an artifact this turn$/i.test(s.replace(/\u2019/g, "'"))) return (g, pl) => (g.turnTally?.sacTypesB141A?.[pl.playerId] || []).includes('Artifact') && g.turnTally.turn === Number(g.turnNumber || 0) ? null : 'Only if you\u2019ve sacrificed an artifact this turn.';
+  if (/^if there are nine or more lands with different names among the basic, sphere, and locus lands you control$/i.test(s))   // b215A: Monument to Perfection
+    return (g, pl) => new Set(mine(pl).map(c => defOf(g, c)).filter(d => { const t = String(d?.typeLine || ''); return /\bLand\b/.test(t) && /\b(?:Basic|Sphere|Locus)\b/.test(t); }).map(d => d.name)).size >= 9 ? null : 'Only with nine or more differently named basic, Sphere, and Locus lands.';
   { const c198 = activationPartB198A(s); if (c198) return c198; }   // b198A
   { const c190 = activationPartB190B(s); if (c190) return c190; }   // b190B
   { const c191 = activationPartB191A(s); if (c191) return c191; }   // b191A: Earthlore

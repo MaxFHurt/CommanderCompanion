@@ -1,3 +1,4 @@
+import { withModalRiderB215A, revealXB215A, openModesB215A } from '../engine/effects-b215A.js';   // b215A
 import { costTypeFitsB206A } from '../engine/effects-b206A.js';   // b206A
 import { evidenceCostB209A } from '../engine/effects-b209A.js';   // b209A
 import { activationIncreaseB198C } from '../engine/effects-b198C.js';   // b198C
@@ -51,7 +52,11 @@ import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
 import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b214B
+import { gatherB215C } from '../engine/effects-b215C.js';   // b215C
+import { gatherB216C } from '../engine/effects-b216C.js';   // b216C
 import { gatherB214C } from '../engine/effects-b214C.js';   // b214C
+import { gatherB215B } from '../engine/effects-b215B.js';   // b215B
+import { gatherB216B } from '../engine/effects-b216B.js';   // b216B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
 import { gatherB213B, costB213B } from '../engine/effects-b213B.js';   // b213B
@@ -642,10 +647,20 @@ function runPlay(game, op, ask) {
     totalPowerB187C = Math.max(0, all.reduce((n, c) => n + effectivePower(c, defOf(game, c), game), 0));
     for (const c of all) altPayOps.push({ op: 'sacrifice', id: c.instanceId });
   } else if (addCost?.kind === 'sacrifice-any') {   // b210A: Vicious Betrayal (how many, for "for each creature sacrificed this way")
-    const rows = player.deck.battlefield.filter(c => /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0])).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
-    const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: 'Sacrifice any number of creatures to cast it.', options: rows, min: 0, max: rows.length }))).filter(Boolean) : [];
+    const subB215B = addCost.subtype;   // b215B: Devouring Greed (any number of Spirits)
+    const rows = player.deck.battlefield.filter(c => (subB215B ? new RegExp(`\\b${subB215B}\\b`).test(String(defOf(game, c)?.typeLine || '').split('\u2014').slice(1).join(' ')) || /\bchangeling\b/i.test(String(defOf(game, c)?.oracleText || '')) : /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]))).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
+    const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Sacrifice any number of ${subB215B ? `${subB215B}s` : 'creatures'} to cast it.`, options: rows, min: 0, max: rows.length }))).filter(Boolean) : [];
     sacCountB210A = picked.length;
     for (const id of picked) altPayOps.push({ op: 'sacrifice', id });
+  } else if (addCost?.kind === 'exile-gy-b215B') {   // b215B: Draconic Intervention (X is the exiled card's mana value)
+    const rows = (player.deck.graveyard || []).filter(c => c.instanceId !== card.instanceId && /\b(?:Instant|Sorcery)\b/.test(defOf(game, c)?.typeLine || ''));
+    if (!rows.length && !force) throw new GameError('You need an instant or sorcery card in your graveyard to exile.');
+    if (rows.length) {
+      const picked = ask('cost:exile-gy', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — additional cost`, prompt: 'Exile an instant or sorcery card from your graveyard.', options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', instanceId: c.instanceId, definitionId: c.definitionId })) }));
+      const row = rows.find(c => c.instanceId === picked) || rows[0];
+      altPayX = Number(defOf(game, row)?.manaValue ?? defOf(game, row)?.cmc ?? 0);
+      altPayOps.push({ op: 'exile', id: row.instanceId });
+    }
   } else if (addCost?.kind === 'choose-power') {
     // The creature chosen (or the creature card revealed) stays where it is; its power is what the spell uses.
     const rows = choosePowerRows(game, player, card, addCost);
@@ -744,10 +759,12 @@ function runPlay(game, op, ask) {
 
   const splicedB201B = [];   // b201B
   // Splice onto Arcane: reveal Arcane-splice cards from hand and pay their splice costs; their effects are added to this spell.
-  if (!permanent && !guided && /\bArcane\b/.test(castDef.typeLine || '') && card.zone === 'hand') {
-    const splicers = player.deck.hand.filter(c => c.instanceId !== card.instanceId).map(c => ({ c, m: String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '').match(/(?:^|\n)\s*Splice onto Arcane ((?:\{[^}]+\})+)/i) })).filter(x => x.m);
+  // b215A: "Splice onto instant or sorcery" (Fell Beast's Shriek) was never offered.
+  const arcaneB215A = /\bArcane\b/.test(castDef.typeLine || '');
+  if (!permanent && !guided && (arcaneB215A || /\b(?:Instant|Sorcery)\b/.test(castDef.typeLine || '')) && card.zone === 'hand') {
+    const splicers = player.deck.hand.filter(c => c.instanceId !== card.instanceId).map(c => ({ c, m: String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '').match(arcaneB215A ? /(?:^|\n)\s*Splice onto (?:Arcane|instant or sorcery) ((?:\{[^}]+\})+)/i : /(?:^|\n)\s*Splice onto instant or sorcery ((?:\{[^}]+\})+)/i) })).filter(x => x.m);
     if (splicers.length) {
-      const picked = [].concat(ask('splice', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — splice onto Arcane`, prompt: 'Reveal any number of cards with splice onto Arcane and pay their splice costs; their effects are added to this spell.',
+      const picked = [].concat(ask('splice', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — splice`, prompt: 'Reveal any number of cards with splice and pay their splice costs; their effects are added to this spell.',
         options: splicers.map(x => ({ id: x.c.instanceId, label: `${defOf(game, x.c)?.name} (${x.m[1]})`, sub: defOf(game, x.c)?.typeLine || '', instanceId: x.c.instanceId, definitionId: x.c.definitionId })), min: 0, max: splicers.length })) || []);
       for (const [n, id] of picked.entries()) {
         const x = splicers.find(y => y.c.instanceId === id);
@@ -1060,8 +1077,8 @@ function runActivate(game, op, ask) {
   // b175B: an activation is replayed from the start after each answer, and its "only once each turn" / "no more than N times" / exhaust marks (set below)
   // were already in place, so the replay refused its own activation ("Only once each turn.") whenever the ability asked anything (a target, a mode).
   // The marks are put back to what they were before this activation first set them; they are set again below.
-  if (op.b175BPrev) { for (const k of ['activatedTurn', 'activatedCount', 'exhaustedB128']) { if (op.b175BPrev[k] === undefined) delete card[k]; else card[k] = op.b175BPrev[k]; } }
-  else op.b175BPrev = { activatedTurn: card.activatedTurn, activatedCount: card.activatedCount, exhaustedB128: card.exhaustedB128 };
+  if (op.b175BPrev) { for (const k of ['activatedTurn', 'activatedCount', 'exhaustedB128', 'chosenModesB215A' /* b215A */]) { if (op.b175BPrev[k] === undefined) delete card[k]; else card[k] = op.b175BPrev[k]; } }
+  else op.b175BPrev = { activatedTurn: card.activatedTurn, activatedCount: card.activatedCount, exhaustedB128: card.exhaustedB128, chosenModesB215A: card.chosenModesB215A /* b215A */ };
   if (String(op.args.abilityId || '').startsWith('special:')) { if (anyPlayer) throw new GameError('That card is not yours to use.'); return runSpecialAction(game, op, ask, player, card, def, force); }
   const ability = parseActivatedAbilities(def).find(a => a.id === op.args.abilityId);
   if (!ability) throw new GameError('That ability is not available.');
@@ -1110,7 +1127,10 @@ function runActivate(game, op, ask) {
   if (ability.modes.length) {
     const max = ability.modeCount === 'two' ? 2 : ability.modeCount === 'three' ? 3 : ability.modeCount === 'one or more' ? ability.modes.length : 1;
     const min = ability.modeCount === 'one or more' ? 1 : max;
-    const picked = ask('modes', () => ({ ...base, kind: 'choose-many', title: `${def.name} — choose`, prompt: 'Choose the mode to use.', min, max, options: ability.modes.map((text, i) => ({ id: i, label: text })) }));
+    const open = openModesB215A(def, card, ability);   // b215A: Three Bowls of Porridge
+    if (open && !open.length && !force) throw new GameError('Every mode has already been chosen.');
+    const picked = ask('modes', () => ({ ...base, kind: 'choose-many', title: `${def.name} — choose`, prompt: 'Choose the mode to use.', min, max, options: ability.modes.map((text, i) => ({ id: i, label: text })).filter(o => !open || !open.length || open.includes(o.id)) }));
+    if (open) card.chosenModesB215A = [...(card.chosenModesB215A || []), ...picked];
     effectText = picked.map(i => ability.modes[i]).join('\n');
   }
   const bindings = { sourceId: card.instanceId };
@@ -1121,6 +1141,8 @@ function runActivate(game, op, ask) {
   if (/discards a card for each charge counter on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b164A: Shrine of Limitless Power (the artifact is sacrificed as a cost)
   if (/mana value equal to the number of charge counters on (?:this artifact|this permanent)/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.charge || 0));   // b152C: Aether Vial (the hand-card requirement reads X)
   const xInCost = /\{X\}/i.test(ability.cost);
+  { const most = revealXB215A(game, player, def, ability);   // b215A: Martyr of Sands "Reveal X white cards from your hand"
+    if (most !== null) bindings.X = Math.max(0, Math.min(most, Number(ask('b215A:reveal-x', () => ({ ...base, kind: 'number', title: `${def.name} — reveal X white cards`, prompt: 'Choose X: you reveal that many white cards from your hand.', min: 0, max: most })))) || 0); }
   const xIsSacrificed = /Sacrifice an? [a-z ]+? with mana value X\b/i.test(ability.cost || '');   // Scrap Welder: X is the sacrificed card's mana value, not chosen
   const xIsDiscarded = /Discard an? [a-z ]*?card with mana value X\b/i.test(ability.cost || '');   // Kozilek, the Great Distortion: X is the discarded card's mana value (build 111)
   if (/Destroy up to X target lands, where X is the number of verse counters on this enchantment/i.test(String(effectText || ''))) bindings.X = Math.max(0, Number(card.counters?.verse || 0));   // b209C: Rumbling Crescendo (sacrificed as a cost)
@@ -1135,7 +1157,7 @@ function runActivate(game, op, ask) {
     const pid = opps.length === 1 ? opps[0].playerId : ask('b199C:x-hand', () => ({ ...base, kind: 'choose-one', title: `${def.name} — choose an opponent`, prompt: 'X is the number of cards in that opponent\u2019s hand.', options: opps.map(p => ({ id: p.playerId, label: p.displayName, sub: `${(p.deck.hand || []).length} card(s): you pay {${(p.deck.hand || []).length}}` })) }));
     bindings.X = (playerById(game, pid)?.deck.hand || []).length;
   }
-  else if (ability.hasX && !xIsSacrificed && !xIsDiscarded && !/X is the number of pin counters on this artifact/i.test(String(effectText || ''))) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
+  else if (ability.hasX && revealXB215A(game, player, def, ability) === null /* b215A: asked above */ && !xIsSacrificed && !xIsDiscarded && !/X is the number of pin counters on this artifact/i.test(String(effectText || ''))) bindings.X = ask('x', () => ({ ...base, kind: 'number', title: `${def.name} — choose X`, prompt: rmXm ? `Choose the value of X: you remove that many ${rmXm[1]} counters.` : 'Choose the value of X.', min: /\bX can['’]t be 0\b/i.test(String(ability.text || '')) ? 1 : 0, max: rmXHave }));   // b180B: "X can't be 0" (Lair of the Hydra)
 
   const costMoveIds = [];
   if (fromZone === 'hand' && /\bDiscard this card\b/i.test(ability.cost || '')) costMoveIds.push(card.instanceId);   // Channel: "Discard this card" is the cost
@@ -1188,6 +1210,7 @@ function runActivate(game, op, ask) {
     }
   }
   if (fromZone === 'graveyard' && /\bExile this card from your graveyard\b/i.test(ability.cost || '')) costExileIds.push(card.instanceId);   // the card exiles itself as the cost
+  if (fromZone === 'hand' && /\bExile this card from your hand\b/i.test(ability.cost || '')) costExileIds.push(card.instanceId);   // b216C: Masked Bandits
   // "Exile a creature card from your graveyard" as the cost (Necropolis): "the exiled card" is that card.
   const exGrave = String(ability.cost || '').match(/Exile an? ([a-z ]*?)card from your graveyard/i);
   if (exGrave) {
@@ -1684,7 +1707,7 @@ function runTrigger(game, op, ask) {
     text = trigger.modal.modes[modeIndex];
     queueTriggers(game, { type: 'dilemma', controllerId: player.playerId, sourceId: trigger.sourceId || null });   // b115C: "Whenever you face a dilemma"
     const result = compileFor(text, name);
-    compiled = result.compiled; optional = result.optional;
+    compiled = withModalRiderB215A(name, trigger, result.compiled, compileFor); optional = result.optional;   // b215A: Glorfindel's +1/+1
   } else if (!compiled?.supported) {
     const result = compileFor(trigger.effectText, name);
     if (result.compiled.supported) { compiled = result.compiled; optional = result.optional; }
@@ -1962,7 +1985,11 @@ function runResolve(game, op, ask) {
   gatherB212C(game, top, player, bindings, ask);   // b212C
   gatherB213C(game, top, player, bindings, ask);   // b213C
   gatherB214B(game, top, player, bindings, ask);   // b214B
+  gatherB215C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b215C
+  gatherB216C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b216C
   gatherB214C(game, top, player, bindings, ask);   // b214C
+  gatherB215B(game, top, player, bindings, ask);   // b215B
+  gatherB216B(game, top, player, bindings, ask);   // b216B
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves

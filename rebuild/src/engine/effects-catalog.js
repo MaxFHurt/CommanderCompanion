@@ -92,6 +92,7 @@ import { compileB49Clause, compileB49Sequence, applyB49, gatherB49 } from './eff
 import { gatherB123A } from './effects-b123A.js';   // b123A
 import { compileB101Clause, compileB101Sequence, applyB101, gatherB101 } from './effects-b101.js';
 import { compileB110Clause, compileB110Sequence, applyB110, gatherB110 } from './effects-b110.js';
+import { poisonGainB215C } from './effects-b215C.js';   // b215C
 
 // Regular expressions built from a card's name are made once and kept (building them is the slow part of compiling).
 const RX_CACHE = new Map();
@@ -895,9 +896,10 @@ export function applyCatalogEffect(game, controllerId, effect, bindings, notes) 
       const players = effect.playerBind ? [playerById(game, bindings[effect.playerBind])].filter(Boolean) : H.targetPlayers(game, controllerId, effect.scope || 'you', null);
       const n = resolveAmount(game, controllerId, effect.amount, bindings);
       for (const p of players) {
-        if (effect.counter === 'poison') p.poison = Number(p.poison || 0) + n;
+        const got = effect.counter === 'poison' ? poisonGainB215C(game, p, n) : n;   // b215C: Melira
+        if (effect.counter === 'poison') p.poison = Number(p.poison || 0) + got;
         else { p.counters = p.counters || {}; p.counters[effect.counter] = Number(p.counters[effect.counter] || 0) + n; if (effect.counter === 'energy' && n > 0) emit({ type: 'energy-gained', playerId: p.playerId, controllerId, amount: n }); }   // b116C
-        notes.push(`${p.displayName} gets ${n} ${effect.counter} counter${n === 1 ? '' : 's'}.`);
+        notes.push(`${p.displayName} gets ${got} ${effect.counter} counter${got === 1 ? '' : 's'}.`);
       }
       return true;
     }
@@ -1626,6 +1628,10 @@ export function exilePlayPermission(game, player, card) {
   if (card?.zone === 'exile' && card.exiledBy) {
     const src = (player.deck?.battlefield || []).find(x => x.instanceId === card.exiledBy && (x.linkedExile || []).includes(card.instanceId));
     if (src && STATIC_LINKED_PLAY.test(String(definitionFor(game, src)?.oracleText || '').replace(/\([^()]*\)/g, ''))) return { playerId: player.playerId, until: 'static', castOnly: false, free: false, static: true };
+    // b216C: Rona "You may cast spells …" (spells only); Pick Up the Pace "You may play cards … as long as you attacked this turn."
+    const txt = src ? String(definitionFor(game, src)?.oracleText || '') : '';
+    if (/(?:^|\n)You may cast spells from among cards exiled with Rona\./.test(txt)) return { playerId: player.playerId, until: 'static', castOnly: true, free: false, static: true };
+    if (/(?:^|\n)You may play cards exiled with this enchantment as long as you attacked this turn\./.test(txt) && game.turnTally?.turn === Number(game.turnNumber || 0) && game.turnTally.attacked?.[player.playerId]?.length) return { playerId: player.playerId, until: 'static', castOnly: false, free: false, static: true };
   }
   return null;
 }

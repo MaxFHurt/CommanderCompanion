@@ -5,6 +5,7 @@
 //  Leyline of the Void). Effects that don't match these shapes are left to the players.
 
 import { extraCountersB209A } from './effects-b209A.js';   // b209A
+import { counterPlusB215C } from './effects-b215C.js';   // b215C
 import { printedDef, withOverlay } from './overlay.js';
 import { exileDiesB161A } from './effects-b161A.js';   // b161A
 const strip = text => String(text || '').replace(/\([^()]*\)/g, '');
@@ -50,6 +51,7 @@ export function counterCount(game, controllerId, counter, count, { creature = tr
     if (plusOne && creature && /If one or more \+1\/\+1 counters would be put on a creature (?:or Vehicle )?you control, that many plus one/i.test(text)) n += 1;
   }
   if (plusOne && creature) n += extraCountersB209A(game, controllerId);   // b209A: Prairie Dog
+  n += counterPlusB215C(game, controllerId);   // b215C: Brad Boimler (every kind of counter)
   return n;
 }
 
