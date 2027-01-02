@@ -55,6 +55,7 @@ import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b2
 import { gatherB215C } from '../engine/effects-b215C.js';   // b215C
 import { gatherB217A } from '../engine/effects-b217A.js';   // b217A
 import { gatherB216C } from '../engine/effects-b216C.js';   // b216C
+import { gatherB217B } from '../engine/effects-b217B.js';   // b217B
 import { gatherB214C } from '../engine/effects-b214C.js';   // b214C
 import { gatherB215B } from '../engine/effects-b215B.js';   // b215B
 import { gatherB216B } from '../engine/effects-b216B.js';   // b216B
@@ -1272,6 +1273,14 @@ function runActivate(game, op, ask) {
     const picked = rows.length ? ask('cost:exile-any', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: `Choose any number of ${words ? `${words} ` : ''}cards in your graveyard to exile.`, min: 0, max: rows.length, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Your graveyard', instanceId: c.instanceId, definitionId: c.definitionId })) })) : [];
     costExileIds.push(...(picked || [])); bindings.costCount = (picked || []).length;
   }
+  // b217B: Sword of the Ages, "Sacrifice this artifact and any number of creatures you control": their power is counted first.
+  if (/Sacrifice this artifact and any number of creatures you control$/i.test(String(ability.cost || '')) && ability.sacrificesSelf) {
+    const rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]));
+    const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ ...base, kind: 'choose-many', title: `${def.name} — pay cost`, prompt: 'Choose any number of creatures you control to sacrifice.', min: 0, max: rows.length, options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: 'Battlefield', instanceId: c.instanceId, definitionId: c.definitionId })) })) || []).filter(id => rows.some(c => c.instanceId === id)) : [];
+    bindings.powerB217B = Math.max(0, picked.reduce((n, id) => { const c = rows.find(x => x.instanceId === id); return n + effectivePower(c, defOf(game, c), game); }, 0));
+    bindings.idsB217B = picked;
+    costMoveIds.push(...picked);
+  }
   const anySac = String(ability.cost || '').match(/Sacrifice (?:this [a-z]+|~) and any number of other ([a-z -]*?)creatures?/i);
   if (anySac && ability.sacrificesSelf) {
     const words = `${anySac[1].trim().toLowerCase()} creature`, rows = player.deck.battlefield.filter(c => c.instanceId !== card.instanceId && cardFitsWords(defOf(game, c), words));
@@ -1998,6 +2007,7 @@ function runResolve(game, op, ask) {
   gatherB214B(game, top, player, bindings, ask);   // b214B
   gatherB215C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b215C
   gatherB216C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b216C
+  gatherB217B(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b217B
   gatherB214C(game, top, player, bindings, ask);   // b214C
   gatherB215B(game, top, player, bindings, ask);   // b215B
   gatherB216B(game, top, player, bindings, ask);   // b216B

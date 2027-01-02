@@ -240,6 +240,7 @@ export function staticAbilitySupport(definition) {
     if (staticB205B(line)) { rows.push({ text: line, supported: true, family: 'b205B-static' }); continue; }   // b205B
     if (staticB198C(line)) { rows.push({ text: line, supported: true, family: 'attack-tax' }); continue; }   // b198C: effects-b198C.js
     if (DISCARD_LINE_B209A.test(line) || (definition?.name === 'Nullhide Ferox' && line === "You can't cast noncreature spells.")) { rows.push({ text: line, supported: true, family: 'b209A-static' }); continue; }   // b209A
+    if (/^You control enchanted Equipment\.?$/i.test(line)) { rows.push({ text: line, supported: true, family: 'control' }); continue; }   // b217B: combat.js auraControlB80 (Carry Away)
     if (kickerPairB203C(line)) { rows.push({ text: line, supported: true, family: 'keyword/kicker' }); continue; }   // b203C: casting.js extraCosts
     // Rules text that changes permissions/restrictions may still require rule-specific support.
     rows.push({ text: line, supported: false, family: 'static/permission', guidedFallback: true });
