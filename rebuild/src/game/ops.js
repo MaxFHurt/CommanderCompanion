@@ -36,6 +36,7 @@ import { entryBonusB185A } from '../engine/effects-b185A.js';   // b185A
 import { compileEffectText, parseCondition, checkCondition, conditionHolds, interveningIfFails } from '../engine/effects.js';
 import { copyableDef } from '../engine/effects.js';   // b181B
 import { applyEffects } from '../engine/effects.js';   // b202A
+import { resolveAmount as resolveAmountB103r } from '../engine/effects.js';   // batch 103 review
 import { exileGraveyardB160C } from '../engine/effects-b160C.js';   // b160C
 import { availableModalTriggerModes, recordModalTriggerModeChoice, queueTriggers } from '../engine/triggers.js';
 import { CREATURE_TYPES } from '../data/creature-types.js';
@@ -48,8 +49,12 @@ import { gatherRequirements, splitRequirements, NoLegalChoice } from './requirem
 import { gatherPaidB189B } from '../engine/effects-b189B.js';   // b189B
 import { gatherB211C } from '../engine/effects-b211C.js';   // b211C
 import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
+import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
+import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b214B
+import { gatherB214C } from '../engine/effects-b214C.js';   // b214C
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
+import { gatherB213B, costB213B } from '../engine/effects-b213B.js';   // b213B
 import { gatherB208B } from '../engine/effects-b208B.js';   // b208B
 import { gatherB209C } from '../engine/effects-b209C.js';   // b209C
 import { gatherB210A } from '../engine/effects-b210A.js';   // b210A
@@ -65,6 +70,7 @@ import { gatherB191A, tapCostB191A, castReqsB191A } from '../engine/effects-b191
 import { tapCostB200C, tappedB200C } from '../engine/effects-b200C.js';   // b200C
 import { gatherB192A } from '../engine/effects-b192A.js';   // b192A
 import { gatherB193A } from '../engine/effects-b193A.js';   // b193A
+import { gatherB213A } from '../engine/effects-b213A.js';   // b213A
 import { gatherB194A } from '../engine/effects-b194A.js';   // b194A
 import { gatherB195A } from '../engine/effects-b195A.js';   // b195A
 import { gatherB196A } from '../engine/effects-b196A.js';   // b196A
@@ -198,7 +204,7 @@ function announceTargets(game, player, reqs, bindings, sourceId, kind) {
     if (spell && spell.controllerId !== player.playerId) crime = true;
     if (spell && spell.kind === 'spell') queueTriggers(game, { type: 'spell-becomes-target', sourceId: spell.card?.instanceId || id, stackId: id, definitionId: spell.card?.definitionId || spell.sourceDefinitionId, controllerId: spell.controllerId, byPlayerId: player.playerId, bySourceId: sourceId, byKind: kind });   // b127C: Surrak, Elusive Hunter (a spell on the stack was targeted)
   }
-  if (kind === 'spell' && ids.length) queueTriggers(game, { type: 'spell-targeted', sourceId, controllerId: player.playerId, playerId: player.playerId, targetIds: [...new Set(ids.filter(x => typeof x === 'string'))] });   // b121C: "Whenever an opponent casts a spell that targets you or a creature you control"
+  if (kind === 'spell' && ids.length) queueTriggers(game, { type: 'spell-targeted', sourceId, controllerId: player.playerId, playerId: player.playerId, targetIds: [...new Set(ids.filter(x => typeof x === 'string'))], amount: new Set(ids.filter(x => typeof x === 'string')).size /* b213A: Voracious Bibliophile */ });   // b121C: "Whenever an opponent casts a spell that targets you or a creature you control"
   if (crime) queueTriggers(game, { type: 'crime', playerId: player.playerId, controllerId: player.playerId, sourceId });
 }
 
@@ -597,6 +603,7 @@ function runPlay(game, op, ask) {
       if (sac) emergeToughnessB198A = Number(effectiveToughness(sac, defOf(game, sac), game)) || 0;   // b198A
     }
   }
+  if (mode.payLifeB213C) lifeForCost += Number(mode.payLifeB213C);   // b213C: Inside Information
   if (mode.altLife) lifeForCost += Number(mode.altLife);
   let beamB190B = null;
   if (mode.returnCreature) {   // b190B: Beam me up, a creature you control is returned to its owner's hand
@@ -687,6 +694,7 @@ function runPlay(game, op, ask) {
       const both = (modal.commanderBoth && controlsACommander(game, player)) || (!!modal.bothCond && checkCondition(game, player.playerId, modal.bothCond, {}) === true /* b157C: Soul Transfer, See Double */);
       const min = modal.bothIfPaidB207B && blightB207B ? 2 : count;   // b207B: Pyrrhic Strike
       let max = modal.bothIfPaidB207B && blightB207B ? 2 : modal.oneOrMore ? modal.modes.length : both ? Math.min(2, modal.modes.length) : count;
+      if (modal.moreCondB213C && checkCondition(game, player.playerId, modal.moreCondB213C, {}) === true) max = modal.modes.length;   // b213C: Let's Play a Game
       // Entwine: pay the entwine cost to choose all modes.
       let entwined = false;
       if (extras.entwine && !modal.repeat) {
@@ -756,6 +764,7 @@ function runPlay(game, op, ask) {
       if (picked.length && !affordable(extraCost)) throw new GameError('You can’t pay all of those splice costs.');
     }
   }
+  if (def.name === "Avacyn's Judgment" && mode.id !== 'madness') altPayX = 2;   // b214A: 2 damage, unless the madness cost (with its own X) was paid
   const bindings = addCost?.kind === 'life-x' ? { X: lifeForCost } : altPayX != null ? { X: altPayX } : {};
   if (blightB207B) bindings.blightedB207B = true;
   if (splicedB201B.length) bindings.splicedB201B = splicedB201B;   // b201B
@@ -782,6 +791,7 @@ function runPlay(game, op, ask) {
   const guidedPicks = guided ? guidedTargets(game, player, castDef, guided.oracleText || castDef.oracleText, bindings, ask) : [];
   if (guided) guided.targets = guidedPicks;
   try {
+    if (def.name === 'Delirium' && game.activePlayerId !== player.playerId) bindings.eventPlayer = game.activePlayerId;   // b214B: "that player" is whose turn it is
     gatherRequirements(game, { player, sourceName: def.name, source: sourceOf(castDef, player.playerId), cancellable: true }, cast, bindings, ask, 'cast');
   } catch (error) {
     if (error instanceof NoLegalChoice) throw new GameError(error.message);
@@ -1348,7 +1358,7 @@ function runActivate(game, op, ask) {
     if (!options.length) throw new GameError('This ability cannot make any mana right now.');
     let color = op.args.color && options.includes(op.args.color) ? op.args.color : null;
     if (!color) color = options.length === 1 ? options[0] : ask('mana', () => ({ ...base, kind: 'choose-one', title: `${def.name} — mana`, prompt: 'Choose the mana to add.', options: options.map(c => ({ id: c, label: COLOR_NAMES[c], mana: c })) }));
-    const baseAmount = manaAmountForAbility(ability, { game, player, card, color });
+    const baseAmount = /^Add X mana of any one color, where X is your life total\.?$/i.test(String(ability.effect || '')) ? Math.max(0, Number(player.life || 0)) : manaAmountForAbility(ability, { game, player, card, color });   // b213B: Sanctum of the Sun (it made one mana)
     const ex = ability.requiresTap ? manaExtras(game, card, color, baseAmount) : { amount: baseAmount, fixed: [], any: 0 };   // Mana Reflection, Wild Growth …
     const amount = ex.amount;
     if (ex.fixed.length || ex.any) {
@@ -1601,6 +1611,7 @@ export function triggerBindings(game, trigger) {
   const ev = trigger.event || {};
   // Who caused this trigger and by how much: "that player", "that much life".
   const bindings = { sourceId: trigger.sourceId, eventPlayer: ev.playerId || ev.controllerId || null, eventAmount: Number(ev.amount || 0), eventLast: ev.last || null, eventCard: ev.sourceId || trigger.sourceId, eventLinked: ev.sourceId && ev.sourceId === trigger.sourceId ? (ev.last?.linkedExile || null) : null, eventStackId: ev.stackId || null, eventManaValue: Number(ev.manaValue || 0), eventCounters: ev.last?.counters || null, eventDamage: Number(ev.last?.damage || 0), eventManaSpent: ev.manaSpent ?? null, eventManaFrom: ev.manaFrom || [], eventDefender: ev.defenderId || null, eventAttacks: ev.attacks || null, eventAuraControllers: ev.auraControllers || [], eventTypeLine: ev.typeLine || '', eventToken: !!ev.token, eventLooked: Number(ev.looked || 0) /* b194A: Elrond */ };
+  if (/if that creature was dealt excess damage this turn, that creature's controller/i.test(String(trigger.abilityText || trigger.effectText || ''))) { bindings.b214Athat = ev.targetId || null; bindings.eventPlayer = ev.targetCtrlB188C || null; }   // b214A: Maarika: "that creature" is the one damaged
   if (ev.castXB181B !== undefined) bindings.castXB181B = ev.castXB181B;   // b181B
   if (ev.type === 'damage-permanent' || ev.type === 'combat-damage-creature') { bindings.damagedB188C = ev.targetId; bindings.damagedCtrlB188C = ev.targetCtrlB188C || null; }   // b188C: Spiteful Shadows
   if (ev.byPlayerId) bindings.byPlayerB188C = ev.byPlayerId;   // b188C: Fractured Loyalty
@@ -1630,6 +1641,7 @@ export function triggerBindings(game, trigger) {
   bindings.defendingPlayer = ev.defenderId || (game.combatState?.attackers || []).find(a => a.instanceId === (ev.sourceId || trigger.sourceId))?.defenderId || null;
   bindings.thatCard = other || (/damage/.test(ev.type || '') && ev.targetId && ev.targetId !== trigger.sourceId ? ev.targetId : null) || bindings.eventCard;
   if (ev.type === 'blocks' && ev.attackerId && /^(?:When|Whenever) (?:a|an|another|each) .+? becomes blocked\b(?! by)/i.test(String(trigger.abilityText || trigger.effectText || ''))) bindings.eventCard = bindings.thatCard = ev.attackerId;   // b136B: She-Hulk "that Hero" is the creature that became blocked
+  bindingsB214B(ev, bindings);   // b214B: Captain Marvel's counter kind
   bindingsB124C(ev, trigger.abilityText || trigger.effectText, bindings, game);   // b124C: Termination Facilitator, Liliana's Talent, Tetsuko Umezawa
   bindingsB125C(ev, trigger.abilityText || trigger.effectText, bindings, trigger);   // b125C: Bloodfeather Phoenix
   bindingsB205A(ev, trigger.abilityText || trigger.effectText, bindings);   // b205A: Heroic Feast
@@ -1871,10 +1883,15 @@ function runResolve(game, op, ask) {
     if (pay === 'pay' && can) { commit(game, { type: 'pay-mana', playerId: payer.playerId, payment: [], lifeCost: n, label: `${payer.displayName} pays ${n} life.` }); bindings.unlessPaid = true; }
   } else if (unless && payer && !payer.eliminated) {
     let cost = unless.cost;
+    if (unless.b213Bdragon || unless.b213Bgraveyard) cost = costB213B(game, unless, bindings, top.controllerId || player.playerId);   // b213B: Dispelling Exhale, Swallowed by Leviathan
     if (unless.b187ChostMv) cost = hostCostB187C(game, bindings.sourceId);   // b187C: Soul Tithe
     if (unless.b190Bcounter) cost = `{${Number((game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId)?.counters?.[unless.b190Bcounter] || 0)}}`;   // b190B: Energy Vortex
     if (unless.b189Cscent) cost = `{${(bindings.revealedB189C || []).length}}`;   // b189C: Scent of Brine, Brine Seer
-    if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
+    // batch 103 review: "unless its controller pays {1} for each …" (Spell Stutter, Rune Snag): the count is a set-x effect that runs
+    // only on resolution, after this payment is asked, so the cost read {0} and the spell was never countered. Count it now.
+    const setXB103r = unless.xFromPower ? (() => { const fx = top.effects || [], i = fx.indexOf(unless); return fx.slice(0, i < 0 ? 0 : i).reverse().find(e => e.kind === 'set-x'); })() : null;
+    if (setXB103r) { const n = Math.max(0, Number(resolveAmountB103r(game, top.controllerId || player.playerId, setXB103r.amount, bindings)) || 0); cost = `{${n}}`; bindings.X = n; }
+    else if (unless.xFromPower && top.kind === 'spell' && bindings.X != null) cost = `{${Math.max(0, Number(bindings.X) || 0)}}`;   // b155B: Power Sink's {X} is the X paid for the spell, not a power
     else if (unless.xFromPower) {
       const src = (game.players || []).flatMap(p => p.deck.battlefield || []).find(c => c.instanceId === bindings.sourceId);
       cost = `{${Math.max(0, Number(src ? effectivePower(src, defOf(game, src), game) : 0))}}`;
@@ -1941,13 +1958,18 @@ function runResolve(game, op, ask) {
   gatherPaidB189B(game, top, player, bindings, ask, { option: c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', sub: defOf(game, c)?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }) });   // b189B
   gatherB190A(game, top, player, bindings, ask);   // b190A: choices made as it resolves
   gatherB212B(game, top, player, bindings, ask);   // b212B
+  gatherB213B(game, top, player, bindings, ask);   // b213B
   gatherB212C(game, top, player, bindings, ask);   // b212C
+  gatherB213C(game, top, player, bindings, ask);   // b213C
+  gatherB214B(game, top, player, bindings, ask);   // b214B
+  gatherB214C(game, top, player, bindings, ask);   // b214C
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
   gatherB192A(game, top, player, bindings, ask);   // b192A: choices made as it resolves
   gatherB200A(game, top, player, bindings, ask);   // b200A: Mist of Stagnation
   gatherB193A(game, top, player, bindings, ask);   // b193A: choices made as it resolves
+  gatherB213A(game, top, player, bindings, ask);   // b213A: choices made as it resolves
   gatherB194A(game, top, player, bindings, ask);   // b194A: choices made as it resolves
   gatherB195A(game, top, player, bindings, ask);   // b195A: choices made as it resolves
   gatherB196A(game, top, player, bindings, ask, { planMana: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), pay: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b196A

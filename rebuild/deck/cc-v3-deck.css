@@ -360,6 +360,7 @@ h1, h2, h3 { text-transform: uppercase; letter-spacing: 0.06em; }
 /* The Decklist uses the whole screen (owner, 27 Dec: "utilize the screen fully"): what can be read about the deck is folded, side
    by side; search and the drop-downs share a row; the cards run in two or three columns where the pane is wide enough. */
 .dname { gap: 6px 12px; } .dstat { margin: 0; white-space: nowrap; }
+@media (max-width: 500px) { .dstat { letter-spacing: .04em; white-space: normal; } } /* size, creatures and price on a 320 px phone */
 .dfolds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 6px 10px; align-items: start; }
 .dfolds > details[open] { grid-column: 1 / -1; }
 .dfind { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: end; }

@@ -1,4 +1,8 @@
+import { excessB214A, DONAL_TRIGGER_B214A, donalFitsB214A, triggerB214A } from './effects-b214A.js';   // b214A
+import { effectiveToughness, cardHasKeyword } from './combat.js';   // b214A
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
+import { dueB214C } from './effects-b214C.js';   // b214C
+import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
 import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { noteB204C } from './cases-b204C.js';   // b204C
 import { triggerMatchB199B, noteAttackB199B } from './effects-b199B.js';   // b199B
@@ -42,6 +46,8 @@ import { b125cTriggerMatch, WORDING_B125C, PROBE_EVENTS_FAST_B125C, PROBE_VARIAN
 import { b124cTriggerMatch, WORDING_B124C, PROBE_EVENTS_FAST_B124C, PROBE_VARIANTS_B124C } from './effects-b124C.js';   // b124C
 import { b123cTriggerMatch, PROBE_EVENTS_B123C, normalizeTriggerB123C } from './effects-b123C.js';   // b123C
 import { b122cTriggerMatch, noteB122C, PROBE_EVENTS_B122C, PROBE_VARIANTS_B122C, WORDING_B122C, PROBE_EVENTS_FAST_B122C } from './effects-b122C.js';   // b122C
+import { highestRollB213B } from './effects-b213B.js';   // b213B
+import { noteDamageB214B, triggerMatchB214B, triggerKnownB214B } from './effects-b214B.js';   // b214B
 import { b121cTriggerMatch, noteB121C, stateTriggerSpecB121C, PROBE_EVENTS_B121C, PROBE_VARIANTS_B121C, WORDING_B121C, PROBE_EVENTS_FAST_B121C } from './effects-b121C.js';   // b121C
 import { noteB144A } from './effects-b144A.js';   // b144A
 import { noteB163C } from './effects-b163C.js';   // b163C
@@ -166,7 +172,7 @@ export function parseTriggeredAbilities(definition) {
     out.push(current);
   // The trigger ends at the first comma that does not continue a list ("Whenever you cast an Aura, Equipment, or Vehicle spell, …").
   const triggerComma = line => { const pairs = line.indexOf(', or casts their second spell each turn,'); if (pairs >= 0) return pairs + ', or casts their second spell each turn'.length; let at = line.indexOf(','); /* b118A: a list of exclusions ("a noncreature, nonland card") does not end the trigger */ for (const nm of String(definition?.name || '').split(' // ')) { const ni = nm.includes(',') ? line.indexOf(nm) : -1; if (ni >= 0 && ni < at && ni + nm.length > at) at = line.indexOf(',', ni + nm.length); }   /* build 110: a comma inside the card's own name ("Whenever Cecily, Haunted Mage attacks") does not end the trigger */ while (at >= 0 && !/\b(?:spells?|enters|dies|attacks)$/i.test(line.slice(0, at)) && (/^\s*(?:(?:or|and|and\/or)\s|[A-Za-z-]+,)/.test(line.slice(at + 1)) || (/\bnon[a-z]+$/i.test(line.slice(0, at)) && /^\s*non-?[a-z]+ /i.test(line.slice(at + 1))) || (/\bmana value \d+(?:, \d+)*$/i.test(line.slice(0, at)) && /^\s*\d+(?:,|\s+or\b)/i.test(line.slice(at + 1))))) at = line.indexOf(',', at + 1); return at; };   /* b130B: "mana value 4, 5, or 6," is one list */
-  return out.map((line, index) => { const comma = triggerComma(line); const trigger = comma >= 0 ? line.slice(0, comma).trim() : line; const rawEffect = comma >= 0 ? line.slice(comma + 1).trim() : ''; const oncePerTurn = /this ability triggers only once each turn/i.test(rawEffect) || (/do this only once each turn/i.test(rawEffect) && !/^look at the top card of your library\. you may cast that card without paying its mana cost\./i.test(rawEffect) && !/^you may discover X, where X is that creature's toughness\./i.test(rawEffect) /* b192B: Pantlaza too */ && !/^you may copy it, except the copy isn't legendary\./i.test(rawEffect) /* b204A: Iron Man counts the use itself */ /* b192B: Planetarium may decline and use it later; effects-b192B.js counts the use */) || /for the first time each turn/i.test(trigger) /* b192B below */; const effect = rewriteTriggerEffectB139C(trigger, rewriteTriggerEffectB138C(trigger, rewriteTriggerEffectB137C(trigger, rawEffect.replace(/(?:^|\n)this ability triggers only once each turn\.?/ig, '').replace(/\s*Do this only once each turn\.?\s*$/i, '')    .trim())));  /* b139C */ /* b138C: Vrestin "each of them" */ /* b137C: "they" after "one or more creatures you control attack" */ const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim()); const uniquePerTurn = /choose one that (?:hasn[’']t|has not) been chosen this turn/i.test(effect); return { id: `trigger-${index}`, text: line, trigger, effect, modes, uniquePerTurn, oncePerTurn }; });
+  return out.map((line, index) => { const comma = triggerComma(line); const trigger = comma >= 0 ? line.slice(0, comma).trim() : line; const rawEffect = comma >= 0 ? line.slice(comma + 1).trim() : ''; const oncePerTurn = /this ability triggers only once each turn/i.test(rawEffect) || (/do this only once each turn/i.test(rawEffect) && !/^look at the top card of your library\. you may cast that card without paying its mana cost\./i.test(rawEffect) && !/^you may discover X, where X is that creature's toughness\./i.test(rawEffect) /* b192B: Pantlaza too */ && !/^you may copy it, except the copy isn't legendary\./i.test(rawEffect) /* b204A: Iron Man counts the use itself */ && !/^you may copy it, except the copy is a 1\/1 Spirit/i.test(rawEffect) /* b214A: Donal too */ /* b192B: Planetarium may decline and use it later; effects-b192B.js counts the use */) || /for the first time each turn/i.test(trigger) /* b192B below */; const effect = rewriteTriggerEffectB139C(trigger, rewriteTriggerEffectB138C(trigger, rewriteTriggerEffectB137C(trigger, rawEffect.replace(/(?:^|\n)this ability triggers only once each turn\.?/ig, '').replace(/\s*Do this only once each turn\.?\s*$/i, '')    .trim())));  /* b139C */ /* b138C: Vrestin "each of them" */ /* b137C: "they" after "one or more creatures you control attack" */ const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim()); const uniquePerTurn = /choose one that (?:hasn[’']t|has not) been chosen this turn/i.test(effect); return { id: `trigger-${index}`, text: line, trigger, effect, modes, uniquePerTurn, oncePerTurn }; });
 }
 export function availableModalTriggerModes(card, trigger, turnNumber) {
   const ledger = card?.triggerModeChoices || {};
@@ -325,6 +331,7 @@ function generalMatch(game, row, t, event) {
   { const c = b165bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b165B: Phyrexian Obliterator
   { const c = b166cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b166C: Soaring Lightbringer "Whenever you attack a player"
   { const c = b177bTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b177B: No Quarter (lesser power), "Whenever you collect evidence"
+  if (/^Whenever you roll a die's highest natural result$/i.test(t)) return highestRollB213B(event, row.player.playerId);   // b213B: Netherese Puzzle-Ward
   const extra = catalogTriggerMatch(game, row, t, event, { subjectEvent, whoMatches, eventCard, selfName: r => escRe(String(r.definition?.name || '').split(',')[0]) });
   if (extra !== undefined) return extra;
   { const c = b159cTriggerMatch(game, row, t, event); if (c !== undefined) return c; }   // b159C: Kaust (turned face up this turn)
@@ -332,6 +339,7 @@ function generalMatch(game, row, t, event) {
   { const c = b139cTriggerMatch(game, row, t, event, { isSelfName: p => refersToSelf(p, row.definition) }); if (c !== undefined) return c; }   // b139C
   { const c = triggerMatchB201B(game, row, t, event); if (c !== undefined) return c; }   // b201B: Infinite Authority
   { const c = triggerMatchB210B(game, row, t, event); if (c !== undefined) return c; }   // b210B: Search the City
+  { const c = triggerMatchB214B(game, row, t, event); if (c !== undefined) return c; }   // b214B: Aegar, Captain Marvel
   { const c = triggerMatchB189C(game, row, t, event); if (c !== undefined) return c; }   // b189C: Venom, Eye of Singularity, Circle of Confinement
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
@@ -419,6 +427,7 @@ function generalMatch(game, row, t, event) {
     case 'spell-cast': {
       // b135B: Sentinel Tower "Whenever an instant or sorcery spell is cast during your turn" (any caster)
       if (/^Whenever an instant or sorcery spell is cast during your turn\b/i.test(t)) return game.activePlayerId === row.player.playerId && /\b(?:Instant|Sorcery)\b/.test(String(event.typeLine || eventSpellDef(game, event)?.typeLine || ''));
+      if (DONAL_TRIGGER_B214A.test(t)) return whoMatches('you', event.controllerId, row) && donalFitsB214A(eventSpellDef(game, event), event);   // b214A: Donal: "… creature spell with flying"
       // b163B: Imminent Doom "Whenever you cast a spell with mana value equal to the number of doom counters on this enchantment"
       if ((m = t.match(/^Whenever you cast a spell with mana value equal to the number of ([a-z+\/0-9-]+) counters on this (?:enchantment|artifact|creature|permanent)$/i)))
         return whoMatches('you', event.controllerId, row) && Number(event.manaValue ?? eventSpellDef(game, event)?.manaValue ?? 0) === Number(row.card.counters?.[m[1].toLowerCase()] || 0);
@@ -487,6 +496,8 @@ function generalMatch(game, row, t, event) {
   return undefined;
 }
 function triggerMatches(game, row, ability, event) {
+  { const h = triggerB213A(game, row, ability, event); if (h !== undefined) return h; }   // b213A
+  { const h = triggerB214A(game, row, ability, event); if (h !== undefined) return h; }   // b214A: Portal Mage
   // b174A: Cathedral Membrane "When this creature dies during combat": only while a combat phase is going on.
   if (event?.type === 'dies' && /\bdies during combat\b/i.test(String(ability?.trigger || '')) && game?.flow && !(game.combatState && ['combat', 'begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game.phase))) return false;   // (the audit's probe game has no flow)
   // b127B: "Whenever this creature attacks and isn't blocked, …" fires once the blockers are declared (an 'unblocked' event from flow.js), never as attackers are declared.
@@ -938,6 +949,7 @@ function dueDelayedTriggers(game, event) {
   const due = [], keep = [];
   for (const d of game.delayedTriggers || []) {
     const w = d.when || {};
+    { const r = dueB214C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b214C: Xira
     { const r = dueB190A(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b190A: Stangg
     { const r = dueB190C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b190C: "when that creature becomes blocked this turn"
     { const r = dueB153C(game, d, event); if (r) { if (r.due) due.push(d); if (r.keep) keep.push(d); continue; } }   // b153C: Vraska the Unseen (until your next turn)
@@ -1007,6 +1019,11 @@ function tallyTurn(game, event) {
       if (Number(event.amount) > Math.max(0, toughness - before)) { t.excess = t.excess || []; t.excess.push({ controllerId: tc.controllerId || holder.playerId }); }
     }
   }
+  if (['combat-damage-creature', 'damage-permanent'].includes(type) && Number(event.amount) > 0 && event.targetId) {   // b214A: Maarika: which creatures were dealt excess damage
+    const c = (game.players || []).flatMap(p => p.deck?.battlefield || []).find(x => x.instanceId === event.targetId), d = c && defFor(game, c);
+    const src = event.sourceId && (game.players || []).flatMap(p => p.deck?.battlefield || []).find(x => x.instanceId === event.sourceId);
+    if (c && /\bCreature\b/.test(d?.typeLine || '')) excessB214A(game, t, event, c, Number(c.damageMarked || 0), effectiveToughness(c, d, game), !!src && cardHasKeyword(src, defFor(game, src), 'deathtouch', game));
+  }
   // Estinien Varlineau: "your opponents who were dealt combat damage by this creature or a Dragon this turn" (who hit whom, and what the source was).
   if (type === 'combat-damage-player' && Number(event.amount) > 0) {
     t.combatHits = t.combatHits || [];
@@ -1039,6 +1056,8 @@ function tallyTurn(game, event) {
 }
 export function queueTriggers(game, event) {
   if (holdForTextSwap(game, event, defFor) || holdForEntry(game, event)) return [];
+  noteEventB213A(game, event);   // b213A
+  noteDamageB214B(game, event);   // b214B: excess damage
   // The Auras attached to a creature as it dies (still attached now): "for each Aura you controlled that was attached to it".
   if (event?.type === 'dies' && event.last?.auraControllers) event.auraControllers = event.last.auraControllers;
   if (event?.type === 'dies' && event.sourceId && !event.auraControllers)
@@ -1169,6 +1188,7 @@ export function triggerCanFire(definition, ability) {
   if (/^Whenever you cast a spell that targets a creature you don['’]t control$/i.test(String(ability?.trigger || ''))) return true;   // b204B: matched in effects-b204B.js (played in tests/node/b387.mjs)
   if (WORDING_B190C.test(String(ability?.trigger || ''))) return true;   // b190C: matched in effects-b190C.js (played in tests/node/b346.mjs)
   if (WORDING_B195B.test(String(ability?.trigger || ''))) return true;   // b195B: matched in effects-b195B.js (played in tests/node/b360.mjs)
+  if (triggerKnownB214B(ability?.trigger)) return true;   // b214B (played in tests/node/b415.mjs)
   if (triggerKnownB207A(ability?.trigger)) return true;   // b207A: matched in effects-b207A.js (played in tests/node/b394.mjs)
   if (triggerKnownB205B(ability?.trigger)) return true;   // b205B: matched in effects-b205B.js (played in tests/node/b390.mjs)
   if (WORDING_B192A.test(String(ability?.trigger || ''))) return true;   // b192A: matched in effects-b192A.js (played in tests/node/b350.mjs)
@@ -1238,6 +1258,7 @@ function probeTrigger(definition, ability, types, events, variants) {
   const game = { players: [me, opp], activePlayerId: 'me', turnNumber: 3, phase: 'precombat-main', cardDefinitions, stack: [], combatState: { attackers: ['self', 'mine', 'theirs'].map(instanceId => ({ instanceId, playerId: 'me', defenderId: 'opp' })), blocks: {} } };   // b115C: "an attacking creature you control dies"
   for (const variant of variants) for (const zone of ['battlefield', 'graveyard', 'hand', 'exile', 'command', ...(/command zone/i.test(`${ability?.trigger || ''} ${ability?.effect || ''}`) ? ['commandZone'] : [])] /* b123C: the real row zone of a commander (Oloro) */) for (const attached of [false, true]) for (const castCount of (/\b(?:third|fourth)\b/i.test(String(ability?.trigger || '')) ? [1, 2, 3, 4] : [1, 2])) {
     game.activePlayerId = variant.oppTurn ? 'opp' : 'me';
+    game.phase = /during the declare attackers step$/i.test(String(ability?.trigger || '')) ? 'declare-attackers' : 'precombat-main';   // b214A: Portal Mage
     // attached: this card is an Aura or Equipment on the probe card ("equipped creature", "enchanted land").
     const row = { card: { instanceId: 'self', definitionId: definition.definitionId || 'self-def', counters: {}, triggerFireLedger: {}, chosenCreatureType: 'Dragon', saddledTurn: 3, harnessed: true }, definition, player: me, zone };
     for (const type of events) for (const [sourceId, who] of [['self', me], ['mine', me], ['theirs', opp]]) for (let i = 0; i < types.length; i++) {

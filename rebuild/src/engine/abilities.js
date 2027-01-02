@@ -91,6 +91,11 @@ export function modalSpellSpec(definition) {
     const modes = [...paidB207B.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
     return modes.length === 2 ? { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, bothIfPaidB207B: true, modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) } : null;
   }
+  // b213C: Let's Play a Game: "Delirium — Choose one. If there are four or more card types …, choose one or more instead."
+  if (/^Delirium — Choose one\. If there are four or more card types among cards in your graveyard, choose one or more instead\.\s*\n/i.test(text)) {
+    const modes = [...text.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
+    return { count: 1, oneOrMore: false, repeat: false, commanderBoth: false, moreCondB213C: 'there are four or more card types among cards in your graveyard', modes, compiledModes: modes.map(mode => compileModeB134C(mode, definition?.name || 'Modal spell')) };
+  }
   const repeat = /^Choose\s+\w+\.\s*You may choose the same mode more than once\./i.test(text);
   const m = repeat ? text.match(/^Choose\s+(one|two|three|four|five)\.\s*You may choose the same mode more than once\.()\s*([\s\S]+)$/i) : text.match(/^Choose\s+(one or more|one or both|one|two|three|four|five|\d+)\s*(?:[—-]|\.\s*(If (?:you control a commander|you control an artifact and an enchantment|an opponent has eight or more cards in their graveyard) as you cast this spell, you may choose both instead\.|If you control a Wizard as you cast this spell, you may choose two instead\.|If you descended this turn, you may choose both instead\.))\s*([\s\S]+)$/i);
   if (!m)
@@ -269,7 +274,7 @@ export function analyzeDefinitionSupport(definition) {
   if (isCaseB204C(definition)) definition = { ...definition, oracleText: String(definition.oracleText).replace(/^Solved — /gm, '') };
   const report = analyzeDefinitionSupportRaw(definition), name = definition?.name;
   for (const a of report.activated) if (a.supported && !COUNTING_COST.test(a.ability?.cost || '') && /\bthat (?:many|much)\b/i.test(a.ability?.effect || '') && readsMissingAmountB114(compiledOf(a.ability.effect, name))) { a.supported = false; a.noAmount = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
-  for (const t of report.triggers) if (t.supported && NO_AMOUNT_TRIGGER.test(t.trigger || '') && /\bthat (?:many|much)\b/i.test(t.effect || '') && !/mana symbols? in its mana cost/i.test(t.trigger || '') /* b121C: Namor reads the symbols (ops.js triggerBindings) */ && !/mana value equal to the number of [a-z+\/0-9-]+ counters on this/i.test(t.trigger || '') /* b163B: Imminent Doom "that much" is the spell's mana value (ops.js) */ && readsMissingAmountB114(compiledOf(t.effect, name))) { t.supported = false; t.noAmount = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
+  for (const t of report.triggers) if (t.supported && NO_AMOUNT_TRIGGER.test(t.trigger || '') && /\bthat (?:many|much)\b/i.test(t.effect || '') && !/mana symbols? in its mana cost/i.test(t.trigger || '') /* b121C: Namor reads the symbols (ops.js triggerBindings) */ && !/mana value equal to the number of [a-z+\/0-9-]+ counters on this/i.test(t.trigger || '') /* b163B: Imminent Doom "that much" is the spell's mana value (ops.js) */ && !/^Whenever you cast a spell with one or more targets$/i.test(t.trigger || '') /* b213A: Voracious Bibliophile, the targets are counted (ops.js) */ && readsMissingAmountB114(compiledOf(t.effect, name))) { t.supported = false; t.noAmount = true; t.unsupported = [...(t.unsupported || []), t.effect]; report.unsupported.push(`Trigger: ${t.text}`); }
   // Phase 14 batch 5 review: trigger + effect pairs that compile but bind the wrong player or card (left to the player).
   // "As this enchantment enters, choose Khans or Dragons. • Khans — At the beginning …" (the Sieges): only the chosen line works, which
   // nothing tracks yet, so these triggers stay with the player.
@@ -281,7 +286,7 @@ export function analyzeDefinitionSupport(definition) {
     report.unsupported.push('Other: a companion whose other lines are not all read (batch 95 review: Lurrus, Zirda, Obosh, Kaheera, Jegantha)');
   if (definition?.name === 'Glorfindel, Dauntless Rescuer') report.unsupported.push('Other: the scry trigger\'s modes (must be blocked / one blocker) are not read');   // batch 95 review: compiled to nothing
   // A die roll with a results table ("1 or 2 — …", "1-9 | …"): the table isn't read, so the rolling ability stays by hand (Comet).
-  if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */) {   // b118C: only tables that could not be folded
+  if (hasUnreadDieTableB118C(String(definition?.oracleText || '')) && !dieTableReadB204A(definition) /* b204A: Revivify */ && definition?.name !== "Diviner's Portent" /* b204B reads its table */ && definition?.name !== "Danse Macabre" /* b213B: effects-b213B.js reads its table */) {   // b118C: only tables that could not be folded
     const ROLL = /\broll (?:a|an|two|three) (?:[a-z]+-sided di(?:e|ce)|d\d+)/i;
     for (const t of report.triggers) if (t.supported && ROLL.test(t.effect || '')) { t.supported = false; t.noAmount = true; t.misread = true; report.unsupported.push(`Trigger: ${t.text}`); }
     for (const a of report.activated) if (a.supported && ROLL.test(a.ability?.effect || a.ability?.text || '')) { a.supported = false; a.noAmount = true; a.misread = true; report.unsupported.push(`Activated: ${a.ability.text}`); }
@@ -306,6 +311,8 @@ export function analyzeDefinitionSupport(definition) {
   if (['Shaun & Rebecca, Agents', 'Renowned Weaponsmith'].includes(definition?.name)) report.unsupported.push('Other: a line of this card\'s mana ability is not applied');
   // batch 101 review: Conduit of Ruin's cast trigger ("search …, then shuffle and put that card on top") compiles to no effects.
   if (definition?.name === 'Conduit of Ruin') report.unsupported.push('Other: the cast trigger\'s search is not read');
+  // batch 103 review: "can't be cast during your first, second, or third turns of the game" (Serra Avenger) is never enforced.
+  if (/can't be cast during your first, second, or third turns/i.test(String(definition?.oracleText || ''))) report.unsupported.push('Other: the early-turn cast limit is not enforced');
   report.unsupported = report.unsupported.filter(u => !/^Static: Ripple \d+\b/.test(u));   // b191C: Ripple is cast-triggered (keyword-triggers.js, effects-b191C.js)
   { const ot = String(definition?.oracleText || '').replace(/\([^()]*\)/g, ''); if (/\bcast this spell as though it had flash\b/i.test(ot) && !selfFlashKnownB177C(ot) && !flashKnownB204B(ot) /* b204B */) report.unsupported.push('Other: when this spell may be cast as though it had flash is not checked'); }   // batch 67 review (Timely Ward, Bard's Company, Harbinger of the Tides …)
   if (parseActivatedAbilities(definition).some(a => /Activate (?:this ability )?only/i.test(a.text || '') && !activationOnlyB64R(a.text, definition?.name))) report.unsupported.push('Other: an "Activate only …" restriction the game does not check');   // batch 64 review (Desert, Ojer Axonil, Sceptre of Eternal Glory …)
