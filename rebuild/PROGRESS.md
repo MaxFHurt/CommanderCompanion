@@ -7,7 +7,7 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 
 ## Version 1.0.51 live (2 Jan, build 1.0.0-rebuild.180, Deck Builder 282)
 - Contents: 7nv7zt 37f19a80 (Compare swaps window, ui/compare.js; Decklist search adds cards), vy5syq 42d5a00 (Power score on My Decks boxes, ui/deckscore.js), x3rmxa d354257 (creature count; .dstat wraps under 500 px after an iPhone SE miss), w7wr7b afaabb7 (Bowmasters not removal, Vandalblast not a wipe; UI-UPX-01 waits for the Apex build), 049nky c7ad1ec7 (batches 105-106, 82 cards; splice, Glorfindel, Command the Stage fixes). Merges: DEV_FILES and ui-test.groups.json keep both sides.
-- Tests: TESTS_PENDING
+- Tests: first run found UI-UPX-01 (w7wr7b test timing) and iPhone SE db-decklist (x3rmxa); both fixed. Second full run passed: 308 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 225/226 (UI-V4-CART-01 passes alone), semantics 65/0, genhealth 0 of 8, health 24/24.
 
 ## Version 1.0.50 live (1 Jan, build 1.0.0-rebuild.179, Deck Builder 281)
 - Contents: 049nky 64b839db (batches 103-104; LIVE fixes: planeswalkers entering uncast had no loyalty, "counter unless pays {1} for each", equipped-creature attack triggers, Sanctum of the Sun, Spree graveyard modes, Maarika/Depala statics).
