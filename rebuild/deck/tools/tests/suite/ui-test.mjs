@@ -319,8 +319,12 @@ if (RUN('UI-UPX-01')) { try { if (SHARD) await RESET();
 const u1 = await page.evaluate(async () => { S.draft = null; S.view = 'search'; render(); for (let i = 0; i < 100 && (UPX.busy || !UPX.map.size); i++) await new Promise(r => setTimeout(r, 200));
   const [k, L] = [...UPX.map.entries()].find(([k, L]) => L.some(x => x.t === 'apex')) || []; if (!k) return {index:0}; const c = find(k); S.search.q = c.n; render(); await new Promise(r => setTimeout(r, 300));
   const badge = !!document.querySelector('.cards .card .upb'); document.querySelector('.cards .card').click(); await new Promise(r => setTimeout(r, 300));
-  const t = document.querySelector('#modal').textContent, d = S.profile.decks.find(x => x.id === L[0].id); S.deckId = d.id; await loadEdh(d.commander); await loadThemes(d.commander, d.aims); const real = recsFor(d).paths.some(P => Object.values(P.opts).some(p => p && p.add === c.n && p.cut === L[0].cut));
-  return {index:UPX.map.size, card:c.n, badge, modal:/Upgrade for/.test(t) && t.includes(L[0].cut), matchesDeckView:real}; });
+  const t = document.querySelector('#modal').textContent, d = S.profile.decks.find(x => x.id === L[0].id); S.deckId = d.id; await loadEdh(d.commander); await loadThemes(d.commander, d.aims); 
+  // opening the deck works out its Apex build, which can change what the list replaces; the marks then follow the list (ui/library.js sets
+  // them from it), so once both are settled every mark of this deck must be a row of its Upgrades tab, this card's included
+  const rows = () => new Set(recsFor(d).paths.flatMap(P => Object.values(P.opts).filter(Boolean).map(p => p.add + '>' + p.cut))), marks = () => [...UPX.map].flatMap(([k, L]) => L.filter(x => x.id === d.id).map(x => find(k).n + '>' + x.cut));
+  let real = false, off = []; for (let i = 0; i < 40; i++) { const r = rows(), m = marks(); off = m.filter(x => !r.has(x)); real = APX.has(apexKey(d)) && m.length > 0 && !off.length && m.some(x => x.startsWith(c.n + '>')); if (real) break; await new Promise(r => setTimeout(r, 250)); }
+  return {index:UPX.map.size, card:c.n, badge, modal:/Upgrade for/.test(t) && t.includes(L[0].cut), matchesDeckView:real, off:off.slice(0, 3)}; });
 T('UI-UPX-01', 'Card search: a card that is a suggested upgrade for one of your decks is marked, and its details name the deck and the card it replaces (same as that deck’s Upgrades tab)', u1.index > 0 && u1.badge && u1.modal && u1.matchesDeckView, JSON.stringify(u1));
 } catch (e) { QUIET = false; T('UI-UPX-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SET-02')) { try { if (SHARD) await RESET();
