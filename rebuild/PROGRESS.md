@@ -13,6 +13,24 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Contents: 049nky e6667168 (batch 101, 107 cards, "Sacrifice two other X" costs paid), e3ce9c 9457854e (plan picture on every Build a deck step, covered strategies folded, commander best-fit summary), wbp237 a1727ef0 (Deadpool card-window wording, UP.swapSac 1 per Aaron 1 Jan "Yes, count them").
 - Tests: full run passed: 294 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 221/223 (UI-V4-CART-01 and UI-CS-FREE-01 pass alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
+## Card rules long tail, Phase 14 batch 105, seventh pass (2 Jan, branch claude/project-thread-049nky)
+
+The next 360 by-hand cards by popularity (three agents; held on 1 Jan while card work was stopped, reviewed on 2 Jan).
+src/engine/effects-b215A-C.js, tests b417-b419: 50 cards now read automatically, every one's compiled effects read.
+A (18): Chandra Ablaze, Jace's Mindseeker, Glorfindel Dauntless Rescuer, Boldwyr Intimidator, Moira Brown, Wail of the
+Forgotten, Systems Override, Triarch Stalker, Monument to Perfection, Fell Beast's Shriek, Manifold Insights, Fortune's
+Favor, Confession Dial, Land Grant, Martyr of Sands, Three Bowls of Porridge … LIVE fixes: "Cowards can't block
+Warriors" stopped the Intimidator itself from blocking; Glorfindel's "+1/+1" was dropped; "Splice onto instant or
+sorcery" was never offered (Splicer's Skill, Everdream). B (15): Counterlash, Vivien's Stampede, Storm of Forms,
+Stangg, Mirror Match, Xander's Pact, Devouring Greed, Vanish into Memory, Crush Underfoot, Nahiri's Warcrafting,
+Draconic Intervention, Marath (X can't be 0) … C (15): Command the Stage (LIVE: the new Cadet got the counter meant for
+each other Wizard), Path of Mettle, Rhuk, Myth Realized, Unlucky Witness, Brad Boimler, Hulkling, Vengeful Strangler,
+Charisma, Ego Drain, Runic Repetition, Melira the Living Cure, Lim-Dûl's Hex, Ancestral Knowledge …
+Review: b316 Glorfindel expectation updated (reads since this batch). Compile comparison with batch 104: no changes
+outside the batch. Plan facts: 2 batch cards change their fact source only; UI-B142-02 passes.
+Leads: "up to one target Spacecraft" offers only crewed ones; "non-Aura enchantment" targets offer Auras; the
+b114-permit "cast now" path may cast a "may" spell without asking.
+
 ## Card rules long tail, Phase 14 batch 104, seventh pass (1 Jan, branch claude/project-thread-049nky)
 
 The next 360 by-hand cards by popularity (three agents). src/engine/effects-b214A-C.js, tests b414-b416: 50 cards now
