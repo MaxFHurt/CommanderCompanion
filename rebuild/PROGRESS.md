@@ -6,7 +6,7 @@ Updated with every push (owner's rule, 1 Nov 2026). Newest first. Counts come fr
 tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and release steps.
 
 ## Version 1.0.51 live (2 Jan, build 1.0.0-rebuild.180, Deck Builder 282)
-- Contents: 7nv7zt 37f19a80 (Compare swaps window, ui/compare.js; Decklist search adds cards), vy5syq 42d5a00 (Power score on My Decks boxes, ui/deckscore.js), x3rmxa fd2f8fc (creature count), w7wr7b ffc2026 (Bowmasters not removal, Vandalblast not a wipe). Merges: DEV_FILES and ui-test.groups.json keep both sides.
+- Contents: 7nv7zt 37f19a80 (Compare swaps window, ui/compare.js; Decklist search adds cards), vy5syq 42d5a00 (Power score on My Decks boxes, ui/deckscore.js), x3rmxa d354257 (creature count; .dstat wraps under 500 px after an iPhone SE miss), w7wr7b afaabb7 (Bowmasters not removal, Vandalblast not a wipe; UI-UPX-01 waits for the Apex build), 049nky c7ad1ec7 (batches 105-106, 82 cards; splice, Glorfindel, Command the Stage fixes). Merges: DEV_FILES and ui-test.groups.json keep both sides.
 - Tests: TESTS_PENDING
 
 ## Version 1.0.50 live (1 Jan, build 1.0.0-rebuild.179, Deck Builder 281)

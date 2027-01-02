@@ -8,7 +8,7 @@ what each part does, the owner's rules, open notes, and the roadmap.
 - Repo: `MaxFHurt/CommanderCompanion`, branch `main`. The app is the `rebuild/` folder; the repo root only
   forwards to it. The Deck Builder (formerly Deck Companion) is `rebuild/deck/` — see README.md, Deck Builder.
 - Live: https://maxfhurt.github.io/CommanderCompanion/rebuild/ (GitHub Pages, serves `main`).
-- Live build: **1.0.0-rebuild.180 = version 1.0.51** (2 Jan): Compare swaps (7nv7zt 37f19a80), Power on My Decks (vy5syq 42d5a00), creature count (x3rmxa fd2f8fc), Bowmasters/Vandalblast labels (w7wr7b ffc2026).
+- Live build: **1.0.0-rebuild.180 = version 1.0.51** (2 Jan): Compare swaps (7nv7zt 37f19a80), Power on My Decks (vy5syq 42d5a00), creature count (x3rmxa fd2f8fc), Bowmasters/Vandalblast labels (w7wr7b afaabb7), card batches 105-106 (049nky c7ad1ec7).
 - Previous: **1.0.0-rebuild.179 = version 1.0.50** (1 Jan): card batches 103-104 (049nky 64b839db), planeswalker loyalty on entering uncast.
 - Previous: **1.0.0-rebuild.178 = version 1.0.49** (1 Jan): card batch 102 (049nky f6690847), "for each" mana abilities fixed.
 - Previous: **1.0.0-rebuild.177 = version 1.0.48** (1 Jan): card batch 101 (049nky e6667168), Build a deck plan picture (e3ce9c 9457854e), Deadpool replays and sacrifice outlets (wbp237 a1727ef0).
