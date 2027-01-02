@@ -852,6 +852,7 @@ export function parseActivatedAbilities(definition) {
     effect = gnostroB209A(effect);   // b209A
     effect = effect.replace(/gain "You may cast this card from your graveyard" until end of turn/, 'gain "You may cast it from your graveyard" until end of turn');   // b212C: Case of the Uneaten Feast is activated from the battlefield (legal.js read the quoted "this card from your graveyard")
     effect = effect.replace(/^Return this card and up to one other target creature card from your graveyard to the battlefield\b/, 'Return this card from your graveyard and up to one other target creature card from your graveyard to the battlefield');   // b213C: Slimefoot and Squee is activated from the graveyard (legal.js looks for "this card from your graveyard")
+    if (/\bExile this card from your hand\b/i.test(cost) && /until this card is cast from exile\. You may cast this card for as long as it remains exiled\.$/i.test(effect)) effect = `${effect} (Exile this card from your hand.)`;   // b216C: legal.js abilityZone reads "this card from your hand"
     [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());

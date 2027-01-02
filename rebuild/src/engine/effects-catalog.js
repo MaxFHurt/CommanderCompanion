@@ -1628,6 +1628,10 @@ export function exilePlayPermission(game, player, card) {
   if (card?.zone === 'exile' && card.exiledBy) {
     const src = (player.deck?.battlefield || []).find(x => x.instanceId === card.exiledBy && (x.linkedExile || []).includes(card.instanceId));
     if (src && STATIC_LINKED_PLAY.test(String(definitionFor(game, src)?.oracleText || '').replace(/\([^()]*\)/g, ''))) return { playerId: player.playerId, until: 'static', castOnly: false, free: false, static: true };
+    // b216C: Rona "You may cast spells …" (spells only); Pick Up the Pace "You may play cards … as long as you attacked this turn."
+    const txt = src ? String(definitionFor(game, src)?.oracleText || '') : '';
+    if (/(?:^|\n)You may cast spells from among cards exiled with Rona\./.test(txt)) return { playerId: player.playerId, until: 'static', castOnly: true, free: false, static: true };
+    if (/(?:^|\n)You may play cards exiled with this enchantment as long as you attacked this turn\./.test(txt) && game.turnTally?.turn === Number(game.turnNumber || 0) && game.turnTally.attacked?.[player.playerId]?.length) return { playerId: player.playerId, until: 'static', castOnly: false, free: false, static: true };
   }
   return null;
 }
