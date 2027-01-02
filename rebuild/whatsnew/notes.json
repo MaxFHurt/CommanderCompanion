@@ -2,6 +2,33 @@
  "_": "What's new notes, newest first. The release adds one entry per release (see README.md). id = VERSION from src/version.js; version = what screens show (e.g. \"1.0.1\", from 1.0 on; leave out before); 2 to 4 items, each a sentence or {text, open} where open = build | my-decks | collection | search | buy | play adds a Show me button.",
  "notes": [
   {
+   "id": "1.0.0-rebuild.180",
+   "version": "1.0.51",
+   "date": "2027-01-02",
+   "items": [
+    {
+     "text": "Upgrades has Compare swaps: a suggested card, your deck list, and the deck's power before and after any swap. Tap Compare on any card in card search to choose what it replaces.",
+     "open": "my-decks"
+    },
+    {
+     "text": "The Decklist search now finds cards to add.",
+     "open": "my-decks"
+    },
+    {
+     "text": "My Decks: every deck now shows its Power score on its picture, the same number as on the deck's own page.",
+     "open": "my-decks"
+    },
+    {
+     "text": "Every deck now shows how many creatures it has, beside its size and in Health.",
+     "open": "my-decks"
+    },
+    {
+     "text": "Orcish Bowmasters no longer counts as removal, and Vandalblast no longer counts as a board wipe.",
+     "open": "my-decks"
+    }
+   ]
+  },
+  {
    "id": "1.0.0-rebuild.179",
    "version": "1.0.50",
    "date": "2027-01-01",

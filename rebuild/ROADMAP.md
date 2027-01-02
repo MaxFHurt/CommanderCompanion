@@ -402,6 +402,7 @@ suite time), change only what the numbers point to, and prove each step with the
 
 ## Done (recent, newest first)
 - **Version 1.0.35 (build 164, Deck Builder 266), 28 Dec:** Every menu screen works upright; Profile shows every tool on a phone. Details and tests: PROGRESS.md.
+- **Version 1.0.51 (build 180, Deck Builder 282), 2 Jan:** Compare swaps, Power on My Decks, creature count, two card labels.
 - **Version 1.0.50 (build 179, Deck Builder 281), 1 Jan:** card batches 103-104, planeswalkers entering uncast keep loyalty.
 - **Version 1.0.49 (build 178, Deck Builder 280), 1 Jan:** card batch 102, "for each" mana abilities fixed.
 - **Version 1.0.48 (build 177, Deck Builder 279), 1 Jan:** card batch 101, plan picture in Build a deck, Deadpool replays (UP.swapSac 1).
