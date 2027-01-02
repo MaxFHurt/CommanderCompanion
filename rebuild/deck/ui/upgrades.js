@@ -3037,6 +3037,7 @@ function statsHtml(d, A, R, mode) {
     pwr = pw,
     pctOf = v => PWo.pct(v),
     pc = v => Math.max(0, Math.min(100, Math.round(v)));
+  powKeep(d, pw); // the same number on the deck's box in My Decks (ui/deckscore.js)
   const mk = pw != null ? {budget: pctOf(T0.budget), mid: pctOf(T0.mid)} : q.marks,
     qp = pw != null ? pc(pwr) : null;   // until the Apex reference is scored: the pending note (as the stats page waits)
   // the level compares unrounded scores (0.9.3 fix: 95.6% of Apex and a Budget mark at 95.74% both rounded to 96 read as Budget)
