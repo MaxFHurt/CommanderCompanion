@@ -16,6 +16,14 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Owner, 1 Jan: Orcish Bowmasters "not removal"; "vandalblast isn't a board wipe. It only targets artifacts". Deck Builder only: `ROLE_NOT` in deck/engine/reading.js, read last by tags and fnOf, so counts, Health, search, suggestions and upgrades agree. Vandalblast stays removal.
 - Quick check: of 32,115 cards only these two read differently; semantics 65/0, accept 39/0, a deck with both counts one removal card and one wipe fewer.
 - Other cards with the same cause are listed for the owner, unchanged.
+## Next release: two card labels corrected (2 Jan, branch claude/project-thread-w7wr7b)
+- Owner, 1 Jan: Orcish Bowmasters "not removal"; "vandalblast isn't a board wipe. It only targets artifacts". Deck Builder only: `ROLE_NOT` in deck/engine/reading.js, read last by tags and fnOf, so counts, Health, search, suggestions and upgrades agree. Vandalblast stays removal.
+- Quick check: of 32,115 cards only these two read differently; semantics 65/0, accept 39/0, a deck with both counts one removal card and one wipe fewer.
+- Other cards with the same cause are listed for the owner, unchanged.
+- UI-UPX-01 compared a mark made before the deck's Apex build with the Upgrades tab after it. The mark follows within half a second, so the test now waits for both, then checks every mark of that deck, not just one. Passes here and on 1.0.50.
+## Version 1.0.50 live (1 Jan, build 1.0.0-rebuild.179, Deck Builder 281)
+- Contents: 049nky 64b839db (batches 103-104; LIVE fixes: planeswalkers entering uncast had no loyalty, "counter unless pays {1} for each", equipped-creature attack triggers, Sanctum of the Sun, Spree graveyard modes, Maarika/Depala statics).
+- Tests: full run passed: 303 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 222/223 (UI-V4-CART-01 passes alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
 ## Version 1.0.49 live (1 Jan, build 1.0.0-rebuild.178, Deck Builder 280)
 - Contents: 049nky f6690847 (batch 102, 90 cards; LIVE fixes: "Add {G} for each" mana abilities gave one mana, "Ward—{N}, Pay M life", "Dragons you control have indestructible").
