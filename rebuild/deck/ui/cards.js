@@ -1234,6 +1234,10 @@ async function openAnalysis() {
       .join('') +
     (Sh =>
       '<p class="note" style="margin:4px 0 0">Also in the deck: ' +
+      A.creatures +
+      ' creature' +
+      (A.creatures === 1 ? '' : 's') +
+      ' · ' +
       Sh.counter +
       ' counterspell' +
       (Sh.counter === 1 ? '' : 's') +

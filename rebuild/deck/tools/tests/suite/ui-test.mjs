@@ -2165,6 +2165,21 @@ if (process.env.SHOT) for (const [n, w, h] of [['phone', 375, 667], ['ipadl', 11
 await page.evaluate(() => { $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => !/Avengers Assemble/.test(x.name)); S.view = 'home'; render(); });
 T('UI-HAVE-01', 'Every Health check shows the deck’s own cards that count toward it, as many as the check says, in their own pages; a tap opens the card', hv.mana && hv.same && hv.none && hv.own && hv.opens, JSON.stringify(hv));
 } catch (e) { QUIET = false; T('UI-HAVE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-CREAT-01')) { try { if (SHARD) await RESET();
+// Owner, 2 Jan: "For some reason we are not counting creatures in decks. Maybe the most vital component in magic"
+const cr = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));
+  await loadPreconLive('avengers-assemble', 'Avengers Assemble'); const d = S.draft; S.profile.decks.unshift(d); S.draft = null; S.deckId = d.id; touch(); S.view = 'decks'; S.open = true; S.tab = 'list'; await loadEdh(d.commander); render();
+  const n = d.cards.reduce((a, e) => a + (/\bCreature\b/.test(frontType(find(e.n))) ? e.q : 0), 0), txt = s => (document.querySelector(s) || {}).textContent || ''; out.n = [n, analyze(d).creatures];
+  out.head = txt('.dstat').includes(' · ' + n + ' creatures · '); out.group = [...document.querySelectorAll('#rows .gh')].some(g => g.textContent === 'Creatures' + n);
+  S.tab = 'stats'; render(); out.stats = txt('#statscroll').includes('Creatures · ' + n);
+  goHealth('Creatures'); await wait(100); const A = analyze(d), R = healthRead(d, A), x = R.I.find(o => o.k === 'Creatures'); out.what = hpWhat(d, A, x, R); out.row = x.s === 'info' && x.lv == null && !R.need.includes(x) && new RegExp('Creatures' + n).test(txt('.hpck.on'));
+  out.says = out.what.startsWith('You have ' + n + ' creatures, plus your commander.'); const G = hpHave(d, A, x, R); out.cards = G[0].n === n && G[0].L.every(y => /Creature/.test(y.c.t)) && (!G[1] || G[1].L.every(y => mainType(y.c) !== 'Creature' && /creature token/i.test(y.c.o))); out.tok = G[1] ? G[1].L.map(y => y.c.n) : [];
+  out.pongify = !hpTokens(find('Pongify')) && hpTokens(find('Raise the Alarm')) && !hpTokens(find('Siege-Gang Commander'));
+  const k = d.cards.find(e => mainType(find(e.n)) === 'Creature').n; cutCard(d, k, 1); S.tab = 'list'; render(); out.follows = txt('.dstat').includes(' · ' + (n - 1) + ' creatures · '); return out; });
+if (process.env.SHOT) for (const [n, w, h] of [['phone', 375, 667], ['ipadl', 1194, 834]]) for (const tab of ['list', 'health']) { await page.setViewportSize({width: w, height: h}); await page.evaluate(t => { $('#modal').hidden = true; if (t === 'health') goHealth('Creatures'); else { S.tab = t; render(); } }, tab); await page.waitForTimeout(1200); await page.screenshot({path: process.env.SHOT + '-creat-' + tab + '-' + n + '.png'}); }
+await page.evaluate(() => { $('#modal').hidden = true; S.profile.decks = S.profile.decks.filter(x => !/Avengers Assemble/.test(x.name)); S.view = 'home'; render(); });
+T('UI-CREAT-01', 'The creature count shows beside the deck size, on Build stats and in Health (with the creatures and the other cards that make creature tokens), the same number everywhere, and follows a change; it is for reading only', cr.n[0] === cr.n[1] && cr.n[0] > 0 && cr.head && cr.group && cr.stats && cr.row && cr.says && cr.cards && cr.pongify && cr.follows, JSON.stringify(cr));
+} catch (e) { QUIET = false; T('UI-CREAT-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-MANAWARN-01')) { try { if (SHARD) await RESET();
 // Owner, 28 Dec: "I don't want new decks mana capped. Just clearly warned"
 const mw = await page.evaluate(async () => { const out = {}, wait = ms => new Promise(r => setTimeout(r, ms));

@@ -376,15 +376,15 @@ function upPanel(d, A, mode) {
   if (!DBINFO.complete)
     h += '<div class="row"><span class="chip warn">Card data still downloading · results will improve</span></div>'; // the EDHREC chip sits in the stats module (Build 131)
   if (stats) {
-    h += combosHtml(d) + chainsHtml(d); // ui/combos.js: combo and interaction diagrams
-    if (d.format === 'commander') h += bracketHtml(d, A);
-    if (!(d.plan && d.plan.length)) h += scoreHtml(d, A);
     h +=
       '<div class="grp"><span class="lab">Card types</span><div class="row">' +
       TYPE_ORDER.filter(k => A.types[k])
         .map(k => '<span class="chip">' + (k === 'Sorcery' ? 'Sorceries' : k + 's') + ' · ' + A.types[k] + '</span>')
         .join('') +
       '</div></div>';
+    h += combosHtml(d) + chainsHtml(d); // ui/combos.js: combo and interaction diagrams
+    if (d.format === 'commander') h += bracketHtml(d, A);
+    if (!(d.plan && d.plan.length)) h += scoreHtml(d, A);
     {
       const mp0 = manaPlan(d),
         cols = 'WUBRG'.split('').filter(k => mp0.pips[k] || mp0.have[k]);
