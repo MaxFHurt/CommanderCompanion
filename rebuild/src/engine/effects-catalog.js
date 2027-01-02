@@ -4,6 +4,7 @@
 //
 // compileCatalogClause(c, ctx) is tried after the older readers in effects.js; applyCatalogEffect runs the effect
 // kinds it creates. Both use helpers from effects.js (the two modules import each other; nothing runs at load time).
+import { noPhaseOutB217C } from './effects-b217C.js';   // b217C
 import { gatherReqB191A } from './effects-b191A.js';   // b191A
 import {
   numberFromText, locateCardInGame, moveCard, definitionFor, copyableDef, cardMatchesFilter, resolveAmount, whereXExpr, compileEffectText,
@@ -2219,7 +2220,7 @@ export function applyRound3(game, controllerId, effect, bindings, notes) {
       let n = 0;
       for (const id of all) {
         const hit = permanentAt(game, id);
-        if (!hit) continue;
+        if (!hit || noPhaseOutB217C(hit.card) /* b217C */) continue;
         const owner = playerById(game, hit.card.controllerId) || hit.player;
         const arr = hit.player.deck.battlefield; arr.splice(arr.indexOf(hit.card), 1);
         hit.card.phasedOut = true;

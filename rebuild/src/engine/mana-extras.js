@@ -4,6 +4,8 @@
 // them as part of what the source makes. Extra mana of another colour (Wild Growth on an Island, Utopia Sprawl's chosen
 // colour) and of any colour (Fertile Ground) is added too (build 49).
 
+import { snowB217C } from './effects-b217C.js';   // b217C
+
 const ANY = ['W', 'U', 'B', 'R', 'G'];
 const syms = t => (t.match(/\{([WUBRGC])\}/g) || []).map(y => y[1]);
 // Each pattern returns { add, mult, fixed: [colours], any: n } — `add` is extra mana of the colour tapped for, `fixed` is extra
@@ -20,6 +22,8 @@ const PATTERNS = [
   // b123C: Lavaleaper, Keeper of Progenitus (any player's land of those kinds), Autumn Willow (a land creature), Kinnan (a nonland permanent): one more of what it produced.
   [/Whenever a player taps a basic land for mana, that player adds one mana of any type that land produced\.?(?:$|\n)/i, x => x.land && /\bBasic\b/.test(x.type) ? { add: 1 } : null],
   [/Whenever a player taps a Mountain, Forest, or Plains for mana, that player adds one mana of any type that land produced/i, x => x.land && /\b(?:Mountain|Forest|Plains)\b/.test(x.type) ? { add: 1 } : null],
+  // b217C: Winter's Night (the land that stays tapped: snowTapB217C in transactions.js)
+  [/Whenever a player taps a snow land for mana, that player adds one mana of any type that land produced\. That land doesn't untap during its controller's next untap step/i, x => x.land && /\bSnow\b/.test(String(snowB217C({ typeLine: x.type }, x.sourceCard).typeLine)) ? { add: 1 } : null],
   [/Whenever you tap a land creature for mana, add an additional ((?:\{[WUBRGC]\})+)/i, (x, m) => x.mine && x.land && /\bCreature\b/.test(x.type) ? split(syms(m[1]), x.color) : null],
   [/Whenever you tap a nonland permanent for mana, add one (?:additional )?mana of any type that permanent produced/i, x => x.mine && !x.land ? { add: 1 } : null],
   [/Whenever you tap a permanent for \{C\}, add an additional \{C\}/i, x => x.mine && x.color === 'C' ? { add: 1 } : null],

@@ -4,6 +4,7 @@
 // combat, state-based actions, triggers and the screen all see the creature.
 
 import { awakenB214B } from './effects-b214B.js';   // b214B
+import { snowB217C } from './effects-b217C.js';   // b217C
 import { applyTextBox } from './text-box.js';
 import { applyEntry } from './entry.js';   // what was chosen as it entered
 
@@ -119,6 +120,7 @@ export function withOverlay(card, def) {
   // Titan of Littjara: "This creature is the chosen type in addition to its other types."
   if (def && card?.chosenCreatureType && /is the chosen type in addition to its other types/i.test(String(def.oracleText || ''))) def = { ...def, typeLine: addTypes(def.typeLine, [], [card.chosenCreatureType], {}) };
   def = awakenB214B(def, card);   // b214B: Liege of the Tangle
+  def = snowB217C(def, card);   // b217C: Arcum's Weathervane
   const fx = (card?.temporaryEffects || []).filter(e => e?.kind === 'animate' || e?.kind === 'land-type');
   if (!def || !fx.length) return def;
   const out = { ...def };

@@ -32,6 +32,7 @@ import { landsDontUntapB174A } from '../engine/effects-b174A.js';   // b174A
 import { noteTurnStartB185A } from '../engine/effects-b185A.js';   // b185A
 import { tickPhaseLocksB188B, phaseLockedB188B } from '../engine/effects-b188B.js';   // b188B
 import { noPhaseInB199A } from '../engine/effects-b199A.js';   // b199A
+import { phaseB217C, noPhaseOutB217C } from '../engine/effects-b217C.js';   // b217C
 import { noteAttackB202B, blockLimitB202B, attackLimitedB202B } from '../engine/effects-b202B.js';   // b202B
 
 const MAIN = ['precombat-main', 'postcombat-main'];
@@ -134,6 +135,7 @@ export function passPriority(game, playerId, { override = false } = {}) {
 // Turn structure
 
 function setPhase(game, phase, extra = {}) {
+  phaseB217C(game, game.phase, phase);   // b217C: "until (the end of) your next upkeep"
   commit(game, { type: 'phase', playerId: game.activePlayerId, phase, silent: true, ...extra });
   // Sagas: a lore counter after your draw step (once per turn).
   if (phase === 'precombat-main') {
@@ -160,7 +162,7 @@ export function untapStep(game) {   // b188B: exported for tests/node/b339.mjs
   if (game.players.some(q => (q.deck?.battlefield || []).some(c => /(?:^|\n)\s*(?:players|each player) skips? (?:their|its) untap steps?\.?\s*(?:$|\n)/i.test(String(defOf(game, c)?.oracleText || ''))))) { log(game, `Turn ${game.turnNumber} — ${p.displayName} skips the untap step.`, { type: 'turn', playerId: p.playerId }); setPhase(game, 'upkeep'); return; }
   let count = 0;
   // Phasing: permanents with phasing phase out (with what's attached to them) as the ones that phased out phase in (502.1).
-  const phasers = (p.deck.battlefield || []).filter(c => /(?:^|\n|,\s*)\s*Phasing\b/i.test(String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '')));
+  const phasers = (p.deck.battlefield || []).filter(c => !noPhaseOutB217C(c) /* b217C */ && /(?:^|\n|,\s*)\s*Phasing\b/i.test(String(defOf(game, c)?.oracleText || '').replace(/\([^()]*\)/g, '')));
   const goingOut = new Set(phasers.map(c => c.instanceId));
   for (const q of game.players) for (const c of q.deck.battlefield || []) if (c.attachedTo && goingOut.has(c.attachedTo)) goingOut.add(c.instanceId);
   for (const q of game.players) for (const c of q.deck.battlefield || []) if (goingOut.has(c.instanceId)) queueTriggers(game, { type: 'phased-out', sourceId: c.instanceId, definitionId: c.definitionId, controllerId: c.controllerId || q.playerId });   // b117C: "Whenever this creature phases out" (sent while it is still on the battlefield)
