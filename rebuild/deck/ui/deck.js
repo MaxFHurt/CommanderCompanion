@@ -349,7 +349,8 @@ function upPanel(d, A, mode) {
           ' empty slot' + (A.T.size - A.size === 1 ? '' : 's') + '</button>'
         : '') +
       (d.format === 'commander' && find(d.commander)
-        ? '<button class="btn" data-act="jobs-open" title="The best ramp, card draw, removal, board wipes and protection for this deck">Best cards by role</button>'
+        ? (d.cards.length && !(d.plan && d.plan.length) ? '<button class="btn" data-act="vs-open" title="See what a swap does to the deck before you make it">Compare swaps</button>' : '') +
+          '<button class="btn" data-act="jobs-open" title="The best ramp, card draw, removal, board wipes and protection for this deck">Best cards by role</button>'
         : '') +
       '' +
       (d.plan && d.plan.length
@@ -895,6 +896,7 @@ function upPanel(d, A, mode) {
                 '" title="Remove suggestion excludes that card from this deck’s recommendations. Your deck stays unchanged, and you can allow the card again under Excluded cards for this deck.">Remove suggestion</button>' +
                 (col.kind === 'alt' ? '' : altBtn('up|' + i + '|' + src).replace('>See alternatives<', '>Alternate Options<')) +
                 (p.own ? '' : upBuyBtn(d, p.add)) +
+                vsBtn(p.add, L.cut) + // ui/compare.js
                 '<button class="btn pri sm" data-act="swap" data-v="' +
                 i +
                 '|' +
