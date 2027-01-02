@@ -53,6 +53,7 @@ import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
 import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b214B
 import { gatherB215C } from '../engine/effects-b215C.js';   // b215C
+import { gatherB216C } from '../engine/effects-b216C.js';   // b216C
 import { gatherB214C } from '../engine/effects-b214C.js';   // b214C
 import { gatherB215B } from '../engine/effects-b215B.js';   // b215B
 import { gatherB216B } from '../engine/effects-b216B.js';   // b216B
@@ -1209,6 +1210,7 @@ function runActivate(game, op, ask) {
     }
   }
   if (fromZone === 'graveyard' && /\bExile this card from your graveyard\b/i.test(ability.cost || '')) costExileIds.push(card.instanceId);   // the card exiles itself as the cost
+  if (fromZone === 'hand' && /\bExile this card from your hand\b/i.test(ability.cost || '')) costExileIds.push(card.instanceId);   // b216C: Masked Bandits
   // "Exile a creature card from your graveyard" as the cost (Necropolis): "the exiled card" is that card.
   const exGrave = String(ability.cost || '').match(/Exile an? ([a-z ]*?)card from your graveyard/i);
   if (exGrave) {
@@ -1984,6 +1986,7 @@ function runResolve(game, op, ask) {
   gatherB213C(game, top, player, bindings, ask);   // b213C
   gatherB214B(game, top, player, bindings, ask);   // b214B
   gatherB215C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b215C
+  gatherB216C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b216C
   gatherB214C(game, top, player, bindings, ask);   // b214C
   gatherB215B(game, top, player, bindings, ask);   // b215B
   gatherB216B(game, top, player, bindings, ask);   // b216B

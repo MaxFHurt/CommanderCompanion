@@ -3,6 +3,7 @@ import { effectiveToughness, cardHasKeyword } from './combat.js';   // b214A
 import { triggerMatchB200B, GENJU_B200B } from './effects-b200B.js';   // b200B
 import { dueB214C } from './effects-b214C.js';   // b214C
 import { noteB215C, triggerMatchB215C, triggerKnownB215C } from './effects-b215C.js';   // b215C
+import { triggerMatchB216C } from './effects-b216C.js';   // b216C
 import { triggerB213A, noteEventB213A } from './effects-b213A.js';   // b213A
 import { noteB209A, DISCARD_LINE_B209A } from './effects-b209A.js';   // b209A
 import { noteB204C } from './cases-b204C.js';   // b204C
@@ -161,7 +162,7 @@ export function parseTriggeredAbilities(definition) {
         out.push(current);
       current = start;
     }
-    else if (current && !DISCARD_LINE_B209A.test(line) /* b209A: a replacement line, not part of the trigger above */ && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line) && !/^You may play lands and cast spells from among cards exiled with\b/i.test(line) /* b154C: Nightveil Specter's static line is not part of the trigger */ && !/^You may cast this card from your graveyard by discarding two cards\b/i.test(line) /* b185C: Rona */ && !/^You may cast (?:[A-Za-z, -]+ )?spells(?: with enchant creature)? as though they had flash\.$/i.test(line) /* b200A: a static line of its own (Blur of Heroism, Rattlechains, Singer of Swift Rivers) */) || /^this ability triggers only once each turn\.?$/i.test(line))) {
+    else if (current && !DISCARD_LINE_B209A.test(line) /* b209A: a replacement line, not part of the trigger above */ && (/^[•—-]/.test(line) || (/^if\b/i.test(line) && !/\bwould\b|triggers? an additional time|causes? a triggered ability/i.test(line)) || (/^you may\b/i.test(line) && !/^You may play an additional land\b/i.test(line) && !/^You may play lands and cast spells from among cards exiled with\b/i.test(line) /* b154C: Nightveil Specter's static line is not part of the trigger */ && !/^You may (?:cast spells from among cards exiled with Rona\.|play cards exiled with this enchantment as long as you attacked this turn\.)$/i.test(line) /* b216C */ && !/^You may cast this card from your graveyard by discarding two cards\b/i.test(line) /* b185C: Rona */ && !/^You may cast (?:[A-Za-z, -]+ )?spells(?: with enchant creature)? as though they had flash\.$/i.test(line) /* b200A: a static line of its own (Blur of Heroism, Rattlechains, Singer of Swift Rivers) */) || /^this ability triggers only once each turn\.?$/i.test(line))) {
       current += `\n${line}`;
     }
     else if (current) {
@@ -342,6 +343,7 @@ function generalMatch(game, row, t, event) {
   { const c = triggerMatchB210B(game, row, t, event); if (c !== undefined) return c; }   // b210B: Search the City
   { const c = triggerMatchB214B(game, row, t, event); if (c !== undefined) return c; }   // b214B: Aegar, Captain Marvel
   { const c = triggerMatchB215C(game, row, t, event); if (c !== undefined) return c; }   // b215C: Path of Mettle, Rhuk
+  { const c = triggerMatchB216C(game, t, row, event); if (c !== undefined) return c; }   // b216C: Pick Up the Pace
   { const c = triggerMatchB189C(game, row, t, event); if (c !== undefined) return c; }   // b189C: Venom, Eye of Singularity, Circle of Confinement
   { const c = triggerMatchB190C(game, row, t, event); if (c !== undefined) return c; }   // b190C: Urza's Miter
   { const c = triggerMatchB157B(game, row, t, event); if (c !== undefined) return c; }   // b157B: Donatello
@@ -1186,6 +1188,7 @@ const PROBE_EVENTS = ['door-unlocked', 'day-night-changed', 'library-searched', 
 const PROBE_TYPES = ['Creature — Human', 'Land', 'Artifact', 'Enchantment', 'Instant', 'Sorcery', 'Legendary Planeswalker', 'Artifact Creature — Golem', 'Creature — Elemental Dragon', 'Artifact — Equipment'];
 export function triggerCanFire(definition, ability) {
   if (definition?.name === 'Krovikan Horror' && /^At the beginning of the end step$/i.test(String(ability?.trigger || ''))) return true;   // b200B: fires only with a creature card above it
+  if (/^Whenever a creature you control that entered this turn attacks$/i.test(String(ability?.trigger || ''))) return true;   // b216C: matched in effects-b216C.js (played in tests/node/b422.mjs)
   if (GENJU_B200B.test(String(ability?.trigger || ''))) return true;   // b200B: played in tests/node/b375.mjs
   if (/^When enchanted Forest is put into a graveyard$/i.test(String(ability?.trigger || ''))) return true;   // b199B: Genju of the Cedars (played in tests/node/b372.mjs)
   if (/^Whenever you cast a spell that targets a creature you don['’]t control$/i.test(String(ability?.trigger || ''))) return true;   // b204B: matched in effects-b204B.js (played in tests/node/b387.mjs)
