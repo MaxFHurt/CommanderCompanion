@@ -8,7 +8,7 @@ import { settle as flowSettle } from '../../src/game/flow.js';
 import { analyzeDefinitionSupport } from '../../src/engine/abilities.js';
 import { abilityRows, playCheck } from '../../src/game/legal.js';
 import { defOf } from '../../src/game/helpers.js';
-import { effectivePower, cardHasKeyword } from '../../src/engine/combat.js';
+import { effectivePower, effectiveToughness, cardHasKeyword } from '../../src/engine/combat.js';
 import { parseActivatedAbilities } from '../../src/engine/rules.js';
 
 let uid = 0;
@@ -187,6 +187,92 @@ section('Sword of the Ages');
   check('7 damage to the target', t.P(1).life === life - 7, `${life} -> ${t.P(1).life}`);
   check('Sword and the sacrificed cards are exiled; the other stays', [me, a, b].every(c => zoneOf(t, c.instanceId).z === 'exile') && zoneOf(t, keep.instanceId).z === 'battlefield', [me, a, b, keep].map(c => zoneOf(t, c.instanceId).z).join());
   check('supported', full(card), JSON.stringify(analyzeDefinitionSupport(scryfallToDefinition(card)).unsupported));
+}
+
+
+section('Anthropede');
+{
+  const card = SC('Anthropede', 'Creature — Insect', 'Reach\nWhen this creature enters, you may discard a card or pay {2}. When you do, destroy target Room.', { p: '3', t: '4' });
+  for (const how of ['pay', 'discard', 'none']) {
+    const t = base(); toMain(t);
+    const room = mk(t, 1, 'battlefield', SC('Hall', 'Enchantment — Room'));
+    const extra = mk(t, 0, 'hand', SC('Spare', 'Creature — Ox', '', { p: '1', t: '1' }));
+    t.give(0, 'Forest', 'battlefield'); t.give(0, 'Forest', 'battlefield');
+    const spell = mk(t, 0, 'hand', card);
+    t.do(0, { type: 'play', instanceId: spell.instanceId });
+    drive(t, d => (d.options?.some(o => o.id === 'none') ? (how === 'discard' ? extra.instanceId : how) : undefined));
+    check(`${how}: the Room ${how === 'none' ? 'stays' : 'is destroyed'}`, zoneOf(t, room.instanceId).z === (how === 'none' ? 'battlefield' : 'graveyard') && zoneOf(t, extra.instanceId).z === (how === 'discard' ? 'graveyard' : 'hand'), `${zoneOf(t, room.instanceId).z} ${zoneOf(t, extra.instanceId).z}`);
+  }
+  check('supported', full(card));
+}
+
+section('Evershrike');
+{
+  const card = SC('Evershrike', 'Creature — Elemental Spirit', "Flying\nThis creature gets +2/+2 for each Aura attached to it.\n{X}{W/B}{W/B}: Return this card from your graveyard to the battlefield. You may put an Aura card with mana value X or less from your hand onto the battlefield attached to it. If you don't, exile this creature.", { p: '2', t: '2' });
+  for (const yes of [true, false]) {
+    const t = base(); toMain(t);
+    const me = mk(t, 0, 'graveyard', card);
+    const aura = mk(t, 0, 'hand', SC('Small Aura', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +1/+0.', { cmc: 1, cost: '{W}' }));
+    mk(t, 0, 'hand', SC('Big Aura', 'Enchantment — Aura', 'Enchant creature\nEnchanted creature gets +5/+5.', { cmc: 6, cost: '{5}{W}' }));
+    for (const color of ['W', 'C']) t.edit({ kind: 'mana', playerId: t.P(0).playerId, color, delta: 4, amount: 4 });
+    const row = abilityRows(t.game, t.P(0), me)[0];
+    check('offered from the graveyard', !!row && row.legal, JSON.stringify(row && row.reasons));
+    t.do(0, { type: 'activate', instanceId: me.instanceId, abilityId: row.ability.id });
+    drive(t, d => (d.kind === 'number' ? 2 : d.options?.some(o => o.id === 'none') ? (check('only the affordable Aura is offered', d.options.length === 2, d.options.map(o => o.label).join()), yes ? aura.instanceId : 'none') : undefined));
+    const m = zoneOf(t, me.instanceId), a = zoneOf(t, aura.instanceId);
+    if (yes) check('returns with the Aura, +2/+2 for it and the Aura bonus', m.z === 'battlefield' && a.c.attachedTo === me.instanceId && effectivePower(m.c, defOf(t.game, m.c), t.game) === 5, `${m.z} ${a.z} ${m.z === 'battlefield' && effectivePower(m.c, defOf(t.game, m.c), t.game)}`);
+    else check('no Aura: exiled', m.z === 'exile' && a.z === 'hand', `${m.z} ${a.z}`);
+  }
+  check('supported', full(card), JSON.stringify(analyzeDefinitionSupport(scryfallToDefinition(card)).unsupported));
+}
+
+section('Carry Away');
+{
+  const card = SC('Carry Away', 'Enchantment — Aura', 'Enchant Equipment\nWhen this Aura enters, unattach enchanted Equipment.\nYou control enchanted Equipment.');
+  const t = base(); toMain(t);
+  const bear = ox(t, 1, 'Bear'), sword = mk(t, 1, 'battlefield', SC('Blade', 'Artifact — Equipment', 'Equipped creature gets +2/+0.\nEquip {1}'));
+  applyEffects(t.game, t.P(1).playerId, [{ kind: 'attach', equipmentId: sword.instanceId, creatureId: bear.instanceId }], {});
+  check('setup: equipped', zoneOf(t, sword.instanceId).c.attachedTo === bear.instanceId);
+  const spell = mk(t, 0, 'hand', card);
+  t.do(0, { type: 'play', instanceId: spell.instanceId }); drive(t);
+  const s = zoneOf(t, sword.instanceId);
+  check('the Equipment is unattached and mine', !s.c.attachedTo && s.p === t.P(0) && zoneOf(t, spell.instanceId).c.attachedTo === sword.instanceId, `${s.c.attachedTo} ${s.p.displayName} ${zoneOf(t, spell.instanceId).c.attachedTo}`);
+  check('supported', full(card), JSON.stringify(analyzeDefinitionSupport(scryfallToDefinition(card)).unsupported));
+}
+
+section('Traveling Plague');
+{
+  const card = SC('Traveling Plague', 'Enchantment — Aura', "Enchant creature\nAt the beginning of each upkeep, put a plague counter on this Aura.\nEnchanted creature gets -1/-1 for each plague counter on this Aura.\nWhen enchanted creature leaves the battlefield, that creature's controller returns this Aura from its owner's graveyard to the battlefield.");
+  const t = base(); toMain(t);
+  const a = ox(t, 1, 'First'), b = ox(t, 1, 'Second'), c = ox(t, 0, 'Third');
+  const spell = mk(t, 0, 'hand', card);
+  t.do(0, { type: 'play', instanceId: spell.instanceId }); drive(t, d => (d.options?.some(o => o.id === a.instanceId) ? a.instanceId : undefined));
+  applyEffects(t.game, t.P(0).playerId, [{ kind: 'counter', bind: 'x', counter: 'plague', amount: 2 }], { x: spell.instanceId });
+  flowSettle(t.game);
+  const pow = x => effectivePower(zoneOf(t, x.instanceId).c, defOf(t.game, zoneOf(t, x.instanceId).c), t.game);
+  const th = () => effectiveToughness(zoneOf(t, a.instanceId).c, defOf(t.game, zoneOf(t, a.instanceId).c), t.game);
+  check('the counters shrink the creature', th() === 7, String(th()));
+  let chooser = null;
+  const murder = mk(t, 0, 'hand', SC('Murder', 'Instant', 'Destroy target creature.'));
+  t.do(0, { type: 'play', instanceId: murder.instanceId });
+  const asked = drive(t, d => (d.options?.some(o => o.id === b.instanceId && !d.options.some(x => x.id === a.instanceId)) ? (chooser = d.playerId, b.instanceId) : d.options?.some(o => o.id === a.instanceId) ? a.instanceId : undefined));
+  if (!chooser) console.log(asked.map(d => d.title), t.game.log.slice(0, 5).map(e => e.text));
+  const s = zoneOf(t, spell.instanceId);
+  check("that creature's controller chooses the new host", chooser === t.P(1).playerId, String(chooser));
+  check('the Aura returns attached, with no counters, under their control', s.z === 'battlefield' && s.c.attachedTo === b.instanceId && s.p === t.P(1) && !s.c.counters?.plague, `${s.z} ${s.c.attachedTo} ${s.p.displayName} ${JSON.stringify(s.c.counters)}`);
+  check('supported', full(card), JSON.stringify(analyzeDefinitionSupport(scryfallToDefinition(card)).unsupported));
+}
+
+
+section('"+N/+N for each Aura attached to it" on the creature itself (was never applied)');
+for (const [name, line, each, equipToo] of [['Kor Spiritdancer', 'This creature gets +2/+2 for each Aura attached to it.', 2, false], ['Uril, the Miststalker', 'Uril gets +2/+2 for each Aura attached to it.', 2, false], ['Champion of the Flame', 'This creature gets +2/+2 for each Aura and Equipment attached to it.', 2, true]]) {
+  const t = base(); toMain(t);
+  const me = mk(t, 0, 'battlefield', SC(name, 'Legendary Creature — Human', line, { p: '1', t: '1' }));
+  const aura = mk(t, 0, 'battlefield', SC('Plain Aura', 'Enchantment — Aura', 'Enchant creature'));
+  const eq = mk(t, 0, 'battlefield', SC('Plain Blade', 'Artifact — Equipment', 'Equip {1}'));
+  for (const c of [aura, eq]) applyEffects(t.game, t.P(0).playerId, [{ kind: 'attach', equipmentId: c.instanceId, creatureId: me.instanceId }], {});
+  const p = effectivePower(zoneOf(t, me.instanceId).c, defOf(t.game, zoneOf(t, me.instanceId).c), t.game);
+  check(`${name}: counts the Aura${equipToo ? ' and the Equipment' : ' only'}`, p === 1 + each * (equipToo ? 2 : 1), String(p));
 }
 
 done();

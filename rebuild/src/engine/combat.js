@@ -202,6 +202,11 @@ function selfScalingPt(game, card, def) {
     if (!/toughness is/i.test(m[1])) power += n;
     if (!/power is/i.test(m[1])) toughness += n;
   }
+  // b217B: "This creature gets +2/+2 for each Aura [and Equipment] attached to it." (Kor Spiritdancer, Uril, Evershrike) was never applied.
+  if ((m = text.match(/(?:^|\n)([^.\n"]+?) gets \+(\d+)\/\+(\d+) for each Aura( and Equipment)? attached to it\./)) && [ 'This creature', def?.name, String(def?.name || '').split(',')[0] ].includes(m[1])) {
+    const n = (game?.players || []).flatMap(p => p.deck?.battlefield || []).filter(a => a.attachedTo === card.instanceId && (m[4] ? /\b(?:Aura|Equipment)\b/ : /\bAura\b/).test(definition(game, a)?.typeLine || '')).length;
+    power += Number(m[2]) * n; toughness += Number(m[3]) * n;
+  }
   // b119C: "This creature gets +1/+1 for each age (oil, …) counter on it." (Earthen Goo, Trawler Drake)
   for (const row of text.replace(/\([^()]*\)/g, '').matchAll(/(?:^|\n)(?:This creature|~)(?: gets| get) ([+-]\d+)\/([+-]\d+) for each ([a-z+\-\/0-9]+) counter on (?:it|this creature)\.?(?=\n|$)/ig)) {
     const n = Number(card?.counters?.[row[3].toLowerCase()] || 0);
@@ -334,7 +339,7 @@ function pruneWhileSourceB135A(game) {
 /** "… for as long as ~ remains tapped" (build 110): effects registered in game.whileTapped end when their source untaps or leaves. */
 // Batch 80 review: "You control enchanted creature/permanent/…" (Control Magic, Mind Control, Treachery, Persuasion … 38 cards) never changed control.
 // The Aura's controller takes what it enchants; it goes back (restoreControlWhile, mode 'aura-b80') when the Aura leaves, moves or changes controller.
-const AURA_CONTROL_B80 = /(?:^|\n)You control enchanted (?:creature|permanent|artifact|land|planeswalker)\.?(?:\n|$)/;
+const AURA_CONTROL_B80 = /(?:^|\n)You control enchanted (?:creature|permanent|artifact|land|planeswalker|Equipment)\.?(?:\n|$)/;   // b217B: Equipment (Carry Away)
 function auraControlB80(game) {
   if (RESTORING) return;
   const all = (game?.players || []).flatMap(p => (p.deck?.battlefield || []).map(c => ({ c, p })));

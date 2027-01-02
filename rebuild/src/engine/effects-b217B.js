@@ -1,11 +1,14 @@
 // Card rules batch 107 (agent B, seventh pass, last rows). All code here; other files have only hook lines. Every reader matches
 // its whole wording. Choices made as the spell or ability resolves are asked by gatherB217B (hooked in ops.js).
 //  Cloudform, Lightform, Rageform; Devouring Rage; Inquisitor's Snare; Rhystic Circle; Echo Chamber; Ley Line; Temporal
-//  Firestorm; Sword of the Ages (the "any number of creatures" cost is paid in ops.js).
+//  Firestorm; Sword of the Ages (the "any number of creatures" cost is paid in ops.js); Anthropede; Evershrike; Carry Away;
+//  Traveling Plague.
 import { definitionFor, locateCardInGame, moveCard } from './effects.js';
 import { manifestInto } from './effects-b142A.js';
 import { attach } from '../game/attachments.js';
 import { candidatesFor } from '../game/requirements.js';
+import { cardHasKeyword } from './combat.js';
+import { enchantTarget } from '../game/attachments.js';
 
 const done = (effects, requirements = []) => ({ effects, requirements, unsupported: [], supported: true });
 const norm = t => String(t || '').replace(/\s*\([^()]*\)/g, '').replace(/[ \t]+/g, ' ').replace(/\u2019/g, "'").trim().replace(/\.$/, '').toLowerCase();
@@ -24,6 +27,11 @@ const ECHO = /^an opponent chooses target creature they control\. create a token
 const LEY = 'that player may put a +1/+1 counter on target creature of their choice';
 const FIRESTORM = /^(?:kicker [^\n]*\n)?choose up to x creatures and\/or planeswalkers you control, where x is the number of times this spell was kicked\. those permanents phase out\.\s*temporal firestorm deals 5 damage to each creature and each planeswalker$/;
 const AGES = /^this artifact deals x damage to any target, where x is the total power of the creatures sacrificed (?:as a cost|this way), then exile this artifact and those creature cards$/;
+
+const ANTHROPEDE = 'you may discard a card or pay {2}. when you do, destroy target room';
+const EVERSHRIKE = /^return this card from your graveyard to the battlefield\. you may put an aura card with mana value x or less from your hand onto the battlefield attached to it\. if you don't, exile this creature$/;
+const CARRY = 'unattach enchanted equipment';
+const PLAGUE = /^that creature's controller returns this aura from its owner's graveyard to the battlefield$/;
 
 /** Whole-text readers. Returns a compile result or null. */
 export function wholeB217B(text, compileFn, sourceName = '') {
@@ -57,11 +65,15 @@ export function wholeB217B(text, compileFn, sourceName = '') {
     const r = compileFn('This artifact deals 2 damage to any target.');
     return ok(r) && r.requirements.length === 1 && r.requirements[0].kind === 'target' ? done([{ kind: 'b217B-ages', bind: r.requirements[0].bind }], r.requirements) : null;
   }
+  if (name === 'Anthropede' && s === ANTHROPEDE) return done([{ kind: 'b217B-anthropede', bind: 'roomB217B' }]);
+  if (name === 'Evershrike' && EVERSHRIKE.test(s)) return done([{ kind: 'b217B-evershrike', bind: 'auraB217B' }]);
+  if (name === 'Carry Away' && s === CARRY) return done([{ kind: 'b217B-unattach' }]);
+  if (name === 'Traveling Plague' && PLAGUE.test(s)) return done([{ kind: 'b217B-plague', bind: 'hostB217B' }]);
   return null;
 }
 
 /** ops.js: choices made as the spell or ability resolves. */
-export function gatherB217B(game, top, you, bindings, ask) {
+export function gatherB217B(game, top, you, bindings, ask, pay) {
   for (const e of top.effects || []) {
     const source = top.name || top.sourceName || 'Card';
     const opt = c => { const d = definitionFor(game, c); return { id: c.instanceId, label: d?.name || 'Card', sub: d?.typeLine || '', instanceId: c.instanceId, definitionId: c.definitionId }; };
@@ -75,6 +87,40 @@ export function gatherB217B(game, top, you, bindings, ask) {
       if (!rows.length) continue;
       const pick = ask('b217B:ley', () => ({ playerId: who.playerId, cancellable: false, kind: 'choose-one', source, title: source, prompt: 'You may put a +1/+1 counter on target creature of your choice.', options: [{ id: 'none', label: 'No counter' }, ...rows.map(opt)] }));
       bindings[e.bind] = rows.some(c => c.instanceId === pick) ? pick : null;
+    } else if (e?.kind === 'b217B-anthropede') {
+      bindings[e.bind] = null;
+      const plan = pay.plan(you, '{2}');
+      const how = ask('b217B:anthropede', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-one', source, title: source, prompt: 'You may discard a card or pay {2}. When you do, destroy target Room.', options: [{ id: 'none', label: 'Neither' }, ...(plan.ok ? [{ id: 'pay', label: 'Pay {2}' }] : []), ...(you.deck.hand || []).map(c => ({ ...opt(c), label: `Discard ${nameOf(game, c)}` }))] }));
+      const card = (you.deck.hand || []).find(c => c.instanceId === how);
+      if (how === 'pay' && plan.ok) pay.commit(you, pay.plan(you, '{2}'), `${you.displayName} pays {2} (${source}).`);
+      else if (card) bindings.discardB217B = card.instanceId;
+      else continue;
+      const rooms = (game.players || []).flatMap(p => (p.deck.battlefield || []).filter(c => {
+        const d = definitionFor(game, c);
+        return /\bRoom\b/.test(String(d?.typeLine || '')) && !c.phasedOut && !cardHasKeyword(c, d, 'Shroud', game) && !(p.playerId !== you.playerId && cardHasKeyword(c, d, 'Hexproof', game));
+      }));
+      if (!rooms.length) continue;
+      const pick = rooms.length === 1 ? rooms[0].instanceId : ask('b217B:room', () => ({ playerId: you.playerId, cancellable: false, kind: 'choose-one', source, title: source, prompt: 'Destroy target Room.', options: rooms.map(opt) }));
+      bindings[e.bind] = rooms.some(c => c.instanceId === pick) ? pick : rooms[0].instanceId;
+    } else if (e?.kind === 'b217B-evershrike') {
+      bindings[e.bind] = null;
+      const x = Number(bindings.X || 0);
+      if (locateCardInGame(game, bindings.sourceId)?.zone !== 'graveyard') continue;
+      const rows = (you.deck.hand || []).filter(c => {
+        const d = definitionFor(game, c);
+        return /^(?:creature|creature you control|permanent)$/.test(enchantTarget(d) || '') && Number(d?.manaValue ?? d?.cmc ?? 0) <= x;
+      });
+      if (!rows.length) continue;
+      const pick = ask('b217B:shrike', () => ({ playerId: you.playerId, cancellable: false, private: true, kind: 'choose-one', source, title: source, prompt: `You may put an Aura card with mana value ${x} or less from your hand onto the battlefield attached to it. If you don't, it is exiled.`, options: [{ id: 'none', label: 'No Aura' }, ...rows.map(opt)] }));
+      bindings[e.bind] = rows.some(c => c.instanceId === pick) ? pick : null;
+    } else if (e?.kind === 'b217B-plague') {
+      bindings[e.bind] = null;
+      const who = playerOf(game, bindings.eventPlayer);
+      if (!who || who.eliminated || locateCardInGame(game, bindings.sourceId)?.zone !== 'graveyard') continue;
+      const rows = (game.players || []).flatMap(p => p.deck.battlefield || []).filter(c => !c.phasedOut && /\bCreature\b/.test(typesOf(definitionFor(game, c))));
+      if (!rows.length) continue;
+      const pick = rows.length === 1 ? rows[0].instanceId : ask('b217B:plague', () => ({ playerId: who.playerId, cancellable: false, kind: 'choose-one', source, title: source, prompt: 'Choose the creature the returning Aura enchants.', options: rows.map(opt) }));
+      bindings[e.bind] = rows.some(c => c.instanceId === pick) ? pick : rows[0].instanceId;
     } else if (e?.kind === 'b217B-phase-mine') {
       bindings[e.bind] = [];
       const max = Number(top.kickCount || 0);
@@ -133,6 +179,45 @@ export function applyB217B(game, controllerId, effect, bindings, notes, run, emi
   }
   if (effect.kind === 'b217B-phase-mine') {
     for (const id of bindings[effect.bind] || []) if (onField(game, id)) run([{ kind: 'phase-out', single: 'b217Bphase' }], { b217Bphase: id });
+    return;
+  }
+  if (effect.kind === 'b217B-anthropede') {
+    if (bindings.discardB217B) run([{ kind: 'b217B-discard' }]);
+    if (onField(game, bindings[effect.bind])) run([{ kind: 'destroy', bind: effect.bind }]);
+    return;
+  }
+  if (effect.kind === 'b217B-discard') {
+    const h = locateCardInGame(game, bindings.discardB217B);
+    if (h?.zone === 'hand') { notes.push(`${nameOf(game, h.card)} is discarded.`); moveCard(game, h.card.instanceId, 'graveyard', { onEvent: emit }); emit({ type: 'discard', playerId: controllerId, sourceId: h.card.instanceId, definitionId: h.card.definitionId, typeLine: definitionFor(game, h.card)?.typeLine || '' }); }
+    return;
+  }
+  if (effect.kind === 'b217B-evershrike') {
+    const me = locateCardInGame(game, bindings.sourceId);
+    if (me?.zone !== 'graveyard') return;
+    moveCard(game, bindings.sourceId, 'battlefield', { controllerId, onEvent: emit });
+    const aura = bindings[effect.bind];
+    if (aura && locateCardInGame(game, aura)?.zone === 'hand' && onField(game, bindings.sourceId)) {
+      moveCard(game, aura, 'battlefield', { controllerId, onEvent: emit });
+      attach(game, aura, bindings.sourceId);
+      emit({ type: 'attached', sourceId: aura, hostId: bindings.sourceId, typeLine: definitionFor(game, onField(game, aura).card)?.typeLine || '', controllerId });
+      notes.push('It returns with the Aura attached.');
+    } else if (onField(game, bindings.sourceId)) {
+      moveCard(game, bindings.sourceId, 'exile', { onEvent: emit });
+      notes.push('No Aura was put onto it, so it is exiled.');
+    }
+    return;
+  }
+  if (effect.kind === 'b217B-unattach') {
+    const me = onField(game, bindings.sourceId), eq = me && onField(game, me.card.attachedTo);
+    if (eq?.card.attachedTo) { attach(game, eq.card.instanceId, null); notes.push(`${nameOf(game, eq.card)} becomes unattached.`); }
+    return;
+  }
+  if (effect.kind === 'b217B-plague') {
+    const me = locateCardInGame(game, bindings.sourceId), host = bindings[effect.bind];
+    if (me?.zone !== 'graveyard' || !onField(game, host)) return;
+    moveCard(game, bindings.sourceId, 'battlefield', { controllerId: bindings.eventPlayer, onEvent: emit });
+    attach(game, bindings.sourceId, host);
+    emit({ type: 'attached', sourceId: bindings.sourceId, hostId: host, typeLine: definitionFor(game, onField(game, bindings.sourceId).card)?.typeLine || '', controllerId: bindings.eventPlayer });
     return;
   }
   if (effect.kind === 'b217B-ages') {
