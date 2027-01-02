@@ -877,7 +877,7 @@ export function collectTriggers(game, event) {
   const out = [];
   const seen = new Set();
   for (const row of sourceRows(game, event))
-    for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? parseTriggeredAbilities(row.definition).filter(a => /^if this card is suspended, remove a time counter from it\.?$/i.test(String(a.effect || '').trim()) || /^if this card is suspended, that player may put a time counter on this card\.?$/i.test(String(a.effect || '').replace(/\s*\([^()]*\)/g, '').trim()) /* b200B: Pardic Dragon */) /* b193C: Deep-Sea Kraken's own line works while suspended */ : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
+    for (const ability of [...(row.zone === 'exile' && (row.card.suspended || row.card.haunting) && !row.lastKnown ? parseTriggeredAbilities(row.definition).filter(a => /^if this card is suspended, remove a time counter from it\.?$/i.test(String(a.effect || '').trim()) || (row.definition?.name === 'Nihilith' && /^if this card is suspended, (?:you may )?remove a time counter from this card\.?$/i.test(String(a.effect || '').trim())) /* b215B */ || /^if this card is suspended, that player may put a time counter on this card\.?$/i.test(String(a.effect || '').replace(/\s*\([^()]*\)/g, '').trim()) /* b200B: Pardic Dragon */) /* b193C: Deep-Sea Kraken's own line works while suspended */ : parseTriggeredAbilities(row.definition)), ...keywordTriggers(game, row, event)]) {
       if (!ability.builtin && !triggerMatches(game, row, ability, event))
         continue;
       if (!ability.builtin && event.type === 'spell-cast' && alaniaB212B(game, ability.effect, event) === false)

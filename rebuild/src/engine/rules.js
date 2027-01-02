@@ -437,6 +437,9 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   // b210B: Suffocation
   if (kind !== 'land' && /Cast this spell only if you were dealt damage this turn by a red instant or sorcery spell/i.test(String(definition?.oracleText || '')) && !redSpellHitB210B(game, player?.playerId))
     reasons.push('You were not dealt damage this turn by a red instant or sorcery spell.');
+  // b215B: Mirror Match
+  if (kind !== 'land' && /Cast this spell only during the declare blockers step\./i.test(String(definition?.oracleText || '')) && definition?.name === 'Mirror Match' && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
+    reasons.push('This spell can be cast only during the declare blockers step.');
   // b175A: Flash Foliage "Cast this spell only during combat after blockers are declared."
   if (kind !== 'land' && /Cast this spell only during combat after blockers are declared/i.test(String(definition?.oracleText || '')) && (game?.phase !== 'declare-blockers' || (game?.flow?.blocks?.pending || []).includes(player?.playerId)))
     reasons.push('This spell can be cast only during combat after blockers are declared.');

@@ -53,6 +53,7 @@ import { gatherB212C } from '../engine/effects-b212C.js';   // b212C
 import { gatherB213C } from '../engine/effects-b213C.js';   // b213C
 import { gatherB214B, bindingsB214B } from '../engine/effects-b214B.js';   // b214B
 import { gatherB214C } from '../engine/effects-b214C.js';   // b214C
+import { gatherB215B } from '../engine/effects-b215B.js';   // b215B
 import { gatherB190A } from '../engine/effects-b190A.js';   // b190A
 import { gatherB212B } from '../engine/effects-b212B.js';   // b212B
 import { gatherB213B, costB213B } from '../engine/effects-b213B.js';   // b213B
@@ -643,10 +644,20 @@ function runPlay(game, op, ask) {
     totalPowerB187C = Math.max(0, all.reduce((n, c) => n + effectivePower(c, defOf(game, c), game), 0));
     for (const c of all) altPayOps.push({ op: 'sacrifice', id: c.instanceId });
   } else if (addCost?.kind === 'sacrifice-any') {   // b210A: Vicious Betrayal (how many, for "for each creature sacrificed this way")
-    const rows = player.deck.battlefield.filter(c => /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0])).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
-    const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: 'Sacrifice any number of creatures to cast it.', options: rows, min: 0, max: rows.length }))).filter(Boolean) : [];
+    const subB215B = addCost.subtype;   // b215B: Devouring Greed (any number of Spirits)
+    const rows = player.deck.battlefield.filter(c => (subB215B ? new RegExp(`\\b${subB215B}\\b`).test(String(defOf(game, c)?.typeLine || '').split('\u2014').slice(1).join(' ')) || /\bchangeling\b/i.test(String(defOf(game, c)?.oracleText || '')) : /\bCreature\b/.test(String(defOf(game, c)?.typeLine || '').split('\u2014')[0]))).map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Creature', instanceId: c.instanceId, definitionId: c.definitionId }));
+    const picked = rows.length ? [].concat(ask('cost:sacrifice-any', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-many', source: def.name, title: `${def.name} — additional cost`, prompt: `Sacrifice any number of ${subB215B ? `${subB215B}s` : 'creatures'} to cast it.`, options: rows, min: 0, max: rows.length }))).filter(Boolean) : [];
     sacCountB210A = picked.length;
     for (const id of picked) altPayOps.push({ op: 'sacrifice', id });
+  } else if (addCost?.kind === 'exile-gy-b215B') {   // b215B: Draconic Intervention (X is the exiled card's mana value)
+    const rows = (player.deck.graveyard || []).filter(c => c.instanceId !== card.instanceId && /\b(?:Instant|Sorcery)\b/.test(defOf(game, c)?.typeLine || ''));
+    if (!rows.length && !force) throw new GameError('You need an instant or sorcery card in your graveyard to exile.');
+    if (rows.length) {
+      const picked = ask('cost:exile-gy', () => ({ playerId: player.playerId, cancellable: true, kind: 'choose-one', source: def.name, title: `${def.name} — additional cost`, prompt: 'Exile an instant or sorcery card from your graveyard.', options: rows.map(c => ({ id: c.instanceId, label: defOf(game, c)?.name || 'Card', instanceId: c.instanceId, definitionId: c.definitionId })) }));
+      const row = rows.find(c => c.instanceId === picked) || rows[0];
+      altPayX = Number(defOf(game, row)?.manaValue ?? defOf(game, row)?.cmc ?? 0);
+      altPayOps.push({ op: 'exile', id: row.instanceId });
+    }
   } else if (addCost?.kind === 'choose-power') {
     // The creature chosen (or the creature card revealed) stays where it is; its power is what the spell uses.
     const rows = choosePowerRows(game, player, card, addCost);
@@ -1971,6 +1982,7 @@ function runResolve(game, op, ask) {
   gatherB213C(game, top, player, bindings, ask);   // b213C
   gatherB214B(game, top, player, bindings, ask);   // b214B
   gatherB214C(game, top, player, bindings, ask);   // b214C
+  gatherB215B(game, top, player, bindings, ask);   // b215B
   gatherB211C(game, top, player, bindings, ask, { plan: (p, cost) => planMana(playerManaAvailability(p, game), cost, 0, { lifeAvailable: Math.max(0, Number(p.life || 0)) }), commit: (p, plan, label) => commit(game, { type: 'pay-mana', playerId: p.playerId, payment: plan.chosen, lifeCost: 0, label }) });   // b211C
   gatherB203B(game, top, player, bindings, ask);   // b203B
   gatherB191A(game, top, player, bindings, ask);   // b191A: choices made as it resolves
