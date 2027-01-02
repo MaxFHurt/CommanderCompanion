@@ -17,6 +17,21 @@ tests are in `tests/node/catalog.mjs`. See HANDOFF.md for architecture and relea
 - Contents: 049nky e6667168 (batch 101, 107 cards, "Sacrifice two other X" costs paid), e3ce9c 9457854e (plan picture on every Build a deck step, covered strategies folded, commander best-fit summary), wbp237 a1727ef0 (Deadpool card-window wording, UP.swapSac 1 per Aaron 1 Jan "Yes, count them").
 - Tests: full run passed: 294 node files, soak 0 problems, browser suites all pass, devices 1854/1854, UI 221/223 (UI-V4-CART-01 and UI-CS-FREE-01 pass alone), semantics 64/0, genhealth 0 of 8, health 24/24.
 
+## Card rules long tail, Phase 14 batch 106, seventh pass (2 Jan, branch claude/project-thread-049nky)
+
+Rows 1681-1920 of the seventh-pass by-hand list (two agents; the third list, rows 1561-1680, was not built and goes
+back into a later batch). src/engine/effects-b216B-C.js, tests b421-b422: 32 cards now read automatically, every one's
+compiled effects read. B (15): Carom, Soul of Shandalar, Mistform Mask, Clay Champion, Goblin Flectomancer, Goblin
+Psychopath, Dismantle, Lava Burst, Break Out, Oath of Ghouls, Elkin Lair, Thijarian Witness, Kianne // Imbraham, Wormfang
+Crab, Grime Gorger. C (14 + 3 siblings): Masked Bandits, Spara's Adjudicators, Rakish Revelers, Shattered Seraph,
+Glamorous Outlaw ("Exile this card from your hand" land grants), Kor Chant, Kor Dirge, Crime // Punishment, Soul Seizer,
+Demonic Hordes, Serum-Core Chimera, Oath of Mages, Oath of Scholars, Flourishing Grapple, Pick Up the Pace, Rona,
+Genju of the Spires. Compile comparison with batch 105: no changes outside the batch. Plan facts: 1 card changes its
+fact source only; UI-B142-02 passes.
+Leads: "target … that's red or white" trailing colour is ignored by requirements.js; "discard" with an empty
+cardsBind throws; Mistform Wall's "defender as long as it's a Wall" may never lift; Izzet/League Guildmage need
+type-and-mana-value spell filters.
+
 ## Card rules long tail, Phase 14 batch 105, seventh pass (2 Jan, branch claude/project-thread-049nky)
 
 The next 360 by-hand cards by popularity (three agents; held on 1 Jan while card work was stopped, reviewed on 2 Jan).
