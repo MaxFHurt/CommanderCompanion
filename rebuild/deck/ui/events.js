@@ -515,6 +515,7 @@ function handleAct(act, v, n, pArg, cutArg) {
   if (/^apex-/.test(act) && typeof apexAct === 'function' && apexAct(act)) return; // V4 Apex search read-out (ui/apex.js)
   if (/^(ver|cheap)-/.test(act) && typeof verAct === 'function' && (verAct(act, v, n, d) || cheapAct(act, v, n, d))) return; // Versions tab, cheaper picks (ui/cheaper.js)
   if (/^im-/.test(act) && typeof improveAct === 'function' && improveAct(act, v, n, d)) return; // V4 Improve a saved deck (ui/improve.js)
+  if (/^vs-/.test(act)) return vsAct(act, v, n, cutArg); // Compare window (ui/compare.js)
   if (/^cs-/.test(act)) {
     if (csAct(act, v, n)) return; // Card search filters and the deck's Card search tab (ui/cardsearch.js)
     act = 'add-to-deck'; // cs-add with an open slot: the same as the card's own Add to deck
@@ -562,6 +563,7 @@ function handleAct(act, v, n, pArg, cutArg) {
       S.deckPop = null;
       S.rowCut = null;
       S.watchOpen = false;
+      vsClosed(); // ui/compare.js
       return;
     case 'undo':
       undoLast();
@@ -2781,9 +2783,8 @@ document.addEventListener('input', ev => {
   }
   if (t.id === 'deck-q') {
     S.deckQ = t.value;
-    const el = $('#rows'),
-      dk = cur();
-    if (el && dk) el.innerHTML = listRows(dk, S.deckQ);
+    clearTimeout(listFind.t);
+    listFind.t = setTimeout(listFind, 160);
     return;
   }
   if (t.id === 's-q') {
@@ -2795,6 +2796,8 @@ document.addEventListener('input', ev => {
       const el = $('#s-res');
       if (el) el.innerHTML = searchResults();
     }, 160);
+  } else if (vsInput(t)) {
+    // the Compare window's two search boxes (ui/compare.js)
   } else if (csInput(t)) {
     // Card search text boxes (ui/cardsearch.js): the deck tab's name box, subtype boxes
   } else if (t.id === 'add-q' && d) {
@@ -2985,6 +2988,7 @@ document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape') {
     if ($('#setup-pop')) S.setup = null;
     $('#modal').hidden = true;
+    vsClosed(); // ui/compare.js
     document.querySelectorAll('.ddl').forEach(x => (x.hidden = true));
   }
 });

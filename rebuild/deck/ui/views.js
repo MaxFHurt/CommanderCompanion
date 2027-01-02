@@ -1086,13 +1086,16 @@ function listRows(d, q) {
     lq = String(q || '')
       .toLowerCase()
       .trim(),
-    byCol = listGroupOf() === 'color';
+    byCol = listGroupOf() === 'color',
+    only = listExact(d, q); // the whole name of a card in the deck: just that card (ui/compare.js)
   let shown = 0;
   const lr = S.listRole || '';
   for (const e of d.cards) {
     const c = find(e.n);
+    if (only && e !== only) continue;
     if (
       lq &&
+      !only &&
       !(
         e.n.toLowerCase().includes(lq) ||
         printedName(d, e, c).toLowerCase().includes(lq) ||
@@ -1145,10 +1148,10 @@ function listRows(d, q) {
       .map(n => find(n) || {n})
       .filter(
         c =>
-          !lq ||
+          !(only && norm(c.n) !== norm(q)) && (!lq ||
           c.n.toLowerCase().includes(lq) ||
           (c.t || '').toLowerCase().includes(lq) ||
-          (c.o || '').toLowerCase().includes(lq)
+          (c.o || '').toLowerCase().includes(lq))
       );
     if (cm.length)
       h +=
@@ -1514,6 +1517,13 @@ function deckInfoHtml(d, A) {
     '</div>'
   );
 }
+// the decklist's rows, cards to add that match the search (ui/compare.js), and Considering
+const listBody = d => listRows(d, S.deckQ) + listAddHtml(d, S.deckQ) + considerHtml(d);
+function listFind() {
+  const el = $('#rows'),
+    d = cur();
+  if (el && d) patchHtml(el, listBody(d));
+}
 function listPanel(d, A) {
   return (
     deckInfoHtml(d, A) +
@@ -1523,8 +1533,7 @@ function listPanel(d, A) {
     '">' +
     listBar(d) +
     '</div><div class="scroll rows" id="rows" data-keep>' +
-    listRows(d, S.deckQ) +
-    considerHtml(d) +
+    listBody(d) +
     '</div>'
   );
 }

@@ -57,6 +57,7 @@
   "ui/improve.js",
   "ui/cheaper.js",
   "ui/cardsearch.js",
+  "ui/compare.js",
   "ui/history.js",
   "ui/health.js",
   "ui/carduse.js",

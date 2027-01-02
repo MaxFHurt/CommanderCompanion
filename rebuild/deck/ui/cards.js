@@ -759,32 +759,9 @@ function swapGain(d, e, ar, b, c) {
     return null;
   }
 }
-function wantHtml(d, c) {
-  if (offColor(d, c)) return recolorHtml(d, c);
-  const A = analyze(d),
-    open = A.T.size - A.size,
-    warn = !legalIn(c, d.format)
-      ? 'Not legal in ' + d.format
-      : (A.ctx.ident.length || A.ctx.cmd) && !c.ci.every(x => A.ctx.ident.includes(x))
-        ? 'Outside this deck’s colors'
-        : '';
-  // Order (owner's layout): the best swap first, the card coming out on the left and this card on the right; then how well
-  // it fits; the other cards it could replace come last, after the card's details (wantMore, added at the bottom).
-  S.wantMore = '';
-  const lab = '<div class="grp"><span class="lab">Put this card in ' + esc(d.name) + overCap(d, c) + '</span>';
-  if (open > 0)
-    return (
-      lab +
-      '<div class="row"><button class="btn pri" data-act="add-to-deck" data-n="' +
-      esc(c.n) +
-      '">Add it · ' +
-      open +
-      ' open slot' +
-      (open === 1 ? '' : 's') +
-      '</button></div>' +
-      tipHtml(d, c) +
-      '</div>'
-    );
+// The cards an incoming card could replace, best first: {cuts (up to three), cuts0 (every one weighed), pool, landIn, e, ar}. One answer for
+// the card window and the compare window (ui/compare.js).
+function cutsFor(d, c, A) {
   // Weigh this card against every card it could plausibly replace: the deck score with each swap made, best first. Both cards
   // can be weak for the deck and the swap still be a gain, so the player sees the +/- on each one.
   const e = d.format === 'commander' && A.size >= 90 ? evalFor(d) : null,
@@ -828,12 +805,41 @@ function wantHtml(d, c) {
     if (x.dScore == null && e && e.exact != null) x.dScore = swapScore(d, e, ar, x.n, c.n, 1);
     cuts = [x].concat(cuts.filter(y => norm(y.n) !== norm(x.n))).slice(0, 3);
   }
+  return {cuts, cuts0, pool, landIn, e, ar};
+}
+function wantHtml(d, c) {
+  if (offColor(d, c)) return recolorHtml(d, c);
+  const A = analyze(d),
+    open = A.T.size - A.size,
+    warn = !legalIn(c, d.format)
+      ? 'Not legal in ' + d.format
+      : (A.ctx.ident.length || A.ctx.cmd) && !c.ci.every(x => A.ctx.ident.includes(x))
+        ? 'Outside this deck’s colors'
+        : '';
+  // Order (owner's layout): the best swap first, the card coming out on the left and this card on the right; then how well
+  // it fits; the other cards it could replace come last, after the card's details (wantMore, added at the bottom).
+  S.wantMore = '';
+  const lab = '<div class="grp"><span class="lab">Put this card in ' + esc(d.name) + overCap(d, c) + '</span>';
+  if (open > 0)
+    return (
+      lab +
+      '<div class="row"><button class="btn pri" data-act="add-to-deck" data-n="' +
+      esc(c.n) +
+      '">Add it · ' +
+      open +
+      ' open slot' +
+      (open === 1 ? '' : 's') +
+      '</button>' + vsBtn(c.n, '', 'Compare swaps') + '</div>' +
+      tipHtml(d, c) +
+      '</div>'
+    );
+  const {cuts, cuts0, pool, landIn, e, ar} = cutsFor(d, c, A);
   if (!cuts.length)
     return (
       lab +
       '<p class="note" style="margin:0">Every card it could replace is locked or does a job the deck still needs.</p><div class="row"><button class="btn" data-act="add-to-deck" data-n="' +
       esc(c.n) +
-      '">Add anyway</button></div>' +
+      '">Add anyway</button>' + vsBtn(c.n, '', 'Compare swaps') + '</div>' +
       tipHtml(d, c) +
       '</div>'
     );
@@ -904,6 +910,7 @@ function wantHtml(d, c) {
     '" data-v="' +
     esc(b.n) +
     '" style="margin-left:auto">Swap in</button></div>' +
+    '<div class="row">' + vsBtn(c.n, b.n, 'Compare · choose the card it replaces') + '</div>' +
     tipHtml(d, c, b.dScore != null ? {cut: b.n, dScore: b.dScore, gain: swapGain(d, e, ar, b, c), pw: strengthOn(d) ? powGain(d, b.n, c.n, 1) : null} : null) +
     '</div>';
   S.wantMore =
@@ -1447,7 +1454,7 @@ function openCard(name, pid) {
             (wantLater ? 'Thinking… playing practice games with this land in each place it could go' : 'Thinking… weighing it against every card it could replace') +
             '</p></div>'
           : wantHtml(d, c)
-        : '') +
+        : vsDecksHtml(c)) + // the top bar's Card Search (ui/compare.js)
     '<div class="grp" id="card-info"><dl class="kv">' +
     '<dt>Mana value</dt><dd>' +
     c.cmc +
