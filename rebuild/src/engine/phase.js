@@ -1,3 +1,4 @@
+import { turnStartB213A } from './effects-b213A.js';   // b213A
 import { cleanupEndCombatB195B } from './effects-b195B.js';   // b195B
 import { printedDef } from './overlay.js';
 import { startOfTurnB163C } from './effects-b163C.js';   // b163C
@@ -172,6 +173,7 @@ export function advanceTurn(game) {
   if (game.damagePrevention) game.damagePrevention = game.damagePrevention.filter(e => e?.expires !== `turn-start:${next.playerId}`);   // b183A: Kiora "until your next turn, prevent …"
   if (game.goadEach) game.goadEach = game.goadEach.filter(g => g.by !== next.playerId);
   if (game.handLocksB180A) game.handLocksB180A = game.handLocksB180A.filter(l => l.by !== next.playerId);   // b180A: Avatar's Wrath
+  turnStartB213A(game, next.playerId);   // b213A: Cone of Cold
   startOfTurnB163C(game, next);   // b163C: Wall of Dust "can't attack during its controller's next turn"
   turnStartB190C(game, next);   // b190C: Taunt
   for (const p of game.players || [])

@@ -20,7 +20,9 @@ export function scryfallToDefinition(c) {
     toughness: f.toughness ?? null,
     keywords: f.keywords || [],
     colors: f.colors || [],
-    imageUris: f.image_uris || c.image_uris || null
+    imageUris: f.image_uris || c.image_uris || null,
+    ...(f.loyalty != null ? { loyalty: f.loyalty } : {}),   // batch 104 review: a flip-walker's back face keeps its loyalty
+    ...(f.defense != null ? { defense: f.defense } : {})
   }));
   return createCardDefinition({
     definitionId: c.id,

@@ -3,6 +3,7 @@
 // sentences around it; applyB101 runs the effect kinds made here. Most wordings here are read as an instruction the
 // game already runs (the same effect for another subject, another player or several targets), so the game's own
 // rules for that effect apply. Every choice stays with the player who makes it in the rules.
+import { gatherReqB214C } from './effects-b214C.js';   // b214C
 import { gatherGyB212C } from './effects-b212C.js';   // b212C
 import { gatherCastB211B } from './effects-b211B.js';   // b211B
 import { gatherB208A } from './effects-b208A.js';   // b208A
@@ -868,6 +869,7 @@ function unlessDecider(game, req, bindings) {
 export function gatherB101(game, ctx, req, bindings, ask, key, title, base, util) {
   const { player } = ctx;
   if (req.kind === 'b101-gy-cards') {
+    if (req.b214C) return gatherReqB214C(game, ctx, req, bindings, ask, key, title, base, util);   // b214C
     if (req.b212C) return gatherGyB212C(game, ctx, req, bindings, ask, key, title, base, util);   // b212C: Aberrant Return
     if (req.b208A) return gatherB208A(game, ctx, req, bindings, ask, key, title, base, util);   // b208A: Misinformation
     if (req.b211B) return gatherCastB211B(game, ctx, req, bindings, ask, key, title, base, util);   // b211B

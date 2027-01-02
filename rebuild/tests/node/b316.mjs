@@ -438,4 +438,21 @@ run('for-each mana', () => {
   const chalice = put(t, 0, card('Test Chalice', 'Artifact', '{T}: Add {G} for each charge counter on this artifact.')); chalice.counters = { charge: 3 };
   check('Everflowing Chalice style: 3 charge counters give 3', tapFor(chalice).join() === 'true,3');
 });
+section('batch 104 review: a planeswalker that enters other than by being cast has its loyalty');
+run('flip-walker loyalty', () => {
+  const t = setup(2);
+  const flip = { id: `y${++uid}`, name: 'Test Prodigy // Test Unbound', layout: 'transform', mana_cost: '', type_line: 'Legendary Creature — Human Wizard // Legendary Planeswalker — Jace', colors: ['U'], color_identity: ['U'], keywords: [],
+    card_faces: [{ name: 'Test Prodigy', mana_cost: '{1}{U}', type_line: 'Legendary Creature — Human Wizard', oracle_text: '', power: '0', toughness: '2' }, { name: 'Test Unbound', mana_cost: '', type_line: 'Legendary Planeswalker — Jace', oracle_text: '+1: Scry 1.', loyalty: '5' }] };
+  check('the back face keeps its loyalty in the card data', scryfallToDefinition(flip).cardFaces[1].loyalty === '5');
+  const c = put(t, 0, flip);
+  const r = compileEffectText('Exile Test Prodigy, then return him to the battlefield transformed under his owner\'s control.', { sourceName: 'Test Prodigy' });
+  applyEffects(t.game, t.P(0).playerId, r.effects, { sourceId: c.instanceId });
+  const j = t.P(0).deck.battlefield.find(x => x.instanceId === c.instanceId);
+  check('returns transformed with 5 loyalty (it had none and died)', j && j.activeFaceIndex === 1 && j.counters?.loyalty === 5, JSON.stringify(j?.counters));
+  const w = put(t, 0, card('Test Walker', 'Legendary Planeswalker — Test', '+1: Scry 1.', { loyalty: '4' }), 'graveyard'); delete w.counters.loyalty;
+  const back = compileEffectText('Return target planeswalker card from your graveyard to the battlefield.', { sourceName: 'Test Spell' });
+  applyEffects(t.game, t.P(0).playerId, back.effects, { sourceId: null, [back.requirements[0]?.bind]: w.instanceId });
+  const w2 = t.P(0).deck.battlefield.find(x => x.instanceId === w.instanceId);
+  check('a planeswalker returned from the graveyard enters with its loyalty', w2 && w2.counters?.loyalty === 4, JSON.stringify(w2?.counters));
+});
 done();

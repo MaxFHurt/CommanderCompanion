@@ -16,6 +16,7 @@ import { applyEffects as applyGenericEffects, locateCardInGame, definitionFor, m
 import { queueTriggers } from './triggers.js';
 import { takeDrawReplaceB149A } from './effects-b149A.js';   // b149A
 import { grantFitsB159B } from './effects-b159B.js';   // b159B
+import { cascadeHandB213C } from './effects-b213C.js';   // b213C
 import { castStateB188C } from './effects-b188C.js';   // b188C
 import { noteCastB189C } from './effects-b189C.js';   // b189C
 import { FACE_DOWN_ID, faceDownDefinition } from './face-down.js';
@@ -441,6 +442,7 @@ function putSpellOnStack(game, player, action, deck) {
   if (next >= 0) perms.splice(next, 1);
   // "The next spell you cast this turn has improvise / cascade": used up by this spell (its cascade was queued as it was cast).
   for (let k = perms.length - 1; k >= 0; k--) if (perms[k]?.kind === 'next-spell-keyword' && !(perms[k].noncreature && /\bCreature\b/.test(castDef?.typeLine || '')) && grantFitsB159B(perms[k], castDef?.typeLine)) { if (perms[k].keyword === 'storm') stackObject.grantedStormB155B = true; if (perms[k].keyword === 'cascade') stackObject.grantedCascadeB159B = true; /* b159B: typed grants (Smoldering Stagecoach) and allTypes (Võx); the spell remembers a cascade grant for castTriggers */ perms.splice(k, 1); }   // b155B: a typed grant (storm on the next instant or sorcery) waits for a spell of that type; the spell remembers it (castTriggers runs after this)
+  { const n = cascadeHandB213C(player, from); if (n) stackObject.cascadeHandB213C = n; }   // b213C: Yidris
   { const ci = perms.findIndex(x => x?.kind === 'b157A-next-copy' || (x?.kind === 'b159A-next-copy' && new RegExp(`\\b(?:${x.types})\\b`, 'i').test(castDef?.typeLine || '') && fitsMvB198B(x, castDef, stackObject)));   // b159A: Tzaangor Shaman (instants and sorceries only)
     if (ci >= 0) { stackObject.grantedCopyB157A = true; if (perms[ci].copies) stackObject.copiesB182A = perms[ci].copies; /* b182A: Storm King's Thunder */ perms.splice(ci, 1); } }   // b157A: Flamehold Grappler "copy the next spell you cast this turn when you cast it" (castTriggers queues the copy)
   useNextLessB135C(perms, castDef);   // b135C

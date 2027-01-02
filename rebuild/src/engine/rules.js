@@ -1,3 +1,4 @@
+import { attackLockedB214A } from './effects-b214A.js';   // b214A
 import { abilityTextB204A, powerBlockLinesB204A } from './effects-b204A.js';   // b204A
 import { redSpellHitB210B } from './effects-b210B.js';   // b210B
 import { noncreatureBlockedB209A, gnostroB209A } from './effects-b209A.js';   // b209A
@@ -386,6 +387,8 @@ function spellTargetLegalityIssues({ game, player, definition, definitions } = {
   // mode's own requirement still refuses it when nothing can be targeted.
   if (/(?:^|\n)\s*\u2022/.test(text) && /^Choose\b/i.test(text))
     return issues;
+  if (/(?:^|\n)\s*\+\s*\{[^}]+\}[^\n]*\u2014/.test(text))
+    return issues;   // b213C: Spree modes are chosen too (One Last Job with no creature card in your graveyard)
   const graveRows = (ownerOnly = false) => {
     const players = ownerOnly ? [player] : (game?.players || []);
     return players.filter(Boolean).flatMap(p => p.deck?.graveyard || []);
@@ -428,6 +431,8 @@ export function validatePlay({ game, player, definition, instance, kind = 'cast'
   const instantSpeed = /\bInstant\b/i.test(type) || hasFlash || (kind !== 'land' && flashNextB203A(player, definition)) /* b203A: Progenitor's Icon */ || (kind !== 'land' && staticFlashB192C(game, player, definition)) /* b192C: Leyline of Anticipation, Yeva, Heliod */ || (player?.temporaryPermissions || []).some(x => x?.kind === 'flash' && (!x.words || new RegExp(`\\b${x.words}\\b`, 'i').test(type)));   // b124A: "creature spells … as though they had flash" fits a kind of spell
   if (kind !== 'land' && /Cast this spell only during (?:the )?combat\b/i.test(String(definition?.oracleText || '')) && !['begin-combat', 'declare-attackers', 'declare-blockers', 'combat-damage', 'end-combat'].includes(game?.phase))
     reasons.push('This spell can be cast only during combat.');
+  if (kind !== 'land' && /(?:^|\n)\s*Cast this spell only during an opponent'?s turn\.?\s*(?:\n|$)/i.test(String(definition?.oracleText || '')) && game?.activePlayerId === player?.playerId)
+    reasons.push('This spell can be cast only during an opponent\'s turn.');   // b214B: Delirium (only the combat wording was checked)
   // b210B: Suffocation
   if (kind !== 'land' && /Cast this spell only if you were dealt damage this turn by a red instant or sorcery spell/i.test(String(definition?.oracleText || '')) && !redSpellHitB210B(game, player?.playerId))
     reasons.push('You were not dealt damage this turn by a red instant or sorcery spell.');
@@ -542,6 +547,7 @@ export function validateAttack({ game, attackerId, defenderId, instance, definit
     reasons.push('An eliminated player cannot be attacked.');
   if (instance?.tapped)
     reasons.push('A tapped creature cannot attack.');
+  if (attackLockedB214A(game, attackerId, defenderId)) reasons.push("This player can't attack that player this turn.");   // b214A: Willie Lumpkin
   if (combatRestriction(instance, 'cant-attack-or-block') || combatRestriction(instance, 'cant-attack'))
     reasons.push('This creature cannot attack right now.');
   if (game?.b174CNoAttack && game.b174CNoAttack[attackerId] === game.turnNumber)   // b174C: Peace in Our Time: "they can't attack this turn" (a whole player)
@@ -581,7 +587,7 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (game && attacker && (protectedFromDef(game, attacker, blocker?.instanceId ? nowDef(game, blocker) : definition) || fromChosenPlayerB205B(game, attacker, blocker?.controllerId) /* b205B */)) reasons.push('Protection: this creature can’t block that attacker.');   // 702.16f
   { const why = cantAttackBlockB141A(game, blocker, definition, 'block'); if (why) reasons.push(why); }   // b141A
   { const why = restrictedUnlessB117C(game, blocker, definition, 'block'); if (why) reasons.push(why); if (attacker && cantBeBlockedNowB117C(game, attacker, attackerDefinition)) reasons.push('This attacker cannot be blocked (its condition holds).'); }   // b117C
-  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')))
+  if (/can'?t block/i.test(bt.replace(/[^\n]*can'?t block unless (?:its|their) controller pays[^\n]*/gi, '').replace(/remove this creature from combat and it can'?t block this turn/gi, '') /* b210A: Ydwen Efreet's lost flip is not a standing ban */) /* b198C: a tax is not a ban */ || /(?:^|\n)\s*Decayed\b/i.test(bt.replace(/\([^()]*\)/g, '')) || blocker?.decayedB213C /* b213C: Ghouls' Night Out */)
     reasons.push('This creature cannot block.');
   if (game && game.noBlocksTurnB182B === game.turnNumber) reasons.push('Creatures can\u2019t be blocked this turn.');   // b182B: Venser, the Sojourner
   const powerB204A = powerBlockLinesB204A(attackerDefinition, at);   // b204A: "can't be blocked by creatures with power N or less" is a limit, not "can't be blocked"
@@ -592,6 +598,8 @@ export function validateBlock({ blocker, definition, attackerDefinition, attacke
   if (/can'?t be blocked/i.test(withoutExceptLinesB135B(powerB204A.text).replace(/can['\u2019]?t be blocked by more than one creature/gi, '') /* b205A: a blocker limit, was read as unblockable */.replace(noArtifactBlockB209B, '')) || combatRestriction(attacker, 'cant-be-blocked'))
     reasons.push('This attacker cannot be blocked.');
   if (combatRestriction(attacker, 'cant-be-blocked-by-tokens') && blocker?.token) reasons.push('This attacker cannot be blocked by creature tokens this turn.');   // b181B: Legion Loyalist
+  if (combatRestriction(attacker, 'cant-be-blocked-except-flying-reach') && !instanceKeyword(blocker, definition, 'Flying') && !instanceKeyword(blocker, definition, 'Reach'))   // b214C: Tatsunari
+    reasons.push('Only a creature with flying or reach can block it this turn.');
   if (combatRestriction(attacker, 'cant-be-blocked-except-haste') && !instanceKeyword(blocker, definition, 'Haste'))   // b115B: Gingerbrute
     reasons.push('This attacker can be blocked only by creatures with haste.');
   { const why = game && noBlockReasonB202A(game, attacker, blocker); if (why) reasons.push(why); }   // b202A: Skrelv, The Black Gate
@@ -837,6 +845,7 @@ export function parseActivatedAbilities(definition) {
     effect = abilityTextB204A(definition, effect);   // b204A: Sandman
     effect = gnostroB209A(effect);   // b209A
     effect = effect.replace(/gain "You may cast this card from your graveyard" until end of turn/, 'gain "You may cast it from your graveyard" until end of turn');   // b212C: Case of the Uneaten Feast is activated from the battlefield (legal.js read the quoted "this card from your graveyard")
+    effect = effect.replace(/^Return this card and up to one other target creature card from your graveyard to the battlefield\b/, 'Return this card from your graveyard and up to one other target creature card from your graveyard to the battlefield');   // b213C: Slimefoot and Squee is activated from the graveyard (legal.js looks for "this card from your graveyard")
     [cost, effect] = moveRollOutOfCostB137C(cost, effect);   // b137C: "{6}, Roll a d8: Monstrosity X, where X is the result." (Clay Golem)
     if (/\b(?:Exile|Sacrifice|Remove)\b/.test(cost) && /\b(?:exiled|sacrificed|removed) this way\b/i.test(effect)) effect = effect.replace(/\b(exiled|sacrificed|removed) this way\b/gi, '$1 as a cost');
     const modes = [...effect.matchAll(/(?:^|\n)•\s*([^\n]+)/g)].map(x => x[1].trim());
@@ -946,6 +955,7 @@ export function validateActivatedAbilityFull({ game, player, instance, definitio
   if (!player)
     reasons.push('The activating player is unavailable.');
   if (/^Solved — /.test(String(ability?.text || ability?.cost || '')) && !instance?.solved) reasons.push('This Case is not solved yet.');   // b204C
+  if (/^Target opponent whose turn it is\b/i.test(String(ability?.effect || '')) && player && game?.activePlayerId === player.playerId) reasons.push('It is your turn: no opponent can be chosen.');   // b214B: The Beamtown Bullies
   if (ability?.sacrificesSelf && instance?.zone !== 'battlefield')
     reasons.push('The source permanent is no longer on the battlefield to sacrifice.');
   const cost = String(ability?.cost || '');
