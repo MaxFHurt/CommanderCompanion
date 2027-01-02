@@ -105,7 +105,8 @@ function continueHtml() {
   if (!order.length) return '';
   const d0 = order[0],
     c0 = find(d0.commander),
-    A0 = analyze(d0);
+    A0 = analyze(d0),
+    p0 = powRead(d0, A0); // its score (ui/deckscore.js)
   return (
     '<section class="continue phone-only"><button class="tile" data-act="open-deck" data-v="' +
     d0.id +
@@ -119,6 +120,7 @@ function continueHtml() {
     A0.size +
     ' / ' +
     A0.T.size +
+    (p0 && p0.p != null ? ' · Power ' + p0.p + '%' : '') +
     '</p></div></button>' +
     '</section>'
   );
@@ -348,6 +350,7 @@ function viewDecks() {
           : '') +
         '</div>'
       : '';
+  powSoon(); // the scores still missing (ui/deckscore.js)
   const tiles = shown
     .map(d => {
       const A = analyze(d),
@@ -357,7 +360,9 @@ function viewDecks() {
         d.id +
         '"><img alt="" src="' +
         artFor(c || {n: d.name, t: 'Enchantment', o: '', ci: d.colors || []}, c && d.cmdPid && c.n === (find(d.commander) || {}).n ? {pid: d.cmdPid} : undefined) +
-        '"><div class="tb"><h3>' +
+        '">' +
+        powBadge(d, A) +
+        '<div class="tb"><h3>' +
         esc(d.name) +
         (d.player ? ' <span class="chip gold">' + esc(d.player) + '</span>' : '') +
         '</h3>' +

@@ -583,6 +583,21 @@ const lag = await page.evaluate(async () => { const out = {}; S.syncRecs = false
   out.sky = $('#sky').width; d.versions = [{at: 1, cards: d.cards}]; out.copy = 'versions' in deckCopy(d); out.kept = d.versions.length === 1; delete d.versions; return out; });
 T('UI-LAG-01', 'The page stays free: the reference builds and the swap measurements run on the background cores and give the same score, power and upgrades as the page alone; the hidden sky is not painted', lag.says && lag.page.ref === 0 && lag.page.str === 0 && lag.page.batch === 0 && lag.rows > 0 && lag.same && lag.alone && lag.sky === 0 && !lag.copy && lag.kept, JSON.stringify(lag));
 } catch (e) { QUIET = false; T('UI-LAG-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
+if (RUN('UI-DKSCORE-01')) { try { if (SHARD) await RESET();
+// Owner, 2 Jan: "On each decks display window on the selection screen each deck should get its score". The list measures decks nobody opened, on the
+// background core, and each box shows the number the deck's own page shows; a short deck says it has none; a change to the cards drops the old number.
+const ds = await page.evaluate(async () => { const out = {}, all = S.profile.decks, wait = ms => new Promise(r => setTimeout(r, ms)); S.syncRecs = false; out.ms = []; out.max = 0;
+  const box = d => { const b = document.querySelector('.tilewrap [data-v="' + d.id + '"] .powb'); return b ? b.textContent : ''; }, until = async f => { for (let i = 0; i < 1800 && !f(); i++) await wait(100); };
+  try { const L = []; for (const [s, n] of [['family-matters', 'Family Matters'], ['avengers-assemble', 'Avengers Assemble']]) { await loadPreconLive(s, n); L.push(S.draft); S.draft = null; }
+    const short = newDeck({name: 'Short', commander: L[0].commander, cards: [{n: 'Sol Ring', q: 1}]}, true); S.draft = null; $('#modal').hidden = true; S.setup = null;
+    S.profile.decks = L.concat(short); S.view = 'decks'; S.open = false; localStorage.removeItem('dc.pow'); POW.all = null; POW.tried.clear();
+    const t0 = performance.now(); let last = t0; const tick = setInterval(() => { const n = performance.now(); out.max = Math.max(out.max, Math.round(n - last)); last = n; }, 10);
+    render(); out.first = L.map(box); out.short = box(short); await until(() => L.every(d => /\d/.test(box(d)))); clearInterval(tick); out.ms = Math.round(performance.now() - t0); out.list = L.map(box);
+    out.page = []; for (const d of L) { handleAct('open-deck', d.id); S.tab = 'stats'; render(); let t = ''; await until(() => { const m = document.querySelector('.statbar'); t = m ? m.textContent : ''; return EDH.key === find(d.commander).n && EDH.state === 'ok' && !d.aims.some(aimWaits) && /Power \d/.test(t); }); out.page.push((t.match(/Power \d+%/) || [''])[0]); S.open = false; }
+    render(); out.back = L.map(box); const c = L[0].cards.find(e => e.n !== 'Sol Ring'); L[0].cards.splice(L[0].cards.indexOf(c), 1); S.syncRecs = true; render(); out.changed = box(L[0]); }
+  finally { S.profile.decks = all; S.syncRecs = true; S.open = false; S.tab = null; render(); } return out; });
+T('UI-DKSCORE-01', 'My Decks: every deck’s box has its score, measured without opening the deck and the same as on the deck’s page; a short deck says it has none; changed cards drop the old number', ds.first.every(x => x === 'Power …') && ds.short === 'No score yet' && ds.list.every((x, i) => x === ds.page[i] && x === ds.back[i]) && !/\d/.test(ds.changed), JSON.stringify(ds));
+} catch (e) { QUIET = false; T('UI-DKSCORE-01', 'threw before finishing', false, String(e && e.message || e).slice(0, 300)); } }
 if (RUN('UI-SWAPCMD-01')) { try { if (SHARD) await RESET();
 // Owner, 1 Jan: "My maximum chaos deck won't open". Deadpool, Trading Card's own strategy (engine/textswap.js SWAP_THEMES) is a pick, not one of THEMES,
 // and the Build panel looked its name up in THEMES only: every deck he leads threw while it was drawn. Opened by its tile, each tab draws; so does the box that confirms him for a new deck.

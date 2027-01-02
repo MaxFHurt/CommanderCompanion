@@ -500,6 +500,17 @@ if (ROLE === 'build') {
         postMessage({id: m.id, ok: true, r: R && strRefPack(R), ms: Date.now() - t0});
         return;
       }
+      // a deck's score as its page works it out (ui/upgrades.js evalFor), for its box in My Decks (ui/deckscore.js)
+      if (m.kind === 'score') {
+        goalPower.ref = m.ref;
+        try {
+          const e = evaluateDeck(m.d, {games: 300, apex: m.ref, str: strengthOn(m.d)});
+          postMessage({id: m.id, ok: true, exact: e.exact, str: !!e.str});
+        } finally {
+          goalPower.ref = null;
+        }
+        return;
+      }
       // cards that don't get used or fight the plan, from 300 practice games (engine/carduse.js; ui/carduse.js useAsk)
       if (m.kind === 'use') {
         postMessage({id: m.id, ok: true, r: cardUse(m.d)});

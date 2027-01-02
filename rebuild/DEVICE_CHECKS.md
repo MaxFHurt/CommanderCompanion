@@ -23,6 +23,8 @@
 12. ☐ Swap one card, then check the power bar and Build stats again → expect both to move the same way (both up or both down), by a similar small amount.
 13. ☐ Open and close the card window, or change the sort, and look at the pictures → expect pictures stay on screen and do not go blank or reload.
 
+- Next batch (2 Jan): My Decks shows "Power N%" on every deck's picture; scores still missing fill in one deck at a time while the list stays usable, and each matches the deck's own page.
+
 ## Layout (build 108)
 14. ☐ iPad held upright, Deck Builder → expect the logo and "Deck Builder" title never overlap the buttons at the top.
 15. ☐ iPhone held sideways, open a deck → expect one row of deck buttons that scrolls sideways, with the last button faded at the edge.

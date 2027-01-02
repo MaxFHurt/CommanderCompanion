@@ -58,6 +58,7 @@
   "ui/cheaper.js",
   "ui/cardsearch.js",
   "ui/history.js",
+  "ui/deckscore.js",
   "ui/health.js",
   "ui/carduse.js",
   "ui/gameplan.js",
